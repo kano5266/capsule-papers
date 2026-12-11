@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Capsule Papers",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "version": "@VERSION@",
+  "action": { "default_popup": "popup.html", "default_title": "__MSG_saveToPapers__" },
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1/*"]
+}

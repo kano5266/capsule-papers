@@ -1,0 +1,66 @@
+/* the mark is the conversation's, kept by capsule-agents in agents.json (a document's "unread") and read here whether
+   or not the app is connected; an app's badge is made from it every time, never kept as a count of its own */
+import AppKit
+import Combine
+import SwiftUI
+
+@MainActor final class ChatUnread: ObservableObject {
+  static let shared = ChatUnread()
+  /* whose last reply is unseen */
+  @Published private(set) var docs: Set<String> = []
+  private var watching: [NSObjectProtocol] = []
+  private var switched: AnyCancellable?
+
+  private init() {
+    read()
+    switched = ChatSwitch.shared.$on.dropFirst().sink { _ in MainActor.assumeIsolated { ChatUnread.shared.read() } }
+    watching.append(DistributedNotificationCenter.default().addObserver(forName: AgentsSocket.unread, object: AgentsSocket.folder.path, queue: .main) { _ in
+      MainActor.assumeIsolated { ChatUnread.shared.read() }
+    })
+    watching.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated { ChatUnread.shared.read() }
+    })
+  }
+
+  func has(_ doc: String) -> Bool { docs.contains(doc) }
+  func read() {
+    let all = (try? Data(contentsOf: AgentsSocket.records)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String: Any]] } ?? [:]
+    let now = !ChatSwitch.stored ? [] : Set(all.compactMap { $0.value["unread"] as? Bool == true ? $0.key : nil })
+    if now != docs { docs = now }
+  }
+  func seen(_ doc: String) {
+    docs.remove(doc)
+    AgentsClient.shared.seen(doc)
+  }
+  static func badge(_ count: Int) {
+    let label = count > 0 ? String(count) : nil
+    if NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
+    if ProcessInfo.processInfo.environment["CAPSULE_AGENTS_DEBUG"] != nil {   /* a trial's look at the count */
+      FileHandle.standardError.write(Data("agents: badge \(label ?? "none")\n".utf8))
+    }
+  }
+}
+
+/* Settings › Chat's switch, each app's own; off, the app shows no chat and so starts no agent */
+@MainActor final class ChatSwitch: ObservableObject {
+  static let shared = ChatSwitch()
+  nonisolated static let key = "chatOn"
+  nonisolated static var stored: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+  @Published private(set) var on = ChatSwitch.stored
+  private var watching: NSObjectProtocol?
+  private init() {
+    watching = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated { let s = ChatSwitch.shared; if s.on != ChatSwitch.stored { s.on = ChatSwitch.stored } }
+    }
+  }
+}
+
+/* an app's Settings › Chat: the switch, then the app's rows while it is on */
+struct ChatSwitchRows<Rows: View>: View {
+  @AppStorage(ChatSwitch.key) private var on = true
+  @ViewBuilder let rows: Rows
+  var body: some View {
+    Section { Toggle("Chat", isOn: $on) }
+    if on { rows }
+  }
+}

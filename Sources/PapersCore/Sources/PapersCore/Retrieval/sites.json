@@ -1,0 +1,30 @@
+[
+  {
+    "id": "openreview",
+    "hosts": ["openreview.net"],
+    "match": "[?&]id=(?<id>[^&#]+)",
+    "why": "a forum page is built by script and may carry no citation tags; OpenReview's API gives the paper, and the BibTeX the venue writes for it",
+    "unless": ["citation_title"],
+    "fetch": ["https://api2.openreview.net/notes?id={id}", "https://api.openreview.net/notes?id={id}"],
+    "record": { "at": "notes.0.content._bibtex.value?", "format": "bibtex" },
+    "fields": {
+      "title": "notes.0.content.title.value?",
+      "authors": "notes.0.content.authors.value?",
+      "pdf": "notes.0.content.pdf.value?",
+      "abstract": "notes.0.content.abstract.value?",
+      "keywords": "notes.0.content.keywords.value?"
+    },
+    "checked": "2026-10-28",
+    "guards": ["openreview-iclr2019-xu", "openreview-tmlr2022-wei", "openreview-iclr2024-gu", "openreview-neurips2023-rafailov"]
+  },
+  {
+    "id": "dblp",
+    "hosts": ["dblp.org", "dblp.uni-trier.de"],
+    "match": "/rec/(?<key>[^?#]+?)(?:\\.html|\\.bib|\\.xml)?(?:[?#].*)?$",
+    "why": "a record's page carries no citation tags and sits behind a check; its record is asked of DBLP's SPARQL endpoint, which a plain request may ask",
+    "reader": "dblp",
+    "record": { "at": "", "format": "bibtex" },
+    "checked": "2026-10-28",
+    "guards": ["dblp-neurips2017-vaswani", "dblp-jmlr2014-srivastava"]
+  }
+]

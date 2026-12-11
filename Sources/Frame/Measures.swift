@@ -1,0 +1,80 @@
+/* the measures the frame's apps share, on the Mac and the iPad; an app's own widths are its Chrome.swift's, in an
+   extension. macOS 26's geometry for a floating sidebar, the window's corner 26: a card inset 8 with corners 18 has the
+   middle of its corner curve 26 in, where a toolbar window puts its first button. A Mac toolbar's items lie 7 from the
+   window's edge (Finder on 27.2: 38 tall). On the iPad a button is 38, under the 44 a finger hits surely: the Pencil
+   and the trackpad are the hands there, and a finger still hits 38 */
+import SwiftUI
+
+enum Frame {
+  static let inset: CGFloat = 8, radius: CGFloat = 18
+  #if os(macOS)
+  static let button: CGFloat = 28   /* a large search field's height */
+  /* a button set in a line of words: macOS's regular control height, the system's own Show in Finder's */
+  static let smallButton: CGFloat = 24
+  #else
+  static let button: CGFloat = 38
+  static let smallButton: CGFloat = 38
+  #endif
+  static let header: CGFloat = 44
+  /* a card's round buttons this far in from its edges, and this far apart and from a header's title */
+  static let buttonInset: CGFloat = inset, buttonGap: CGFloat = inset
+  /* a header's title this far in from the card's edge when no button comes before it: where the corner's curve ends */
+  static let titleInset: CGFloat = radius
+  /* the window's buttons on the first card's header line, their middles 30 below the window's top (the card's 8 and
+     half the header's 44): macOS puts them 26 below in a window with a toolbar (FrameTitleBar), and they are lowered
+     the rest (LowerButtons, WindowGround's lowersButtons); `lights` the room they take in that header from the card's
+     edge, their middles 26 in from the window's corner */
+  static let lightsLine: CGFloat = inset + header / 2
+  static let systemLights: CGFloat = 26
+  static let lightsDrop: CGFloat = lightsLine - systemLights
+  static let lights: CGFloat = 70
+  static let sidebar: CGFloat = 232   /* a sidebar or an outline until dragged, and after a double-click at its edge */
+  static let columnLeast: CGFloat = 220, columnMost: CGFloat = 420   /* a column dragged at its edge (ColumnEdge) */
+  /* a floating card (FloatingCard): its content this far in from the glass's edge, the content's corner the card's
+     radius less it; its caption a capsule this tall, this far from the card */
+  static let floatingInset: CGFloat = 8, captionHeight: CGFloat = 20, captionGap: CGFloat = 4
+  /* a plain floating card: words and controls on the glass itself, in where the glass's corner curve ends */
+  static let floatingTextInset: CGFloat = radius
+  /* the caption's words this far in from its capsule's ends */
+  static let captionInset: CGFloat = 8
+  /* a name in a capsule starts at the capsule's radius, where its round end ends: a text button's, a switch's segment's */
+  static func capsuleInset(_ height: CGFloat) -> CGFloat { height / 2 }
+  /* a switch: its segments on glass, the strip's rim round them and between them */
+  static let switchRim: CGFloat = stripRim, switchSegment: CGFloat = button - 2 * switchRim
+  static let switchInset: CGFloat = capsuleInset(switchSegment)
+  /* a sidebar row: this tall and this far from the next; its symbol in a slot this wide; a level of nesting this much
+     further in. A row's symbol and count lie a button's inset inside it, and the rows the rest of the card's radius in
+     from the card, so both lie at the card's radius from its edges; the chosen row's glass concentric with the card's
+     corner */
+  static let sidebarRow: CGFloat = 30, sidebarRowGap: CGFloat = 2, sidebarSymbol: CGFloat = 20, sidebarLevel: CGFloat = 16
+  /* a fold's arrow inside its row as the papers' table has it (NSOutlineView: 15 wide), 4 in; every row's symbol moved
+     in by what that takes past the row's own inset, while some row has an arrow */
+  static let sidebarFold: CGFloat = 15, sidebarFoldInset: CGFloat = 4, sidebarFoldRoom: CGFloat = sidebarFoldInset + sidebarFold - buttonInset
+  static let sidebarRowInside: CGFloat = buttonInset, sidebarRowsInset: CGFloat = radius - sidebarRowInside
+  static let sidebarRowRadius: CGFloat = radius - sidebarRowsInset
+  /* a tab (TabChip in TabTrack): as tall as a round button; its name this far in at rest, further while chosen or under
+     the pointer; a rule this tall between two quiet tabs; its close mark this square; as narrow and as wide as it goes,
+     Papers' widest the longer, for papers' titles. The tabs' glass this far round them, the strip of Papers' Separate
+     tabs this far below the window's top */
+  static let tabRule: CGFloat = 12, tabClose: CGFloat = 16
+  /* the close mark centred in the tab's round end, the name clear of it; with no mark shown, the buttons' gap */
+  static func tabCloseInset(_ height: CGFloat) -> CGFloat { (height - tabClose) / 2 }
+  static let tabInset: CGFloat = tabCloseInset(button) + tabClose, tabQuietInset: CGFloat = buttonGap
+  static let tabLeast: CGFloat = 70, tabMost: CGFloat = 220, tabMostPapers: CGFloat = 240
+  /* the strip's glass rim takes 1 from the 8 outside it and adds 1 to it: 7 to the glass, 9 to the tab */
+  static let stripRim: CGFloat = 2, stripGap: CGFloat = inset - stripRim / 2
+  /* with Separate tabs the window's buttons on the strip's line, raised from where macOS puts them */
+  static let stripLightsLine: CGFloat = stripGap + stripRim + button / 2
+  static let stripLightsRaise: CGFloat = systemLights - stripLightsLine
+  static let slide = Animation.smooth(duration: 0.32)
+  /* a sidebar settling after a swipe's lift, quicker than the system's spring */
+  static let settleSeconds = 0.26, settle = Animation.smooth(duration: settleSeconds)
+  /* glass coming and going, with.glassEffectTransition(.materialize): in on the glass's curve, out easing; a trial
+     stretches either with.speed */
+  static let glassCurve: (Float, Float, Float, Float) = (0.2, 0.9, 0.25, 1)
+  static let glassInSeconds = 0.3, glassOutSeconds = 0.2
+  static func glassMotion(_ on: Bool) -> Animation {
+    let c = glassCurve
+    return on ? .timingCurve(Double(c.0), Double(c.1), Double(c.2), Double(c.3), duration: glassInSeconds) : .easeOut(duration: glassOutSeconds)
+  }
+}

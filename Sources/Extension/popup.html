@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+  /* no background: Safari's popover, its glass, shows, and holds nothing but a card, as Proof's citation card holds its
+     page alone (Cite.swift, CiteCard): inset 8, its corners the window card's 18 less the inset, solid as the cited page,
+     white by day; everything read is on the card; the title and byline as the tab card's (TabPeek.swift). The card's
+     inside 320 wide, the popup's text width before it had a card. The track's colours: Papers' blue (the bar's), a stop
+     in the orange of its tag tints (TagTint) */
+  body { font: 13px -apple-system, system-ui, sans-serif; width: 344px; margin: 8px; }
+  #card { position: relative; padding: 14px 14px 12px; border-radius: 10px; background: #fff; --blue: #6f86dd; --off: #c7c7cc;
+          --cardbg: #fff; --stopbg: #ffddc4; --stopmark: #e48233; }
+  #card.moving { overflow: hidden; box-sizing: border-box; transition: height .35s cubic-bezier(.2, .9, .25, 1); }
+  #card.moving > #progress, #card.moving > #paper { position: absolute; left: 14px; right: 14px; top: 14px;
+    transition: opacity .25s ease-out, transform .35s cubic-bezier(.2, .9, .25, 1); }
+  #progress.hidden { visibility: hidden; }
+  [hidden] { display: none !important; }
+  #track { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); }
+  #track .rail { position: absolute; left: 12.5%; right: 12.5%; top: 13px; height: 2px; border-radius: 1px; background: var(--off); }
+  #track .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 1px; background: var(--blue);
+                 transition: width .45s cubic-bezier(.2, .9, .25, 1); }
+  .node { display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; z-index: 1; }
+  .mark { display: grid; place-items: center; width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%;
+          border: 1.5px solid var(--off); background: var(--cardbg); color: GrayText; transition: all .3s; }
+  .mark svg { width: 14px; height: 14px; }
+  .label { font-size: 11.5px; color: GrayText; transition: color .3s; }
+  .node.now .mark { border: 2px solid var(--blue); color: var(--blue); animation: pulse 1.4s ease-out infinite; }
+  .node.now .label { color: CanvasText; font-weight: 600; }
+  .node.done .mark { border-color: var(--blue); background: var(--blue); }
+  .node.done .label { color: CanvasText; }
+  .node.skip .mark { border: 0; background: var(--off); }
+  .node.fail .mark { border-color: var(--stopbg); background: var(--stopbg); color: var(--stopmark); }
+  .node.fail .label { color: CanvasText; font-weight: 600; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(111, 134, 221, .55); } 100% { box-shadow: 0 0 0 9px rgba(111, 134, 221, 0); } }
+  #detail { display: flex; align-items: baseline; gap: 10px; margin-top: 12px; }
+  #words { font-size: 13px; font-weight: 500; }
+  #secs { margin-left: auto; font-size: 11.5px; color: GrayText; font-variant-numeric: tabular-nums; }
+  #more { margin-top: 3px; font-size: 11.5px; color: GrayText; }
+  #more:empty { display: none; }
+  #status { margin-bottom: 4px; font-size: 11.5px; color: GrayText; }
+  #title { font: 500 13px/1.3 ui-serif, "New York", serif; }
+  #byline { margin-top: 3px; font-size: 11.5px; color: GrayText; }
+  #byline:empty { display: none; }
+  /* in Chrome, Papers' wash (BarWash: its blue at 60, 28 and 44 % from the top left; at night 3c4a8c, 282e5a and 323c78
+     at 84, 68 and 80 %) on the popup's own ground, which nothing shows through */
+  html.chrome { background: linear-gradient(135deg, rgba(111, 134, 221, .60) 0%, rgba(111, 134, 221, .28) 60%, rgba(111, 134, 221, .44) 100%), #fff; }
+  @media (prefers-color-scheme: dark) {
+    html.chrome { background: linear-gradient(135deg, rgba(60, 74, 140, .84) 0%, rgba(40, 46, 90, .68) 60%, rgba(50, 60, 120, .80) 100%), #202124; }
+    #card { background: rgb(28, 28, 28); --cardbg: rgb(28, 28, 28); --off: #545458; --stopbg: #623818; --stopmark: #f0a060; }
+  }
+  /* a paper's tags as Papers' Info draws them (Card.swift, TagFill): a capsule in the tag's tint, its dot in the tag's
+     colour; a click takes it off, and it stays as a tag offered: the same, faint, its reason on hover; the + a grey circle a
+     chip's height, the field a grey capsule */
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .row:empty { display: none; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; height: 23px; box-sizing: border-box; padding: 0 9px 0 8px;
+         border-radius: 12px; font-size: 12px; color: CanvasText; background: var(--plain); cursor: default; user-select: none; }
+  .tag .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mark); flex: none; }
+  .tag .dot.none { background: none; box-shadow: inset 0 0 0 1.2px GrayText; }
+  .tag.offered { opacity: 0.55; }
+  .tag.offered:hover { opacity: 1; }
+  .plus { width: 23px; height: 23px; border-radius: 50%; border: 0; padding: 0; font-size: 15px; line-height: 23px; color: GrayText;
+          background: color-mix(in srgb, CanvasText 6%, transparent); }
+  .plus:hover { background: color-mix(in srgb, CanvasText 12%, transparent); }
+  .field { height: 23px; width: 110px; box-sizing: border-box; border: 0; outline: none; border-radius: 12px; padding: 0 9px;
+           font: inherit; font-size: 12px; color: CanvasText; background: color-mix(in srgb, CanvasText 6%, transparent); }
+</style>
+<div id="card">
+  <div id="progress" class="hidden"><div id="track"></div><div id="detail"><div id="words"></div><div id="secs"></div></div></div>
+  <div id="more"></div>
+  <div id="paper" hidden>
+    <div id="status"></div><div id="title"></div><div id="byline"></div>
+    <div class="row" id="tags"></div>
+    <div class="row" id="typed"></div>
+  </div>
+</div>
+<script src="popup.js"></script>

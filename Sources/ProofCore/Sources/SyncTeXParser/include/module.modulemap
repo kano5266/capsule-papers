@@ -1,0 +1,5 @@
+module SyncTeXParser {
+    header "synctex_parser.h"
+    link "z"
+    export *
+}

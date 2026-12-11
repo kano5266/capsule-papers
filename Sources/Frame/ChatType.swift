@@ -1,0 +1,42 @@
+/* the size as Messages' Text size slider; the face one of the system font's three designs, which have every weight the
+   card uses and Japanese behind them (a font without a semibold or a medium draws the card's headings and steps wrong).
+   Read by ChatCard.swift */
+import SwiftUI
+
+struct ChatType {
+  static let sizeKey = "chatSize", faceKey = "chatFace"
+  static let sizes: ClosedRange<Double> = 11...20
+  static let standard: Double = 13   /* the size the card was drawn at */
+  enum Face: String, CaseIterable, Identifiable {
+    case system, serif, rounded
+    var id: String { rawValue }
+    var title: String { switch self { case .system: String(localized: "System"); case .serif: String(localized: "Serif"); case .rounded: String(localized: "Rounded") } }
+    var design: Font.Design { switch self { case .system: .default; case .serif: .serif; case .rounded: .rounded } }
+  }
+
+  let body: CGFloat, design: Font.Design
+  init(size: Double, face: String) {
+    body = CGFloat(min(Self.sizes.upperBound, max(Self.sizes.lowerBound, size)))
+    design = (Face(rawValue: face) ?? .system).design
+  }
+  func scaled(_ at13: CGFloat) -> CGFloat { (at13 * body / CGFloat(Self.standard) * 2).rounded() / 2 }
+  func font(_ at13: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: scaled(at13), weight: weight, design: design) }
+  func mono(_ at13: CGFloat) -> Font { .system(size: scaled(at13), design: .monospaced) }
+}
+
+struct ChatTypeSettings: View {
+  @AppStorage(ChatType.sizeKey) private var size = ChatType.standard
+  @AppStorage(ChatType.faceKey) private var face = ChatType.Face.system.rawValue
+  var body: some View {
+    Slider(value: $size, in: ChatType.sizes, step: 1) {
+      Text("Text size")
+    } minimumValueLabel: {
+      Text("A").font(.system(size: 10))
+    } maximumValueLabel: {
+      Text("A").font(.system(size: 16))
+    }
+    Picker("Font", selection: $face) {
+      ForEach(ChatType.Face.allCases) { Text($0.title).tag($0.rawValue) }
+    }
+  }
+}

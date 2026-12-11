@@ -1,0 +1,92 @@
+{
+  "description": {
+    "message": "このページの論文を Mac の論文ライブラリ Capsule Papers に保存します。Capsule Papers アプリが必要です。"
+  },
+  "saveToPapers": {
+    "message": "Papersに保存"
+  },
+  "stagePage": {
+    "message": "ページ"
+  },
+  "stagePDF": {
+    "message": "PDF"
+  },
+  "stageRecord": {
+    "message": "書誌情報"
+  },
+  "stageSaved": {
+    "message": "保存済み"
+  },
+  "stepReadingPage": {
+    "message": "ページを読み取り中…"
+  },
+  "stepAskingSite": {
+    "message": "サイトに照会中…"
+  },
+  "stepDownloadingPDF": {
+    "message": "PDFをダウンロード中…"
+  },
+  "stepLookingUp": {
+    "message": "照会中…"
+  },
+  "stepReadingPDFTitle": {
+    "message": "PDFからタイトルを読み取り中…"
+  },
+  "stepSearchingTitles": {
+    "message": "Crossref、arXiv、DBLPで検索中…"
+  },
+  "stepAsking": {
+    "message": "$SERVICE$に照会中…",
+    "placeholders": {
+      "service": {
+        "content": "$1",
+        "example": "Crossref"
+      }
+    }
+  },
+  "stepSaving": {
+    "message": "保存中…"
+  },
+  "seconds": {
+    "message": "$SECONDS$秒",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "added": {
+    "message": "追加しました"
+  },
+  "updated": {
+    "message": "更新しました"
+  },
+  "published": {
+    "message": "掲載版に更新しました"
+  },
+  "kept": {
+    "message": "追加しました。詳細は見つかりませんでした"
+  },
+  "none": {
+    "message": "このページに論文は見つかりませんでした。"
+  },
+  "failed": {
+    "message": "保存できませんでした。"
+  },
+  "noPDF": {
+    "message": "PDFなし"
+  },
+  "notOpen": {
+    "message": "Papersが開いていません。"
+  },
+  "notOpenHint": {
+    "message": "Capsule Papersを開いてから、もう一度クリックしてください。"
+  },
+  "addTag": {
+    "message": "タグを追加"
+  },
+  "tag": {
+    "message": "タグ"
+  }
+}

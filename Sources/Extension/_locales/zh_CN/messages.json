@@ -1,0 +1,92 @@
+{
+  "description": {
+    "message": "将此页面上的论文存储到 Mac 上的论文库 Capsule Papers。需要 Capsule Papers 应用。"
+  },
+  "saveToPapers": {
+    "message": "存储到 Papers"
+  },
+  "stagePage": {
+    "message": "页面"
+  },
+  "stagePDF": {
+    "message": "PDF"
+  },
+  "stageRecord": {
+    "message": "书目信息"
+  },
+  "stageSaved": {
+    "message": "已存储"
+  },
+  "stepReadingPage": {
+    "message": "正在读取页面…"
+  },
+  "stepAskingSite": {
+    "message": "正在查询网站…"
+  },
+  "stepDownloadingPDF": {
+    "message": "正在下载 PDF…"
+  },
+  "stepLookingUp": {
+    "message": "正在查询…"
+  },
+  "stepReadingPDFTitle": {
+    "message": "正在从 PDF 读取标题…"
+  },
+  "stepSearchingTitles": {
+    "message": "正在 Crossref、arXiv 和 DBLP 中搜索…"
+  },
+  "stepAsking": {
+    "message": "正在查询 $SERVICE$…",
+    "placeholders": {
+      "service": {
+        "content": "$1",
+        "example": "Crossref"
+      }
+    }
+  },
+  "stepSaving": {
+    "message": "正在存储…"
+  },
+  "seconds": {
+    "message": "$SECONDS$ 秒",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "added": {
+    "message": "已添加"
+  },
+  "updated": {
+    "message": "已更新"
+  },
+  "published": {
+    "message": "已更新为正式发表版本"
+  },
+  "kept": {
+    "message": "已添加，未找到详细信息"
+  },
+  "none": {
+    "message": "此页面上未找到论文。"
+  },
+  "failed": {
+    "message": "无法存储。"
+  },
+  "noPDF": {
+    "message": "无 PDF"
+  },
+  "notOpen": {
+    "message": "Papers 未打开。"
+  },
+  "notOpenHint": {
+    "message": "请打开 Capsule Papers，然后再点按一次。"
+  },
+  "addTag": {
+    "message": "添加标签"
+  },
+  "tag": {
+    "message": "标签"
+  }
+}

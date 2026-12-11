@@ -1,0 +1,5 @@
+.build/
+Sources/ProofCore/.swiftpm/
+Sources/CommonRules/.swiftpm/
+Sources/PapersCore/.swiftpm/
+.DS_Store

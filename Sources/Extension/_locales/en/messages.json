@@ -1,0 +1,111 @@
+{
+  "description": {
+    "message": "Save the paper on this page to Capsule Papers, a paper library for the Mac. Needs the Capsule Papers app.",
+    "description": "the extension's line in the browser's list of extensions and the Chrome Web Store's summary, at most 132 characters"
+  },
+  "saveToPapers": {
+    "message": "Save to Papers",
+    "description": "the toolbar button's name"
+  },
+  "stagePage": {
+    "message": "Page",
+    "description": "a stage of a save, under its circle: the page read"
+  },
+  "stagePDF": {
+    "message": "PDF",
+    "description": "a stage of a save: the PDF downloaded"
+  },
+  "stageRecord": {
+    "message": "Record",
+    "description": "a stage of a save: the paper's bibliographic record found"
+  },
+  "stageSaved": {
+    "message": "Saved",
+    "description": "the last stage of a save"
+  },
+  "stepReadingPage": {
+    "message": "Reading the page…"
+  },
+  "stepAskingSite": {
+    "message": "Asking the site…",
+    "description": "the site's own API asked for the paper"
+  },
+  "stepDownloadingPDF": {
+    "message": "Downloading the PDF…"
+  },
+  "stepLookingUp": {
+    "message": "Looking it up…",
+    "description": "the paper's record looked up"
+  },
+  "stepReadingPDFTitle": {
+    "message": "Reading the PDF for its title…",
+    "description": "the page named no paper, so its PDF's title is read"
+  },
+  "stepSearchingTitles": {
+    "message": "Searching Crossref, arXiv and DBLP…",
+    "description": "the title searched at three services at once"
+  },
+  "stepAsking": {
+    "message": "Asking $SERVICE$…",
+    "description": "a service such as Crossref or arXiv",
+    "placeholders": {
+      "service": {
+        "content": "$1",
+        "example": "Crossref"
+      }
+    }
+  },
+  "stepSaving": {
+    "message": "Saving…"
+  },
+  "seconds": {
+    "message": "$SECONDS$ s",
+    "description": "seconds the save has taken, shown from 5",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "added": {
+    "message": "Added",
+    "description": "a new paper saved"
+  },
+  "updated": {
+    "message": "Updated",
+    "description": "a paper already in the library, its record updated"
+  },
+  "published": {
+    "message": "Updated to the published version",
+    "description": "a preprint's record replaced by its published version's"
+  },
+  "kept": {
+    "message": "Added, no details found",
+    "description": "saved with no bibliographic record found"
+  },
+  "none": {
+    "message": "No paper found on this page."
+  },
+  "failed": {
+    "message": "Couldn’t save."
+  },
+  "noPDF": {
+    "message": "No PDF",
+    "description": "after the authors and venue: saved without a PDF"
+  },
+  "notOpen": {
+    "message": "Papers isn’t open."
+  },
+  "notOpenHint": {
+    "message": "Open Capsule Papers, then click again."
+  },
+  "addTag": {
+    "message": "Add Tag",
+    "description": "the + beside the tags"
+  },
+  "tag": {
+    "message": "Tag",
+    "description": "the placeholder of the field a new tag is typed in"
+  }
+}

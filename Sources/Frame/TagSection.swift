@@ -1,0 +1,119 @@
+/* a tag pinned is a list of its own in the sidebar, a place and not a filter: it and every tag inside it leave the
+   chips */
+import SwiftUI
+import CommonRules
+
+struct TagSection<Dress: View>: View {
+  let tags: [String]                 /* every tag, a nested one after its parent */
+  let open: (tag: String, title: String)?   /* the sidebar's list open, when it is a tag's */
+  let rows: Set<String>              /* the tags the sidebar lists as places: each pinned one and those directly inside it */
+  let away: (String) -> Bool         /* a tag pinned, or inside one pinned: reached by its row, not by a chip */
+  let color: (String) -> String?
+  @Binding var filter: Set<String>
+  let inView: Set<String>            /* the tags the things shown carry, with their parents */
+  var none: LocalizedStringResource = "No papers shown"   /* a tag that would show nothing, for VoiceOver */
+  var add: (help: String, enabled: Bool, run: () -> Void)? = nil   /* nil: no + */
+  @ViewBuilder let dress: (String, TagChip) -> Dress
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        Text("Tags").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary).padding(.leading, 4.5).frame(height: 17)
+        Spacer()
+        if !filter.isEmpty { Button("Clear") { filter = [] }.buttonStyle(.link).font(.caption) }
+        if let add {
+          Button(action: add.run) { Image(systemName: "plus") }.buttonStyle(.borderless)
+            .help(add.help).accessibilityLabel(add.help).disabled(!add.enabled)
+        }
+      }
+      .padding(.top, 14).padding(.trailing, 10)
+      chips.padding(.top, 5).padding(.leading, 6)
+    }
+  }
+
+  @ViewBuilder private var chips: some View {
+    let top = tags.filter { !$0.contains("/") && shows($0) }
+    let here = open.map { children(of: $0.tag) } ?? []
+    let opened = tags.filter { filter.contains($0) && !children(of: $0).isEmpty }
+    if top.isEmpty && here.isEmpty { Text("No Tags").font(.caption).foregroundStyle(.secondary) }
+    VStack(alignment: .leading, spacing: 8) {
+      if let open, !here.isEmpty {
+        VStack(alignment: .leading, spacing: 4) {
+          Label(open.title, systemImage: "arrow.turn.down.right")
+            .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+          Flow(spacing: 5) { ForEach(here, id: \.self) { chip($0, small: true) } }
+        }
+        .padding(.vertical, 4)
+      }
+      Flow(spacing: 6) { ForEach(top, id: \.self) { chip($0) } }
+      ForEach(opened, id: \.self) { t in
+        VStack(alignment: .leading, spacing: 4) {
+          Label(t.replacingOccurrences(of: "/", with: " › "), systemImage: "arrow.turn.down.right")
+            .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+          Flow(spacing: 5) { ForEach(children(of: t), id: \.self) { chip($0, small: true) } }
+        }
+        .padding(.leading, CGFloat(t.split(separator: "/").count - 1) * 10)
+      }
+    }
+    .padding(.vertical, 4)
+  }
+
+  private func children(of t: String) -> [String] {
+    tags.filter { $0.hasPrefix(t + "/") && !$0.dropFirst(t.count + 1).contains("/") && shows($0) }
+  }
+  private func shows(_ t: String) -> Bool { TagName.chip(t, open: open?.tag, rows: rows, away: away) }
+
+  private func chip(_ t: String, small: Bool = false) -> some View {
+    let on = filter.contains(t), usable = on || inView.contains(t)
+    return dress(t, TagChip(name: String(t.split(separator: "/").last ?? ""), color: color(t), on: on, usable: usable,
+                            nested: !children(of: t).isEmpty, small: small, none: none) {
+      if on { filter = filter.filter { !TagName.within($0, t) } } else if usable { filter.insert(t) }
+    })
+  }
+}
+
+struct PinnedTagRows<Dress: View>: View {
+  let rows: [(tag: String, inside: [String])]   /* TagName.pinnedRows */
+  let open: String?                             /* the sidebar's list open, when it is a tag's */
+  let choose: (String) -> Void
+  let count: (String) -> Int
+  let color: (String) -> String?
+  @Binding var folded: Set<String>
+  @ViewBuilder let dress: (_ tag: String, _ depth: Int, _ row: PinnedTagRow) -> Dress
+
+  var body: some View {
+    ForEach(rows, id: \.tag) { r in
+      dress(r.tag, 0, row(r.tag, depth: 0, fold: r.inside.isEmpty ? nil : r.tag))
+      if !folded.contains(r.tag) {
+        ForEach(r.inside, id: \.self) { t in dress(t, 1, row(t, depth: 1, fold: nil)).transition(.opacity) }
+      }
+    }
+  }
+  private func row(_ t: String, depth: Int, fold: String?) -> PinnedTagRow {
+    PinnedTagRow(title: String(t.split(separator: "/").last ?? ""), count: count(t), chosen: open == t, depth: depth,
+                 mark: color(t).map { TagTint.of($0).mark }, choose: { choose(t) },
+                 fold: fold.map { f in
+                   let isOpen = !folded.contains(f)
+                   return (isOpen, {
+                     withAnimation(.smooth(duration: 0.2)) {
+                       if isOpen { folded.insert(f); if let o = open, o != f, TagName.within(o, f) { choose(f) } } else { folded.remove(f) }
+                     }
+                   })
+                 })
+  }
+}
+
+struct PinnedTagRow: View {
+  let title: String
+  let count: Int
+  let chosen: Bool
+  let depth: Int
+  let mark: Color?
+  let choose: () -> Void
+  let fold: (open: Bool, toggle: () -> Void)?
+  var struck = false
+  var body: some View {
+    SidebarRow(symbol: "tag", title: title, count: count, chosen: chosen, depth: depth, mark: mark, struck: struck, choose: choose)
+      .overlay(alignment: .leading) { if let fold { SidebarFold(open: fold.open, toggle: fold.toggle) } }
+  }
+}
