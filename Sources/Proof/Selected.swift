@@ -642,16 +642,15 @@ final class PickBar: NSView {
 
 struct PickGlassView: View {
     @ObservedObject var model: PickBarModel
-    @Environment(\.cardGlass) private var glass
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
+        GlassGroup(spacing: 0) {
             ZStack {
                 Color.clear
                 if model.on {
                     PickRow(model: model)
                         .frame(width: model.width, height: MarkBar.metrics.height)
-                        .glassEffect((glass ?? .regular).interactive(), in: Capsule())
-                        .glassEffectTransition(.materialize)
+                        .appGlass(in: Capsule(), interactive: true)
+                        .glassTransition(.materialize)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

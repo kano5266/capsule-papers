@@ -9,6 +9,7 @@ final class VimEngine {
   let context: JSContext
   private(set) var codeMirror: JSValue!
   var lastError: String?
+  private var reporting = false
   private var timers: [Int: Timer] = [:]
   private var nextTimer = 1
 
@@ -21,6 +22,10 @@ final class VimEngine {
     context = JSContext()!
     context.name = "Plain vim"
     context.exceptionHandler = { [unowned self] _, exception in
+      /* toString runs JavaScript, and a throw there calls this handler again: a recursion seen to overflow the stack */
+      guard !self.reporting else { return }
+      self.reporting = true
+      defer { self.reporting = false }
       let message = exception?.toString() ?? "?"
       let stack = exception?.objectForKeyedSubscript("stack")?.toString() ?? ""
       self.lastError = message

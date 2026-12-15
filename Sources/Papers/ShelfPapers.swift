@@ -48,12 +48,16 @@ extension Shelf {
   }
   var venueNames: [String: String] { info.venues ?? [:] }
 
-  /* a PDF's original is kept first, before the reader can write its marks into it (Documents.swift) */
-  func open(_ key: String, _ file: String? = nil) {
+  /* a PDF's original is kept first, on the worker, and the PDF opened once it is: before, the reader could write its
+     marks into it (Documents.swift) */
+  func open(_ key: String, _ file: String? = nil, cite: ChatCite? = nil) {
     guard let u = opened(key, file) else { return }
-    library.keepOriginal(key, u.lastPathComponent)
-    if u.pathExtension.lowercased() == "pdf", Prefs.pdfInPapers { tabs.open(u, key: key, find: wordsInside(key)); return }
-    openFile(u)
+    let name = u.lastPathComponent
+    onWorker([key], { library in library.keepOriginal(key, name) }) { [weak self] _ in
+      guard let self else { return }
+      if u.pathExtension.lowercased() == "pdf", Prefs.pdfInPapers { self.tabs.open(u, key: key, find: cite == nil ? self.wordsInside(key) : nil, cite: cite); return }
+      self.openFile(u)
+    }
   }
   /* the words the library's search found only in this paper's text, for its reader to find; nil when there are none */
   private func wordsInside(_ key: String) -> String? {
@@ -67,9 +71,14 @@ extension Shelf {
     openFile(url(key, name))
   }
   func setRole(_ key: String, _ file: String, _ role: Documents.Role) {
-    if !library.setRole(key, file, role) { notice = role == .paper ? String(localized: "This paper has a paper already.") : String(localized: "This paper has its \(role.label.lowercased()) already."); reload(); return }
-    forget(["\(key)/\(file)"])
-    reload()
+    onWorker([key], { library in library.setRole(key, file, role) }) { [weak self] result in
+      guard let self else { return }
+      guard case .success(true) = result else {
+        self.notice = role == .paper ? String(localized: "This paper has a paper already.") : String(localized: "This paper has its \(role.label.lowercased()) already.")
+        return
+      }
+      self.forget(["\(key)/\(file)"])
+    }
   }
   func openFile(_ u: URL) {
     let ext = u.pathExtension.lowercased()
@@ -109,16 +118,26 @@ extension Shelf {
     for f in ["author", "editor"] { if let v = e[f] { e[f] = BibTeX.unmarked(v) } }   /* a pasted front page's marks (Xu*) off, as when a paper comes in */
     guard let p = library.paper(key) else { return String(localized: "The paper is no longer in the library.") }
     return undoable("Edit BibTeX", [key]) {
-      do { try library.save(Paper(entry: e, files: p.files)) } catch { return error.localizedDescription }
+      do { try writing.save(Paper(entry: e, files: p.files)) } catch { return error.localizedDescription }
       reload()
       return nil
     }
   }
 
-  /* nil when written, else why not, in the person's words */
-  func saveNote(_ key: String, _ text: String) -> String? {
-    defer { reload() }
-    do { try library.setNote(text, of: key); return nil } catch { return writeFailure(error, url(key, Documents.note(key))) }
+  /* written on the worker. `expecting`: the text the file is to hold still, else it was changed elsewhere and is left
+     as it is, as the editor read it before it wrote, now inside the same step of the worker's */
+  func saveNote(_ key: String, _ text: String, expecting: String? = nil, then: @escaping @MainActor (NoteKept) -> Void = { _ in }) {
+    let file = url(key, Documents.note(key))
+    onWorker([key], { library -> NoteKept in
+      if let expecting, let now = NoteKept.changed(file, expecting) { return now }
+      try library.setNote(text, of: key)
+      return .written
+    }) { result in
+      switch result {
+      case .success(let kept): then(kept)
+      case .failure(let error): then(.failed(writeFailure(error, file)))
+      }
+    }
   }
 
   func cite(_ keys: [String]) -> String { "\\\(Prefs.cite){\(keys.joined(separator: ","))}" }

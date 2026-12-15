@@ -9,7 +9,7 @@ import SwiftUI
 struct FindField: View {
     @ObservedObject var model: SidebarModel
     @Environment(\.cardGlass) private var glass   // Proof's floating glass (ProofFrame.swift, TintedGlass)
-    @Environment(\.chrome) private var chrome   // the header's size (Chrome.window)
+    @Environment(\.buttonSize) private var buttonSize   // the header's size (ButtonSize.window)
     /// The field's keys, the header's to give (PageSheets).
     var focused: FocusState<Bool>.Binding
 
@@ -25,18 +25,18 @@ struct FindField: View {
                 .onExitCommand { model.leaveField() }
             if !model.query.isEmpty, model.foundCount > 0 || !model.seeking {
                 (model.foundCount == 0 ? Text("No Results") : Text("\(model.foundAt + 1) of \(model.foundCount)", comment: "Search: the match shown of all found"))
-                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 FindPart(symbol: "chevron.up", help: "Previous (⇧Return, N)") { model.step(-1) }.disabled(model.foundCount == 0)
                 FindPart(symbol: "chevron.down", help: "Next (Return, n)") { model.step(1) }.disabled(model.foundCount == 0)
             }
         }
         .padding(.leading, 10).padding(.trailing, 2)
-        .frame(width: 300 - chrome.size, height: chrome.size)   // with the button at its end, 300 in all
+        .frame(width: 300 - buttonSize.size, height: buttonSize.size)   // with the button at its end, 300 in all
         .contentShape(Capsule())
         .onTapGesture { focused.wrappedValue = true }
         /* the button's glass, joined to it (ProofFrame.swift): interactive as the button's, since joined glass is one
            kind. Tinted interactive glass morphs growing beside a button that stays, not taking a button's place */
-        .glassEffect((glass ?? .regular).interactive(), in: Capsule())
+        .appGlass(in: Capsule(), interactive: true)
     }
 }
 

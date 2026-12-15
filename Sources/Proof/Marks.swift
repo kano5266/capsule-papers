@@ -24,8 +24,8 @@ extension Tone {
 // ---------- the bar over a selection ----------
 
 /// The five colours, then the kind they make, Highlight or Underline, the kind kept. Its parts made as Capsule Slides'
-/// diff bar's. Formed and taken away by SwiftUI's.materialize, the way the editor brings vim's footer, since AppKit's
-/// glass has no transition of its own.
+/// diff bar's. Formed and taken away by SwiftUI's.materialize, the way mac/CommonUI/Editor/Footer.swift brings vim's
+/// footer, since AppKit's glass has no transition of its own.
 final class MarkBar: NSView {
     /// in points
     struct Metrics { var height: CGFloat, dot: CGFloat, dotRoom: CGFloat, symbol: CGFloat, symbolRoom: CGFloat, ends: CGFloat, line: CGFloat, weight: Font.Weight }
@@ -74,16 +74,15 @@ final class MarkBar: NSView {
 
 struct BarGlassView: View {
     @ObservedObject var model: BarModel
-    @Environment(\.cardGlass) private var glass   // Proof's floating glass, set on the bar's host (MarkBar)
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
+        GlassGroup(spacing: 0) {
             ZStack {
                 Color.clear
                 if model.on {
                     BarRow(model: model)
                         .frame(width: MarkBar.width, height: MarkBar.metrics.height)
-                        .glassEffect((glass ?? .regular).interactive(), in: Capsule())
-                        .glassEffectTransition(.materialize)
+                        .appGlass(in: Capsule(), interactive: true)
+                        .glassTransition(.materialize)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -139,7 +138,7 @@ struct KindTint: View {
 /// draws the tint neutral, as every glass tint.
 struct ChosenGlass: View {
     @Environment(\.appColour) private var colour   // set at Proof's roots (ProofFrame.swift, TintedGlassRoot)
-    var body: some View { Circle().fill(.clear).glassEffect(TintedGlass.chosenGlass(colour), in: Circle()) }
+    var body: some View { Circle().fill(.clear).rimmedGlass(TintedGlass.chosenGlass(colour), in: Circle()) }
 }
 
 /// drawn as the apps' Settings › Colour row draws its circles
@@ -273,6 +272,7 @@ final class SignsView: NSView {
                 NSBezierPath(roundedRect: b, xRadius: 3 * px, yRadius: 3 * px).fill()
             }
         }
+        if Signs.marking { drawAuthors() }
         drawFlash()
         drawPick()   // what the tools drew, picked: its selection and handles (Selected.swift)
     }
@@ -355,9 +355,8 @@ final class NoteHover: NSView {
 
 struct NoteHoverGlass: View {
     @ObservedObject var model: NoteHoverModel
-    @Environment(\.cardGlass) private var glass
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
+        GlassGroup(spacing: 0) {
             ZStack {
                 Color.clear
                 if model.on {
@@ -367,8 +366,8 @@ struct NoteHoverGlass: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(LocalizedStringResource("Note", comment: "A mark's note")))
-                    .glassEffect((glass ?? .regular).interactive(), in: Circle())
-                    .glassEffectTransition(.materialize)
+                    .appGlass(in: Circle(), interactive: true)
+                    .glassTransition(.materialize)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

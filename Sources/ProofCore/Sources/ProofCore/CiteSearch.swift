@@ -24,6 +24,10 @@ public final class CiteSearch {
     /// jump: a mention's target; page: the page's label, nil for a citation's reference.
     public typealias Found = (entry: CiteFinder.Entry, jump: Jump?, page: String?)
     let index: CiteIndex
+    /// The references cited in the text, read page by page (Cited.swift).
+    public internal(set) var cited: [Cited] = []
+    var citedKeys: [String: Int] = [:]
+    var citedRead = Set<Int>()
     public init(_ doc: PDFDocument, url: URL? = nil, saving folder: URL? = nil) {
         self.doc = doc; self.url = url; index = CiteIndex(doc)
         if let url, let folder { (savedFile, saved) = Saved.file(for: url, in: folder); read = Saved.stamp(url) }

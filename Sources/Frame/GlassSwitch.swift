@@ -11,8 +11,7 @@ struct GlassSwitch<Choice: Hashable>: View {
   var dotted: Set<Choice> = []
   @State private var frames: [Choice: CGRect] = [:]
   @Environment(\.accessibilityReduceMotion) private var still
-  @Environment(\.appColour) private var colour
-  @Environment(\.cardGlass) private var glass
+  @AppSetting(\.appColour, "GlassSwitch") private var colour
   var body: some View {
     HStack(spacing: Frame.switchRim) {
       ForEach(choices, id: \.0) { c in
@@ -37,7 +36,7 @@ struct GlassSwitch<Choice: Hashable>: View {
       if let f = frames[chosen] {
         Capsule().fill(.clear)
           .frame(width: f.width, height: f.height)
-          .glassEffect(.regular.tint(colour.tone.opacity(0.4)), in: Capsule())
+          .rimmedGlass(.regular.tint(colour.tone.opacity(0.4)), in: Capsule())
           .offset(x: f.minX, y: f.minY)
           .allowsHitTesting(false)
           .animation(.spring(duration: 0.3, bounce: still ? 0 : 0.2), value: chosen)
@@ -45,6 +44,9 @@ struct GlassSwitch<Choice: Hashable>: View {
     }
     .coordinateSpace(.named("switch"))
     .padding(Frame.switchRim)
-    .glassEffect(glass ?? .regular, in: Capsule())
+    .appGlass(in: Capsule())
+    #if os(macOS)
+    .titleBarContent()
+    #endif
   }
 }

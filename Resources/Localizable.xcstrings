@@ -442,6 +442,39 @@
         }
       }
     },
+    "%lld more" : {
+      "comment" : "the notes not named at the end of a list",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほか%lld件"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另外 %lld 篇"
+          }
+        }
+      }
+    },
+    "%lld more papers in Library" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリにほかの論文%lld件"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文献库中另有 %lld 篇论文"
+          }
+        }
+      }
+    },
     "%lld of %lld" : {
       "comment" : "Search: the match shown of all found",
       "localizations" : {
@@ -520,6 +553,22 @@
       }
     },
     ", " : {},
+    "1 more paper in Library" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリにほかの論文1件"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文献库中另有 1 篇论文"
+          }
+        }
+      }
+    },
     "1 step" : {
       "localizations" : {
         "ja" : {
@@ -585,7 +634,6 @@
         }
       }
     },
-    "A" : {},
     "A few more things" : {
       "localizations" : {
         "ja" : {
@@ -1024,6 +1072,22 @@
         }
       }
     },
+    "Add to Library" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリに追加"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加到文献库"
+          }
+        }
+      }
+    },
     "Added" : {
       "comment" : "the day a paper came into the library",
       "localizations" : {
@@ -1145,6 +1209,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加论文"
+          }
+        }
+      }
+    },
+    "Adding…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在添加…"
           }
         }
       }
@@ -2289,6 +2369,38 @@
         }
       }
     },
+    "Cited %lld times" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 回引用"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被引用 %lld 次"
+          }
+        }
+      }
+    },
+    "Cited once" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 回引用"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被引用 1 次"
+          }
+        }
+      }
+    },
     "Claude's Marks" : {
       "comment" : "Undo action name: a chat turn's marks taken away",
       "localizations" : {
@@ -3055,6 +3167,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝“%@”"
+          }
+        }
+      }
+    },
+    "Couldn’t find this paper." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この論文が見つかりませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到这篇论文。"
           }
         }
       }
@@ -7136,6 +7264,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开设置"
+          }
+        }
+      }
+    },
+    "Open in Library" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリで開く"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在文献库中打开"
           }
         }
       }

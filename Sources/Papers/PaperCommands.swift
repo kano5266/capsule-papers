@@ -17,7 +17,6 @@ import PapersCore
     /* a note's task boxes, beside what the accessibility tree holds */
     c.add(AppCommands.hintsCommand)
     let h = Hints.shared
-    h.tone = { AppColour.chosen().toneNS }
     h.sources = [{ v in (v as? LiveTextView)?.taskBoxesShown().map { b in Hints.Target(frame: b.rect, kind: .control, name: "task") { _ in b.tick() } } }]
     h.install()
     let has = { !chosen.isEmpty }

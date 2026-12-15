@@ -39,7 +39,7 @@ Capsule Papers began as a replacement for Zotero, made by taking things away. Ea
 
 ## Requirements
 
-A Mac with Apple silicon and macOS 27 (Golden Gate) or later.
+A Mac with Apple silicon and macOS 15 (Sequoia) or later.
 
 ## Install
 

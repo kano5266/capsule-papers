@@ -1,6 +1,7 @@
 /* Papers' note read by the desk's language (core/library/language.js) for the app to draw natively: loaded after it in
-   the context LiveRules made (mac/Editor/LiveText.swift), and by tools/papers-check.swift with the language alone. A
-   note is read as the desk reads notes (core/programs/notes/document.js): prose, its YAML head left out, a --- a rule.
+   the context LiveRules made (mac/CommonUI/Editor/LiveText.swift), and by tools/papers-check.swift with the language
+   alone. A note is read as the desk reads notes (core/programs/notes/document.js): prose, its YAML head left out, a ---
+   a rule.
 
      __note.blocks(text) → JSON: the note's blocks, decoded by NoteReading (mac/Papers/Core/Sources/PapersCore/NoteReading.swift):
        { t: "h", level, line } { t: "p", line } { t: "list", ordered, start, items: [{ line, done?, blocks }] }

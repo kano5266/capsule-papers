@@ -13,7 +13,7 @@ final class SidebarModel: ObservableObject {
     /// held by a tab of Capsule Papers' (ReaderPanel): no window of its own, and a card's buttons rather than the window's
     var hosted = false
     @Published var fullScreen = false   // the window's buttons then come down with the menu bar, on a pill (FullScreenForm), no room kept for them
-    @Published var pane: Pane = .contents
+    @Published var pane: Pane = .first
     @Published var buttons = Buttons()
     @Published var searching = false
     @Published var query = ""
@@ -135,9 +135,9 @@ struct PageSheets: View {
     /// the header's last button and the right column under it: 3 beyond the page's scroll bar widened under the pointer
     /// (its knob measured 3 to 14 in), as the knob is 3 from the edge
     static let right: CGFloat = 17
-    /// in a card of Papers', its card headers' 12 (ContentHeader), the widened knob's outer 2 under the column
-    private var right: CGFloat { model.hosted ? 12 : Self.right }
-    private var chrome: Chrome { model.hosted ? Chrome() : Chrome.window }
+    /// in a card of Papers', its card headers' last button's inset (headerLine)
+    private var right: CGFloat { model.hosted ? Frame.buttonInset : Self.right }
+    private var buttonSize: ButtonSize { model.hosted ? ButtonSize() : ButtonSize.window }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -166,7 +166,7 @@ struct PageSheets: View {
                 /* before the row the window's buttons' room as the pages reach them and the row's 8 after it, both
                    nothing with the column out, so the title stands the row's 8 after the column card, as after the
                    sidebar button with the column in */
-                .padding(.leading, edge + (model.column + 2 * Frame.inset - edge) * model.reveal + (Frame.lights - 18 + 8) * room).padding(.trailing, right)
+                .padding(.leading, edge + (model.column + 2 * Frame.inset - edge) * model.reveal + (Frame.lightsSpacer + Frame.buttonGap) * room).padding(.trailing, right)
                 .frame(height: top + Frame.header)
             }
         }
@@ -176,16 +176,16 @@ struct PageSheets: View {
             VStack(spacing: 6) {
                 if model.buttons.zoom { ZoomGroup(model: model) }
                 if model.canMark { ToolRail(model: model) } else { BuildTools(model: model) }
-                GlassEffectContainer(spacing: 0) {
-                    if let t = model.turn { TurnButton(model: model, turn: t).glassEffectTransition(.materialize) }
+                GlassGroup(spacing: 0) {
+                    if let t = model.turn { TurnButton(model: model, turn: t).glassTransition(.materialize) }
                 }
             }
             /* hosted in Papers, beside its Show Panel: the column a group of its own, the page's inset below the header */
-            .padding(.top, model.hosted ? top + Frame.header + Frame.inset : (top + Frame.header + chrome.size) / 2 + 6).padding(.trailing, right)
+            .padding(.top, model.hosted ? top + Frame.header + Frame.inset : (top + Frame.header + buttonSize.size) / 2 + 6).padding(.trailing, right)
         }
-        /* the page's header and its right column at the window's own level, so the Mac's size (Chrome.window); the
+        /* the page's header and its right column at the window's own level, so the Mac's size (ButtonSize.window); the
            column's card keeps the card's, and so does all of it in a tab of Papers', a card there */
-        .environment(\.chrome, chrome)
+        .environment(\.buttonSize, buttonSize)
     }
 }
 
@@ -200,27 +200,28 @@ struct PageSearch: View {
     var body: some View {
         /* the search's button and its field one glass, so opening morphs the button into the field's close and the zoom
            buttons glide aside, in withAnimation on the rail's motion (SidebarModel.glassMotion) */
-        /* made afresh after each close's morph (Frame.swift, GlassDropContainer): two quick opens and closes, clicks
-           0.15 and 0.3 s apart, leave the closed field's glass over the button, taking its clicks */
+        /* made afresh after each close's morph (GlassDrop.swift, GlassDropContainer): two quick opens and closes,
+           clicks 0.15 and 0.3 s apart, leave the closed field's glass over the button, taking its clicks */
         GlassDropContainer(open: model.searching, spacing: 8, settle: 0.4 * MarkBar.slow) {
             HStack(spacing: 0) {
                 if model.searching {   /* opened by its button, / or ⌘F; it stays until Esc on the page or its close (ProofFind.swift) */
                     FindField(model: model, focused: $fieldKeys)
                         .onChange(of: model.query) { _, q in model.typed(q) }
-                        .glassEffectID("field", in: glass).glassEffectUnion(id: "search", namespace: glass)
+                        .glassID("field", in: glass).glassUnion(id: "search", namespace: glass)
                 }
                 if model.searching || model.buttons.search {
                     /* in Papers, the field's clear while it holds words, as its library's search */
                     let clears = model.hosted && model.searching && !model.query.isEmpty
                     CardButton(symbol: clears ? "xmark.circle.fill" : model.searching ? "xmark" : "magnifyingglass",
                                help: clears ? "Clear the search" : model.searching ? "Done (Esc)" : model.hosted ? "Search (⌘F)" : "Search (/)",
-                               tint: clears ? .secondary : nil, small: model.searching, mark: clears) {
+                               tint: clears ? .secondary : nil, inField: model.searching, mark: clears) {
                         if clears { model.query = ""; fieldKeys = true } else if model.searching { model.endSearch() } else { model.openSearch() }
                     }
-                    .glassEffectID("button", in: glass).glassEffectUnion(id: "search", namespace: glass)
+                    .glassID("button", in: glass).glassUnion(id: "search", namespace: glass)
                 }
             }
         }
+        .glassGroupRim()
         .onChange(of: model.searching) { _, on in if on { DispatchQueue.main.async { fieldKeys = true } } }
         .onAppear { model.focusSearch = { fieldKeys = true } }
     }
@@ -232,14 +233,14 @@ struct BuildTools: View {
     @Environment(\.cardGlass) private var glass
     @Environment(\.onGlass) private var on
     @Environment(\.appearsActive) private var active
-    @Environment(\.chrome) private var chrome
+    @Environment(\.buttonSize) private var buttonSize
     var body: some View {
         RailPart(help: model.diffOn ? "Hide Diff (⌘D)" : "Show Diff (⌘D)") { model.toggleDiff() } label: {
-            Image(systemName: "clock.arrow.circlepath").font(.system(size: chrome.symbol ?? 15))
+            Image(systemName: "clock.arrow.circlepath").font(.system(size: buttonSize.symbol ?? 15))
                 .foregroundStyle(model.diffOn && active ? AnyShapeStyle(Color.white) : model.canDiff ? AnyShapeStyle(Color.primary) : AnyShapeStyle(.tertiary))
         }
         .disabled(!model.canDiff && !model.diffOn)
-        .glassEffect(((model.diffOn ? on : glass) ?? .regular).interactive(), in: Capsule())
+        .rimmedGlass(((model.diffOn ? on : glass) ?? .regular).interactive(), in: Capsule())
         .animation(.easeInOut(duration: 0.2), value: model.diffOn)
     }
 }
@@ -252,14 +253,14 @@ struct TurnButton: View {
     @Environment(\.cardGlass) private var glass
     @Environment(\.onGlass) private var on
     @Environment(\.appearsActive) private var active
-    @Environment(\.chrome) private var chrome
+    @Environment(\.buttonSize) private var buttonSize
     var help: LocalizedStringResource { turn.right ? "Turn Page \(turn.page) Right" : "Turn Page \(turn.page) Left" }
     var body: some View {
         RailPart(help: help) { model.turnPage() } label: {
-            Image(systemName: turn.right ? "rotate.right" : "rotate.left").font(.system(size: chrome.symbol ?? 15))
+            Image(systemName: turn.right ? "rotate.right" : "rotate.left").font(.system(size: buttonSize.symbol ?? 15))
                 .foregroundStyle(turn.upright && active ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.primary))
         }
-        .glassEffect(((turn.upright ? on : glass) ?? .regular).interactive(), in: Capsule())
+        .rimmedGlass(((turn.upright ? on : glass) ?? .regular).interactive(), in: Capsule())
         .animation(.easeInOut(duration: 0.2), value: turn.upright)
     }
 }
@@ -270,12 +271,13 @@ struct ZoomGroup: View {
     @ObservedObject var model: SidebarModel
     @Namespace private var glass
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
+        GlassGroup(spacing: 8) {
             VStack(spacing: 0) {
                 RailPart(help: "Zoom In (⌘=)") { model.zoom(true) } label: { RailSymbol(name: "plus") }.glassPiece("in", joined: "zoom", in: glass)
                 RailPart(help: "Zoom Out (⌘-)") { model.zoom(false) } label: { RailSymbol(name: "minus") }.glassPiece("out", joined: "zoom", in: glass)
             }
         }
+        .glassGroupRim()
     }
 }
 
@@ -287,12 +289,11 @@ struct ColumnCard: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                if !model.fullScreen && !model.hosted { Color.clear.frame(width: Frame.lights - 18, height: 1) }   // the window's buttons, on this card while it is out
+                if !model.fullScreen && !model.hosted { Color.clear.frame(width: Frame.lightsSpacer, height: 1) }   // the window's buttons, on this card while it is out
                 Spacer(minLength: 8)
                 CardButton(symbol: "sidebar.left", help: "Hide Sidebar (⌥⌘1)") { model.toggle() }
             }
-            .padding(.leading, 18).padding(.trailing, 12)
-            .cardHeader()
+            .headerLine(.title)
             ColumnLists(model: model, lists: lists)
         }
     }
@@ -308,10 +309,10 @@ struct ColumnLists: View {
         VStack(spacing: 0) {
             /* Results while a search is on (ProofFind.swift): its matches by page */
             GlassSwitch(chosen: Binding(get: { model.pane }, set: { model.choose($0) }), choices: [
-                (Pane.contents, "list.bullet.indent", String(localized: "Table of Contents (⌥⌘3)")),
                 (Pane.pages, "rectangle.portrait.on.rectangle.portrait", String(localized: "Thumbnails (⌥⌘2)")),
+                (Pane.contents, "list.bullet.indent", String(localized: "Table of Contents (⌥⌘3)")),
                 (Pane.marks, "highlighter", String(localized: "Highlights and Notes (⌥⌘4)"))]
-                + (model.canMark && proofChatOn ? [(Pane.chat, "text.bubble.badge.sparkles", String(localized: "Chat (⌥⌘5)"))] : [])   /* none on a build; Slides' conversation card's symbol, the agent's chat one look in every app */
+                + (model.canMark && proofChatOn ? [(Pane.chat, Frame.chatSymbol, String(localized: "Chat (⌥⌘5)"))] : [])   /* none on a build; Slides' conversation card's symbol, the agent's chat one look in every app */
                 + (model.searching ? [(Pane.results, "magnifyingglass", String(localized: "Search Results"))] : []),
                 symbols: true, dotted: dotted)
                 .padding(.bottom, 8)

@@ -124,7 +124,6 @@ struct ChatOption: Identifiable, Equatable {
 }
 
 struct ChatPill: View {
-  @Environment(\.cardGlass) private var glass
   @ObservedObject var chat: Chat
   @ObservedObject private var agents = ChatAgents.shared
   var type: ChatType
@@ -150,7 +149,7 @@ struct ChatPill: View {
       }
       .font(type.font(12)).foregroundStyle(.secondary).lineLimit(1)
       .padding(.horizontal, 11).frame(height: Self.height)
-      .glassEffect((glass ?? .regular).interactive(), in: Capsule())
+      .appGlass(in: Capsule(), interactive: true)
     }
     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     .help(String(localized: "The agent, model and mode for this conversation"))

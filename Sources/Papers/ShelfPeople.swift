@@ -6,13 +6,20 @@ import PapersCore
 extension Shelf {
   func memoURL(_ p: Person) -> URL { library.memoURL(p) }
   /* empty: its file taken away; written to the file it was opened from if the person is gone meanwhile (their last
-     paper removed), so what was typed is not lost. nil when written, else why not, in the person's words */
-  func saveMemo(_ id: String, _ text: String, at file: URL) -> String? {
-    defer { reload() }
-    do {
-      if let p = person(id) { try library.setMemo(text, of: p) } else if !text.isEmpty { try Data(text.utf8).write(to: file, options: .atomic) }
-      return nil
-    } catch { return writeFailure(error, file) }
+     paper removed), so what was typed is not lost. Written on the worker; `expecting` as for a note */
+  func saveMemo(_ id: String, _ text: String, at file: URL, expecting: String? = nil, then: @escaping @MainActor (NoteKept) -> Void = { _ in }) {
+    let p = person(id)
+    onWorker([], { library -> NoteKept in
+      if let expecting, let now = NoteKept.changed(file, expecting) { return now }
+      if let p { try library.setMemo(text, of: p) } else if !text.isEmpty { try Data(text.utf8).write(to: file, options: .atomic) }
+      return .written
+    }) { [weak self] result in
+      self?.reload()
+      switch result {
+      case .success(let kept): then(kept)
+      case .failure(let error): then(.failed(writeFailure(error, file)))
+      }
+    }
   }
   func maybeTheirs(_ p: Person, from other: Person) -> [String] { other.papers.filter { !info.isNotTheirs($0, of: p.id) } }
   /* the papers given p's fuller name, so the two are one because the papers say so; the other's star and memo come
@@ -28,7 +35,10 @@ extension Shelf {
       if whole, other.starred { var i = library.info; i.star(people: [p.id], true); i.star(people: [other.id], false); write(i) }
       reload()
     }
-    if whole, other.memo != nil, p.memo == nil { try? FileManager.default.moveItem(at: memoURL(other), to: memoURL(p)); reload() }
+    if whole, other.memo != nil, p.memo == nil {
+      let from = memoURL(other), to = memoURL(p)
+      onWorker([], { _ in try? FileManager.default.moveItem(at: from, to: to) }) { [weak self] _ in self?.reload() }
+    }
   }
   func notTheirs(_ keys: [String], _ p: Person) { change("Not Theirs") { $0.notTheirs(keys, of: p.id) } }
   func withInitials(_ keys: [String]) -> [Paper] {

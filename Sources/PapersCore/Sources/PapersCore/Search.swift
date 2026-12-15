@@ -30,6 +30,12 @@ public enum Search {
     let own = ownText(p, also)
     return ws.filter { !has(own, $0) && inText[$0]?.contains(p.key) == true }
   }
+  /// Each paper's text made and kept ahead of a search, as a search would make it (`also` as it passes): the first
+  /// search after a launch made every paper's, 1.3 s at 20,000 papers before any answer, against 60 to 75 ms after.
+  /// Made off the main thread.
+  public static func prepare(_ papers: [Paper], also: (Paper) -> [String]) {
+    for p in papers { _ = ownText(p, also(p)) }
+  }
   private static func ownText(_ p: Paper, _ also: [String]) -> String {
     if let k = lock.withLock({ kept[p.key] }), k.entry == p.entry, k.also == also { return k.text }
     var t = fold(([p.title, p.key, p.venue, p.year, BibTeX.plain(p.entry["abstract"] ?? "")] + p.authors + p.tags + also).joined(separator: " "))

@@ -18,7 +18,7 @@ struct TagSection<Dress: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
-        Text("Tags").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary).padding(.leading, 4.5).frame(height: 17)
+        Text("Tags").sidebarHeading()
         Spacer()
         if !filter.isEmpty { Button("Clear") { filter = [] }.buttonStyle(.link).font(.caption) }
         if let add {

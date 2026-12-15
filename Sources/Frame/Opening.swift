@@ -11,8 +11,8 @@ struct Opening: View {
     VStack(spacing: 6) {
       ProgressView(value: Double(min(done, total)), total: Double(max(total, 1)))
         .progressViewStyle(.linear).tint(tint).frame(width: 150).padding(.bottom, 4)
-      Text(what).font(.system(size: 13))
-      Text(note ?? "\(done.formatted()) of \(total.formatted())").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+      Text(what).font(.body)
+      Text(note ?? "\(done.formatted()) of \(total.formatted())").font(.callout).monospacedDigit().foregroundStyle(.secondary)
     }
     .accessibilityElement(children: .combine)
   }
@@ -24,8 +24,7 @@ struct Opening: View {
 }
 struct SearchingWord: View {
   @ObservedObject var said: SearchSaid
-  var size: CGFloat = 13
   var body: some View {
-    Text("Searching…").font(.system(size: size)).foregroundStyle(.secondary).opacity(said.on ? 1 : 0)   /* its room kept, so saying it lays nothing out again */
+    Text("Searching…").font(.body).foregroundStyle(.secondary).opacity(said.on ? 1 : 0)   /* its room kept, so saying it lays nothing out again */
   }
 }

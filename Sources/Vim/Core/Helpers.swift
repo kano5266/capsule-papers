@@ -168,13 +168,12 @@ extension Vim {
     }
     return selectedCharacter
   }
-  func repeatFn(_ cm: Editor, _ fn: @escaping (Editor) -> Void, _ repeat: Int) -> () -> Void {
+  /// fn returns false when it had nothing left to do. Vim's undo and redo stop there; vim.js's loop goes on.
+  func repeatFn(_ cm: Editor, _ fn: @escaping (Editor) -> Bool, _ repeat: Int) -> () -> Void {
     return {
       var i = 0
       while i < `repeat` {
-        let before = cm.getValue()
-        fn(cm)
-        if cm.getValue() == before { break }   /* nothing left to undo or redo: Vim stops, vim.js goes on */
+        if !fn(cm) { break }
         i += 1
       }
     }

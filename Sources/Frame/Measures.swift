@@ -28,6 +28,8 @@ enum Frame {
   static let systemLights: CGFloat = 26
   static let lightsDrop: CGFloat = lightsLine - systemLights
   static let lights: CGFloat = 70
+  /* the window's buttons' room in a header line that starts 18 in (headerLine(.title)), its next item 8 after it */
+  static let lightsSpacer: CGFloat = lights - titleInset
   static let sidebar: CGFloat = 232   /* a sidebar or an outline until dragged, and after a double-click at its edge */
   static let columnLeast: CGFloat = 220, columnMost: CGFloat = 420   /* a column dragged at its edge (ColumnEdge) */
   /* a floating card (FloatingCard): its content this far in from the glass's edge, the content's corner the card's
@@ -47,9 +49,9 @@ enum Frame {
      from the card, so both lie at the card's radius from its edges; the chosen row's glass concentric with the card's
      corner */
   static let sidebarRow: CGFloat = 30, sidebarRowGap: CGFloat = 2, sidebarSymbol: CGFloat = 20, sidebarLevel: CGFloat = 16
-  /* a fold's arrow inside its row as the papers' table has it (NSOutlineView: 15 wide), 4 in; every row's symbol moved
-     in by what that takes past the row's own inset, while some row has an arrow */
-  static let sidebarFold: CGFloat = 15, sidebarFoldInset: CGFloat = 4, sidebarFoldRoom: CGFloat = sidebarFoldInset + sidebarFold - buttonInset
+  /* a fold's slot as NSOutlineView's on macOS 27 (13 wide, every style); every row's symbol moved in by what it takes
+     past the row's own inset, while some row has an arrow */
+  static let sidebarFold: CGFloat = 13, sidebarFoldInset: CGFloat = buttonInset, sidebarFoldRoom: CGFloat = sidebarFoldInset + sidebarFold - buttonInset
   static let sidebarRowInside: CGFloat = buttonInset, sidebarRowsInset: CGFloat = radius - sidebarRowInside
   static let sidebarRowRadius: CGFloat = radius - sidebarRowsInset
   /* a tab (TabChip in TabTrack): as tall as a round button; its name this far in at rest, further while chosen or under

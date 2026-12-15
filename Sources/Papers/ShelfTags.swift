@@ -6,9 +6,10 @@ import PapersCore
 extension Shelf {
   /* each tag's phrases written by Apple's model where they are due, never over phrases written by hand; written as no
      step of the user's, so nothing to undo */
-  func writePhrases() {
+  /* `only`: the tags an edit touched; nil, every tag */
+  func writePhrases(only: Set<String>? = nil) {
     guard !writingPhrases, TagWords.available else { return }
-    let due = TagWords.due(library.info, papers: library.papers)
+    let due = TagWords.due(library.info, papers: library.papers, only: only)
     guard !due.isEmpty else { return }
     writingPhrases = true
     Task {
@@ -18,26 +19,58 @@ extension Shelf {
         guard var kept = i.tags[t], kept.byHand != true else { continue }   /* renamed, removed or written by hand meanwhile */
         kept.phrases = phrases; kept.from = examples.map(\.key)
         i.tags[t] = kept
-        try? library.save(i)   /* read back by the folder's watcher, as any change to the library */
+        write(i)
       }
       writingPhrases = false
+      reload()
     }
   }
 
-  /* one making at a time: else each change began another making beside the others, several of the whole library at once */
-  func makeRules() {
-    let papers = library.papers, tags = library.info.tags
-    if let f = rulesFrom, f.papers == papers, f.tags == tags { return }
+  /* what the rules read of a paper: a tagged paper's words and tags; an untagged one is none of it */
+  nonisolated static func rulesSignature(_ p: Paper) -> String? {
+    p.tags.isEmpty ? nil : [p.entry["title"] ?? "", p.entry["abstract"] ?? "", p.entry["keywords"] ?? "", p.tags.joined(separator: ",")].joined(separator: "\u{1}")
+  }
+  nonisolated static func rulesSignatures(_ papers: [Paper]) -> [String: String] {
+    var s: [String: String] = [:]
+    for p in papers { if let r = rulesSignature(p) { s[p.key] = r } }
+    return s
+  }
+
+  /// The rules made again only when what they read changed: `changed`, the papers read again by name; nil, read whole.
+  func makeRules(changed: Set<String>? = nil) {
+    /* what the rules read of the tags: which there are and their words, not a tag's colour or place */
+    let tags = allTags, words = Dictionary(uniqueKeysWithValues: tags.map { ($0, library.info.tags[$0]?.words ?? Suggest.Words()) })
+    if var f = rulesFrom, f.tags == tags, f.words == words {
+      if let changed {
+        var moved = false
+        for k in changed {
+          let s = library.paper(k).flatMap(Self.rulesSignature)
+          if f.papers[k] != s { f.papers[k] = s; moved = true }
+        }
+        rulesFrom = f
+        guard moved else { return }
+      } else {
+        let all = Self.rulesSignatures(library.papers)
+        guard all != f.papers else { return }
+        f.papers = all; rulesFrom = f
+      }
+    } else {
+      rulesFrom = (Self.rulesSignatures(library.papers), tags, words)
+    }
+    rulesAsked += 1
     guard !makingRules else { rulesAgain = true; return }
-    rulesFrom = (papers, tags)
+    buildRules()
+  }
+  /* one making at a time: else each change began another making beside the others, several of the whole library at once */
+  private func buildRules() {
     makingRules = true; rulesAgain = false
-    let all = allTags, words = Dictionary(uniqueKeysWithValues: all.map { ($0, tags[$0]?.words ?? Suggest.Words()) })
+    let asked = rulesAsked, papers = library.papers, all = rulesFrom?.tags ?? allTags, words = rulesFrom?.words ?? [:]
     Task.detached(priority: .utility) {
-      let r = Suggest.Rules(papers: papers, tags: all, words: words)
+      let r = FileWork.time("rules.make", papers.count) { Suggest.Rules(papers: papers, tags: all, words: words) }
       await MainActor.run {
         self.makingRules = false
-        if self.rulesFrom?.papers == papers, self.rulesFrom?.tags == tags { self.rules = r; self.offeredKept = [:]; self.objectWillChange.send() }
-        if self.rulesAgain { self.makeRules() }
+        if self.rulesAsked == asked { self.offeredKept = [:]; self.rules = r }
+        if self.rulesAgain { self.buildRules() }
       }
     }
   }
@@ -93,14 +126,13 @@ extension Shelf {
   @discardableResult func renameTag(_ old: String, _ new: String) -> String? {
     let new = TagName.clean(new)
     guard !new.isEmpty, new != old else { return nil }
-    undoable("Rename Tag", tagged(old)) {
-      do { try library.renameTag(old, to: new) } catch { notice = String(localized: "The tag could not be renamed: \(error.localizedDescription)") }
-      reload()
+    undoableOnWorker("Rename Tag", tagged(old), { library in try library.renameTag(old, to: new) }) { [weak self] error in
+      self?.notice = String(localized: "The tag could not be renamed: \(error.localizedDescription)")
     }
     return new
   }
   func removeTag(_ tag: String) {
-    undoable("Remove Tag", tagged(tag)) { try? library.removeTag(tag); reload() }
+    undoableOnWorker("Remove Tag", tagged(tag), { library in _ = try? library.removeTag(tag) })
   }
   func tagged(_ tag: String) -> [String] { papers.filter { $0.carries(tag) }.map(\.key) }
   func count(_ tag: String) -> Int { catalog.tagCounts[tag] ?? 0 }   /* a nested tag's papers included */

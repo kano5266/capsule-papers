@@ -60,12 +60,16 @@ extension Library {
       if FileManager.default.fileExists(atPath: orig.path) { try? FileManager.default.moveItem(at: orig, to: entry.appendingPathComponent(orig.lastPathComponent)) }
     }
     load()
+    wrote(key)
     return item
   }
 
-  public func trashFolder(_ name: String) throws {
-    try toTrash(root.appendingPathComponent(name), TrashItem(kind: .folder, key: name, file: nil, trashed: Date(), title: name))
+  @discardableResult public func trashFolder(_ name: String) throws -> TrashItem {
+    var item = TrashItem(kind: .folder, key: name, file: nil, trashed: Date(), title: name)
+    item.id = try toTrash(root.appendingPathComponent(name), item).lastPathComponent
     load()
+    wrote(name)
+    return item
   }
 
   @discardableResult private func toTrash(_ url: URL, _ item: TrashItem) throws -> URL {
@@ -121,6 +125,7 @@ extension Library {
     }
     try fm.removeItem(at: entry)
     load()
+    wrote(under)
     return under
   }
 

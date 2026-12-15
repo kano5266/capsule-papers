@@ -195,7 +195,7 @@ struct CommandLineSection: View {
       Text("Command line")
     } footer: {
       Text("Agents set up here find, cite and add papers in your library with the papers command.")
-        .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
     }
     .disabled(command.busy)
     .onAppear { command.refresh() }

@@ -62,5 +62,6 @@ extension Library {
       try trash(o.key)
     }
     load()
+    wrote(keep)
   }
 }

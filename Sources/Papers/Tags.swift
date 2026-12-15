@@ -3,7 +3,7 @@ import SwiftUI
 import PapersCore
 
 struct BibliographyMenu: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   let tag: String?
   var body: some View {
     if let e = shelf.info.export(for: tag) {
@@ -29,7 +29,7 @@ struct BibliographyMenu: View {
 /* a tag's phrases, from which it is suggested: Apple's model's, or the reader's own once edited, which the model never
    writes over; suggesting is off for a project's or a state's tag, which no text tells */
 struct PhrasesSheet: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   @Environment(\.dismiss) private var dismiss
   let tag: String
   @State private var text = ""

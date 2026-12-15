@@ -166,8 +166,8 @@ struct PaletteView: View {
   @FocusState private var focused: Bool
 
   var body: some View {
-    GlassEffectContainer {
-      if model.open { panel.glassEffectTransition(.materialize) }
+    GlassGroup {
+      if model.open { panel.glassTransition(.materialize) }
     }
     .padding(Self.margin)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -177,7 +177,7 @@ struct PaletteView: View {
     let ms = model.matches, chosen = min(model.chosen, max(0, ms.count - 1))
     return VStack(spacing: 0) {
       TextField(model.placeholder, text: $model.query)
-        .textFieldStyle(.plain).font(.system(size: 17)).focused($focused)
+        .textFieldStyle(.plain).font(.title2).focused($focused)
         .frame(height: 42).padding(.horizontal, 12)
         /* read from the model at the key: a text field keeps the first of these actions it is given */
         .onSubmit { let ms = model.matches; if !ms.isEmpty { run(ms[min(model.chosen, ms.count - 1)]) } }
@@ -188,7 +188,7 @@ struct PaletteView: View {
       Rectangle().fill(.primary.opacity(0.10)).frame(height: 0.5).padding(.horizontal, 2)
       VStack(spacing: 0) {
         if model.blank && !ms.isEmpty {
-          Text("Recent").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+          Text("Recent").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 3)
         }
         if ms.isEmpty {
@@ -204,7 +204,7 @@ struct PaletteView: View {
     }
     .padding(6)
     .frame(width: 580)
-    .glassEffect(.regular, in: .rect(cornerRadius: 20))
+    .rimmedGlass(.regular, in: .rect(cornerRadius: 20))
   }
 
   private func step(_ by: Int) {
@@ -216,10 +216,10 @@ struct PaletteView: View {
     let r = m.row
     let title = m.argument.map { r.title.replacingOccurrences(of: "…", with: $0) } ?? r.title
     return HStack(spacing: 10) {
-      Text(title).font(.system(size: 14)).lineLimit(1)
-      if !r.detail.isEmpty { Text(r.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
+      Text(title).font(.body).lineLimit(1)
+      if !r.detail.isEmpty { Text(r.detail).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
       Spacer(minLength: 12)
-      Text(r.key).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+      Text(r.key).font(.callout).foregroundStyle(.secondary).monospacedDigit()
     }
     .padding(.horizontal, 12).frame(height: 32)
     .background { if chosen { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.shared.look.chosenRow()) } }

@@ -100,7 +100,7 @@ struct TagChip: View {
 struct TagFill: ViewModifier {
   let color: String?
   let on: Bool
-  @Environment(\.appColour) private var colour
+  @AppSetting(\.appColour, "TagFill") private var colour
   /* a ✕ in the mark's place, as Safari's tab puts its close where the site's icon is; given only while the pointer is
      over the chip */
   var remove: (() -> Void)? = nil

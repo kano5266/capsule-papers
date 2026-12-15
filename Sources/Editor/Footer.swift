@@ -467,7 +467,7 @@ struct FooterHeld: NSViewRepresentable {
 struct FooterGlassView: View {
   @ObservedObject var glass: FooterGlass
   var body: some View {
-    GlassEffectContainer(spacing: 0) {
+    GlassGroup(spacing: 0) {
       ZStack(alignment: .topLeading) {
         Color.clear
         if glass.on {
@@ -478,8 +478,8 @@ struct FooterGlassView: View {
               .transaction { $0.animation = nil }
               .frame(width: p.frame.width, height: p.frame.height, alignment: .topLeading)
               .clipShape(shape)
-              .glassEffect(.clear, in: shape)
-              .glassEffectTransition(.materialize)
+              .rimmedGlass(.clear, in: shape)
+              .glassTransition(.materialize)
               .offset(x: p.frame.minX, y: p.frame.minY)
           }
         }

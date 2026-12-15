@@ -31,9 +31,9 @@ struct ChatTypeSettings: View {
     Slider(value: $size, in: ChatType.sizes, step: 1) {
       Text("Text size")
     } minimumValueLabel: {
-      Text("A").font(.system(size: 10))
+      Image(systemName: "textformat.size.smaller")
     } maximumValueLabel: {
-      Text("A").font(.system(size: 16))
+      Image(systemName: "textformat.size.larger")
     }
     Picker("Font", selection: $face) {
       ForEach(ChatType.Face.allCases) { Text($0.title).tag($0.rawValue) }

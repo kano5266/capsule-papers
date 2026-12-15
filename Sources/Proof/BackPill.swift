@@ -52,17 +52,17 @@ final class BackPill: NSView {
 struct BackPillView: View {
     @ObservedObject var model: BackModel
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
+        GlassGroup(spacing: 0) {
             ZStack {
                 Color.clear
                 if model.on {
                     CardButton(symbol: model.up ? "arrow.up" : "arrow.down", help: "Back to page \(model.page)", name: "Back to page \(model.page)") { model.go() }
-                        .glassEffectTransition(.materialize)
+                        .glassTransition(.materialize)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .environment(\.chrome, Chrome.window)
+        .environment(\.buttonSize, ButtonSize.window)
         .ignoresSafeArea()
     }
 }
@@ -75,10 +75,9 @@ extension Reader {
         // the place the link lands, once PDFKit has moved there
         DispatchQueue.main.async { [weak self] in self?.backPill.landed = self?.pdf.origin; self?.pointBack() }
     }
-    /// PDFKit's document view is flipped, its y growing down the pages.
     func pointBack() {
-        guard backPill.model.on, let to = pdf.back.last, let now = pdf.readingPlace, let doc = pdf.scroller?.documentView else { return }
-        backPill.point(up: doc.isFlipped ? to.line < now.line : to.line > now.line)
+        guard backPill.model.on, let to = pdf.back.last, let now = pdf.readingPlace else { return }
+        backPill.point(up: to.line < now.line)
     }
     /// Put away a window's height from where the link landed, or with nothing to go back to.
     func backMoved() {

@@ -100,9 +100,9 @@ private struct TabPeekCard: View {
   let title: String, byline: String, image: NSImage?
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
-      Text(title).font(.system(size: 13, weight: .medium)).fontDesign(.serif).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 2)
+      Text(title).font(.body.weight(.semibold)).fontDesign(.serif).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 2)
       if !byline.isEmpty {
-        Text(byline).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+        Text(byline).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
       }
       Group {
         if let image { Image(nsImage: image).resizable().interpolation(.high) } else { Color.clear }

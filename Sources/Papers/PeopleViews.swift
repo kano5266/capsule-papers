@@ -13,7 +13,7 @@ extension Person {
 /* AppKit's table, as the papers' is: SwiftUI's made the whole table anew each time People was chosen, 180 to 350 ms
    whatever the number of people */
 struct PeopleTable: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   let people: [Person]
   @Binding var selection: Set<Person.ID>
   var bars = EdgeInsets()   /* the card's header and footer over it (UnderBars) */
@@ -27,8 +27,8 @@ struct PeopleTable: View {
   }
 }
 
-private struct PeopleList: NSViewRepresentable {
-  @EnvironmentObject var shelf: Shelf
+struct PeopleList: NSViewRepresentable {
+  @Environment(Shelf.self) var shelf
   let people: [Person]
   @Binding var selection: Set<Person.ID>
   @Binding var order: [KeyPathComparator<Person>]
@@ -103,9 +103,18 @@ private struct PeopleList: NSViewRepresentable {
         return
       }
       quiet = true
-      t.reloadData()
-      quiet = false
+      defer { quiet = false }
       shownSelection = []
+      let before = t.numberOfRows
+      guard before > 0 else { t.reloadData(); return }
+      /* the rows kept and given the new people, as the papers' table does (PapersTable's show): reloadData throws every
+         row's views away and none is reused */
+      t.beginUpdates()
+      if new.count < before { t.removeRows(at: IndexSet(new.count..<before), withAnimation: []) }
+      if new.count > before { t.insertRows(at: IndexSet(before..<new.count), withAnimation: []) }
+      t.endUpdates()
+      let shown = t.rows(in: t.visibleRect)
+      if shown.length > 0 { t.reloadData(forRowIndexes: IndexSet(integersIn: shown.location..<(shown.location + shown.length)), columnIndexes: IndexSet(integersIn: 0..<t.numberOfColumns)) }
     }
     func select(_ ids: Set<Person.ID>, in t: NSTableView) {
       let rows = IndexSet(people.indices.filter { ids.contains(people[$0].id) })
@@ -130,6 +139,7 @@ private struct PeopleList: NSViewRepresentable {
     }
 
     func numberOfRows(in t: NSTableView) -> Int { people.count }
+    func tableView(_ t: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PapersRowView() }
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
       guard let column, row < people.count, let shelf = parent?.shelf else { return nil }
       let p = people[row]
@@ -158,7 +168,7 @@ private struct PeopleList: NSViewRepresentable {
       return NSHostingMenu(rootView: PeopleMenu(shelf: shelf, people: rows.filter { $0 < people.count }.map { people[$0] }))
     }
     func tableViewColumnDidMove(_ n: Notification) { if let t = table { PeopleList.columns.save(t) } }
-    func tableViewColumnDidResize(_ n: Notification) { if let t = table { PeopleList.columns.save(t) } }
+    func tableViewColumnDidResize(_ n: Notification) { if let t = table { PeopleList.columns.saveSoon(t) } }
     func tableView(_ t: NSTableView, shouldReorderColumn from: Int, toColumn to: Int) -> Bool {
       t.tableColumns[from].identifier != PeopleList.columns.first && to > 0
     }
@@ -194,7 +204,7 @@ struct PeopleMenu: View {
 
 /* on a card a click takes a look and changes nothing read; inside a popover a click goes there; popovers never stack */
 struct PersonView: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   let person: Person
   @Binding var folded: Bool
   var inPopover = true
@@ -244,7 +254,7 @@ struct PersonView: View {
             }
             .buttonStyle(.plain)
             .popover(isPresented: Binding(get: { looking == c.id }, set: { if !$0 { looking = nil } }), arrowEdge: .bottom) {
-              if let p = shelf.person(c.id) { PersonPopover(person: p).environmentObject(shelf) }
+              if let p = shelf.person(c.id) { PersonPopover(person: p).environment(shelf) }
             }
           }
         }
@@ -347,7 +357,7 @@ struct PersonView: View {
 }
 
 struct MemoView: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   let person: Person
   @State private var editing = false
   @State private var hovered = false
@@ -356,7 +366,7 @@ struct MemoView: View {
     let url = shelf.memoURL(person)
     VStack(alignment: .trailing, spacing: 6) {
       if editing {
-        NoteEditor(url: url, save: { shelf.saveMemo(person.id, $0, at: url) })
+        NoteEditor(url: url, save: { shelf.saveMemo(person.id, $0, at: url, expecting: $1, then: $2) })
           .frame(minHeight: 120, maxHeight: 260)
           .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
         Button("Done") { editing = false }.controlSize(.small)
@@ -391,7 +401,7 @@ struct PersonPopover: View {
 }
 
 struct AuthorLinks: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   let names: [String]
   var centered = false
   @State private var open: String?
@@ -408,7 +418,7 @@ struct AuthorLinks: View {
             .onTapGesture { if shelf.person(a.id) != nil { open = a.id } }
             .accessibilityAddTraits(.isButton).accessibilityAction { if shelf.person(a.id) != nil { open = a.id } }   /* pressed by its label (Hints) */
             .popover(isPresented: Binding(get: { open == a.id }, set: { if !$0 { open = nil } }), arrowEdge: .bottom) {
-              if let p = shelf.person(a.id) { PersonPopover(person: p).environmentObject(shelf) }
+              if let p = shelf.person(a.id) { PersonPopover(person: p).environment(shelf) }
             }
           if i < people.count - 1 { Text(", ").foregroundStyle(.secondary) }
         }
@@ -446,7 +456,7 @@ struct AuthorLinks: View {
     guard let pop = popover, pop.isShown else { return }
     guard let id = chosen, let p = shelf?.person(id), let shelf, let host = pop.contentViewController as? NSHostingController<AnyView>,
           let t = table else { return close() }
-    host.rootView = AnyView(PersonPopover(person: p).environmentObject(shelf))
+    host.rootView = AnyView(PersonPopover(person: p).environment(shelf))
     DispatchQueue.main.async { if t.selectedRow >= 0 { pop.positioningRect = self.beside(t, t.selectedRow) } }
   }
 
@@ -457,7 +467,7 @@ struct AuthorLinks: View {
     guard let id = chosen, let shelf, let p = shelf.person(id), t.selectedRow >= 0 else { return false }
     let pop = NSPopover()
     pop.behavior = .transient
-    pop.contentViewController = NSHostingController(rootView: AnyView(PersonPopover(person: p).environmentObject(shelf)))
+    pop.contentViewController = NSHostingController(rootView: AnyView(PersonPopover(person: p).environment(shelf)))
     pop.show(relativeTo: beside(t, t.selectedRow), of: t, preferredEdge: .maxX)
     popover = pop; table = t
     return true

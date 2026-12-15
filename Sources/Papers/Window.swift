@@ -7,17 +7,27 @@ import PapersCore
 struct LibraryWindow: View {
   /* set by Welcome as it ends: the cards then come in one after another, once */
   static var arriving = false
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   @EnvironmentObject var libraries: Libraries
   @ObservedObject var tabs: ReaderTabs
   @State private var arrived = !LibraryWindow.arriving
   @State private var papersSize = CGSize(width: 600, height: 600)   /* kept while the papers are hidden under a paper read */
   @StateObject private var actions = WindowActions()
   @State private var place: Place = .all
+  @State private var pick = Pick()   /* the list the hand chose, in the sidebar before the window takes it */
   @State private var filter: Set<String> = []
-  @State private var query = ""
+  /* the search held apart, so that a letter makes again the field and what reads it, and this window once an answer is in */
+  @State private var finding = Finding()
+  /* the query the list shown answers */
+  private var query: String { finding.shown }
   @StateObject private var fullText = FullText()   /* the query's words in the files' text, by Spotlight */
-  @State private var selection: Set<Row.ID> = []
+  /* the papers chosen in the table, held apart so that only what reads them (the table, the card, ChoiceWatch) is made
+     again at a click, not this whole window */
+  @State private var choice = Choice()
+  private var selection: Set<Row.ID> {
+    get { choice.selection }
+    nonmutating set { choice.selection = newValue }
+  }
   /* the paper also when only it and its own files are chosen: Shift-click takes an opened paper's file rows with it */
   private var selected: Row.ID? {
     if selection.count == 1 { return selection.first }
@@ -50,11 +60,8 @@ struct LibraryWindow: View {
   private var tabsInHeader: Bool { compact && !tabs.tabs.isEmpty }
   /* the search a round button beside the tabs, growing into the field, as a paper's does */
   private var searchFolds: Bool { tabsInHeader || !searchKept }
-  private var searchShown: Bool { !searchFolds || searchOpen || !query.isEmpty }
-  @State private var searchOpen = false
-  @State private var focusField: (() -> Void)?
-  @State private var focusOnShow = false
-  @Namespace private var searchGlass
+  private var searchShown: Bool { !searchFolds || searchFold.open || !query.isEmpty }
+  @State private var searchFold: SearchFold = { let f = SearchFold(); f.motion = SidebarModel.glassMotion; return f }()
   /* the window's top strip: the tabs' row in Separate, and the cards' headers */
   private var top: CGFloat { Frame.inset + (!strip ? 0 : ReaderStrip.tall + 2 * ReaderStrip.gap - Frame.inset) + Frame.header }
 
@@ -66,7 +73,7 @@ struct LibraryWindow: View {
       WindowGround(bar: .pill, lowersButtons: !strip ? Frame.lightsDrop : ReaderStrip.gap + ReaderStrip.tall / 2 - Frame.systemLights, fullScreen: $fullScreen)
         .ignoresSafeArea()
       BarWash().ignoresSafeArea()
-      /* the window's top strip the title bar's wherever nothing over it takes the press (Frame.swift, TitleBand) */
+      /* the window's top strip the title bar's wherever nothing over it takes the press (Header.swift, TitleBand) */
       TitleBand()
         .frame(height: top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -98,21 +105,19 @@ struct LibraryWindow: View {
       }
     }
     .ignoresSafeArea()
-    .onChange(of: place) { selection = []; personChosen = []; settle() }
+    .onChange(of: place) { selection = []; personChosen = []; pick.place = nil; settle() }
     .onChange(of: shelf.info.pinnedPlaces) { settle() }
-    .onChange(of: query) { fullText.search(query, in: shelf.root) }
-    .onChange(of: "\(query)|\(fullText.version)", initial: true) { shelf.searched = (Search.words(query), fullText.hits) }
-    .onChange(of: shownKey, initial: true) { search() }
-    .onChange(of: searchCame) { TableLook.refresh() }
-    .onChange(of: selection) { shelf.chosen = chosenKeys; shelf.chosenItems = chosenItems; shelf.chosenRows = chosenRows }
-    .onChange(of: order) { shelf.chosen = chosenKeys; shelf.chosenRows = chosenRows }
+    .background(FindingWatch(finding: finding, typed: typed))
+    .onChange(of: fullText.version, initial: true) { shelf.searched = (Search.words(finding.text), fullText.hits) }
+    .onChange(of: listKey, initial: true) { search() }
+    .onChange(of: finding.came) { TableLook.refresh() }
+    /* after the table has taken the new order into its rows, which chosenKeys reads */
+    .onChange(of: order) { DispatchQueue.main.async { let keys = chosenKeys; shelf.chosen = keys; shelf.chosenRows = chosenRows(keys) } }
     .onChange(of: personChosen) { shelf.chosenPeople = personChosen.sorted() }
-    .onChange(of: selected) { choosePage() }
-    .onChange(of: selection, initial: true) { lookAt(restart: true) }
     .onChange(of: tabs.shown) { lookAt(restart: true); if tabs.shown == nil { papersKeys() } }
     .onChange(of: shelf.papers) { lookAt(restart: false) }
     .onChange(of: inspector) { TableRows.refit(after: 0.4) }
-    .onChange(of: [AnyHashable(place), AnyHashable(shown.count), AnyHashable(selection), AnyHashable(personChosen), AnyHashable(inspector), AnyHashable(page)]) { TableLook.refresh() }
+    .onChange(of: [AnyHashable(place), AnyHashable(shown.count), AnyHashable(personChosen), AnyHashable(inspector), AnyHashable(page)]) { TableLook.refresh() }
     .task { TableLook.refresh() }
     .background(SettingsHandover())
     .alert("New Tag", isPresented: $creatingTag) {
@@ -127,14 +132,16 @@ struct LibraryWindow: View {
       QuickLook.shared.listen()
       QuickLook.shared.dark = { [tabs] in tabs.panel?.reader.inverted ?? false }
       var kept: Set<String> = []
-      Kept.restore(shelf.root, &place, &filter, &query, &kept, &page)
+      var q = ""
+      Kept.restore(shelf.root, &place, &filter, &q, &kept, &page)
+      finding.text = q
       settle()
       DispatchQueue.main.async { if !kept.isEmpty { selection = kept } }   /* after the list's own change, which clears it */
     }
-    .onChange(of: [AnyHashable(place), AnyHashable(filter), AnyHashable(query), AnyHashable(selection), AnyHashable(page)]) {
-      Kept.save(shelf.root, place, filter, query, selection, page)
+    .onChange(of: [AnyHashable(place), AnyHashable(filter), AnyHashable(page)]) {
+      Kept.save(shelf.root, place, filter, finding.text, selection, page)
     }
-    .onChange(of: selection) { shelf.markSeen(selection.map { Row.parts($0).key }) }
+    .background(ChoiceWatch(choice: choice, changed: chosen, paperChanged: choosePage))
     .onChange(of: shelf.showRequest) { _, r in if let r { show(r.target) } }
     .focusedSceneObject(actions)
     .environmentObject(actions)
@@ -149,7 +156,7 @@ struct LibraryWindow: View {
       actions.openPage = { p in page = p; if !shelf.panel { shelf.togglePanel() } }
       actions.emptyTrash = { emptyingTrash = true }
       actions.newTag = { newTagName = ""; creatingTag = true }
-      actions.find = { if searchShown, let f = focusField { f() } else { openSearch() } }
+      actions.find = { searchFold.find() }
       TableLook.background = { dropped($0) }
     }
     .alert("Empty the Trash?", isPresented: $emptyingTrash) {
@@ -157,7 +164,7 @@ struct LibraryWindow: View {
       Button("Cancel", role: .cancel) {}
     } message: { Text("You can’t undo this action.") }
     /* the first sentence the title, the rest under it, as the HIG's alerts */
-    .alert(Self.split(shelf.notice ?? "").title, item: $shelf.notice) { _ in
+    .alert(Self.split(shelf.notice ?? "").title, item: Binding(get: { shelf.notice }, set: { shelf.notice = $0 })) { _ in
       if shelf.noticeSettings { Button("Open Settings") { openSettings() } }
       Button("OK") {}
     } message: { n in
@@ -211,10 +218,12 @@ struct LibraryWindow: View {
         .modifier(Card())
         .modifier(Arrive(index: 1, arrived: arrived))
       if inspector {
-        PaperCard(place: t == nil ? place : .all, selected: t?.key ?? selected,
-                  chosenCount: t != nil ? 1 : place == .people ? personChosen.count : Set(selection.map { Row.parts($0).key }).count,
-                  trashSelected: t == nil ? trashSelected : nil, page: $page,
-                  person: t == nil && personChosen.count == 1 ? personChosen.first.flatMap(shelf.person) : nil)
+        ChosenCard(choice: choice) { selected, papers in
+          PaperCard(place: t == nil ? place : .all, selected: t?.key ?? selected,
+                    chosenCount: t != nil ? 1 : place == .people ? personChosen.count : papers,
+                    trashSelected: t == nil ? trashSelected : nil, page: $page,
+                    person: t == nil && personChosen.count == 1 ? personChosen.first.flatMap(shelf.person) : nil)
+        }
           .frame(width: min(max(panelWidth, Frame.card), most))
           .overlay(alignment: .leading) {
             ColumnEdge(side: .leading, width: min(max(panelWidth, Frame.card), most), least: Frame.card, most: most, standard: Frame.panel,
@@ -252,8 +261,8 @@ struct LibraryWindow: View {
         Spacer()
         CardButton(symbol: "sidebar.left", help: "Hide Sidebar (⌃⌘S)", name: "Hide Sidebar") { shelf.toggleSidebar() }
       }
-      .modifier(ContentHeader())
-      if t != nil, let p = tabs.panel { ColumnLists(model: p.model, lists: p.lists) } else { Sidebar(place: $place, filter: $filter, inView: inView) }
+      .headerLine(.button)
+      if t != nil, let p = tabs.panel { ColumnLists(model: p.model, lists: p.lists) } else { Sidebar(place: $place, pick: pick, filter: $filter, inView: inView) }
     }
     .transaction(value: tabs.shown) { $0.animation = nil }
     .modifier(Card(faint: true))
@@ -270,8 +279,8 @@ struct LibraryWindow: View {
         UnderBars { PeopleTable(people: shownPeople, selection: $personChosen, bars: $0) }
           .overlay { if shelf.peopleComing { Opening(what: String(localized: "Gathering people…"), done: shelf.gathering?.done ?? 0, total: shelf.gathering?.total ?? shelf.papers.count, tint: (AppColour(rawValue: colour) ?? .blue).tone) } }
       case .strays: StrayList()
-      case .trash: TrashList(selection: $trashSelected, query: query)
-      default: UnderBars { PapersTable(papers: shown, made: shownKept.value?.key ?? "", selection: $selection, order: $order, bars: $0) }
+      case .trash: TrashList(selection: $trashSelected, query: finding.text)
+      default: UnderBars { PapersTable(list: shown, made: shownKept.value?.key ?? "", selection: Binding(get: { choice.selection }, set: { choice.selection = $0 }), order: $order, bars: $0, found: { choice.table = $0 }) }
       }
     }
     .overlay {
@@ -282,11 +291,12 @@ struct LibraryWindow: View {
     }
     .scrollContentBackground(.hidden)
     /* bars, so the rows scroll on under them */
-    .safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: Frame.header) }   /* the card's header lies over it (cardHeader) */
-    .safeAreaBar(edge: .bottom, spacing: 0) { papersFooter }
+    /* insets, not safeAreaBars: under a bar macOS 26 draws its scroll edge effect over Papers' own blur (TableLook.edge) */
+    .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: Frame.header) }   /* the card's header lies over it (cardHeader) */
+    .safeAreaInset(edge: .bottom, spacing: 0) { papersFooter }
     /* added at once with no sheet, as Zotero's */
     .dropDestination(for: URL.self) { urls, _ in dropped(urls) }
-    .dropConfiguration(OutsideDrop.only)
+    .outsideDropOnly()
     .onPasteCommand(of: [.plainText, .url]) { _ in
       guard place != .trash, let s = NSPasteboard.general.string(forType: .string), Self.namesAPaper(s) else { return }
       addFiles = []; addText = s; adding = true
@@ -334,7 +344,7 @@ struct LibraryWindow: View {
   private var cardHeader: some View {
     let paper = tabs.current != nil ? tabs.panel : nil
     return HStack(spacing: 0) {
-      if let p = paper { PaperLead(model: p.model, room: !fullScreen && !strip ? 78 - 16 : 0) } else { libraryLead }
+      if let p = paper { PaperLead(model: p.model, room: !fullScreen && !strip ? Frame.lights + Frame.buttonGap - Frame.titleInset : 0) } else { libraryLead }
       if compact && !tabs.tabs.isEmpty {
         ReaderStrip(tabs: tabs, library: title)
           .frame(maxWidth: .infinity, alignment: .leading).frame(height: ReaderStrip.tall)
@@ -354,19 +364,19 @@ struct LibraryWindow: View {
       }
       if let p = paper { paperTrail(p.model) } else { libraryTrail }
     }
-    .modifier(ContentHeader())
+    .headerLine(.title)
   }
 
   private var libraryLead: some View {
     /* opened and closed in step with the sidebar's slide, as Proof's header follows its column (reveal): inserted at
        once, it moved what follows by its whole width before the card had moved */
     Unfold(shown: sidebarShown ? 0 : 1) {
-      HStack(spacing: 10) {
+      HStack(spacing: Frame.buttonGap) {
         /* Show Sidebar 78 from the card's edge, where Text puts Show Outline */
-        if !fullScreen && !strip { Color.clear.frame(width: 78 - 16 - 10, height: 1) }
+        if !fullScreen && !strip { Color.clear.frame(width: Frame.lightsSpacer, height: 1) }
         CardButton(symbol: "sidebar.left", help: "Show Sidebar (⌃⌘S)", name: "Show Sidebar") { shelf.toggleSidebar() }
       }
-      .padding(.trailing, 10)
+      .padding(.trailing, Frame.buttonGap)
     }
     .clipShape(Unfold.Edges())
     .allowsHitTesting(!sidebarShown).accessibilityHidden(sidebarShown)
@@ -379,7 +389,7 @@ struct LibraryWindow: View {
     var body: some View {
       HStack(spacing: 0) {
         if model.reveal < 0.5 {
-          CardButton(symbol: "sidebar.left", help: "Show Sidebar (⌃⌘S)") { model.toggle() }.padding(.trailing, 8)
+          CardButton(symbol: "sidebar.left", help: "Show Sidebar (⌃⌘S)") { model.toggle() }.padding(.trailing, Frame.buttonGap)
         }
       }
       .padding(.leading, room * (1 - model.reveal))
@@ -414,35 +424,17 @@ struct LibraryWindow: View {
                                     the confirmation */
             CardButton(title: "Empty", help: "Empty Trash. Items are deleted after 30 days.") { emptyingTrash = true }
               .disabled(shelf.trashed.isEmpty)
+              .fixedSize()   /* its word whole: Compact's tabs beside it take the header's room first, and would leave it none */
           } else {
-            /* the + grows into the card of what to add, over the papers (Frame.swift, HeaderDrop) */
+            /* the + grows into the card of what to add, over the papers (GlassDrop.swift, HeaderDrop) */
             HeaderDrop(open: $adding, closesOutside: false) {   /* a click on the papers would drop a lookup under way */
               CardButton(symbol: "plus", help: "Add papers by DOI, arXiv id, title or BibTeX (⌘N)", name: "Add Papers") { addFiles = []; adding = true }
             } card: {
               AddSheet(tags: Set(filter).union(place.tag.map { [$0] } ?? []).sorted(), files: addFiles, text: addSheetText) { adding = false; addFiles = []; addText = "" }
             }
           }
-          HStack(spacing: 0) {
-            if searchShown {
-              SearchField(text: $query, prompt: "Titles, authors, keys, tags", find: { f in
-                focusField = f
-                if focusOnShow { focusOnShow = false; DispatchQueue.main.async { f() } }
-              }, exit: { if searchFolds { closeSearch() } }, joined: searchFolds)
-              .frame(width: searchFolds ? 240 - Frame.button : 240)   /* the open search one length, its button with it when it folds */
-              .glassEffectID("field", in: searchGlass).glassEffectUnion(id: "search", namespace: searchGlass)
-            }
-            if searchFolds && (searchKept || searchShown) {
-              /* the button stays and changes: glass joined to the field and taken away while it is open stayed over its
-                 place, taking the clicks (GlassDrop) */
-              let clears = !query.isEmpty
-              CardButton(symbol: clears ? "xmark.circle.fill" : searchShown ? "xmark" : "magnifyingglass",
-                         help: clears ? "Clear the search" : searchShown ? "Done (Esc)" : "Search (⌘F)",
-                         name: clears ? "Clear Search" : searchShown ? "Done" : "Search", tint: clears ? .secondary : nil, small: searchShown, mark: clears) {
-                if clears { query = ""; focusField?() } else if searchShown { closeSearch() } else { openSearch() }
-              }
-              .glassEffectID("button", in: searchGlass).glassEffectUnion(id: "search", namespace: searchGlass)
-            }
-          }
+          FoldingSearch(text: Binding(get: { finding.text }, set: { finding.text = $0 }), fold: searchFold, prompt: "Titles, authors, keys, tags", folds: searchFolds,
+                        keepsButton: searchKept, folded: papersKeys)
           if !inspector { CardButton(symbol: "sidebar.right", help: "Show the paper's panel (⌥⌘I)", name: "Show Panel") { shelf.togglePanel() } }
         }
       }
@@ -470,16 +462,6 @@ struct LibraryWindow: View {
     }
   }
 
-  private func openSearch() {
-    focusOnShow = true
-    withAnimation(SidebarModel.glassMotion) { searchOpen = true }
-  }
-  private func closeSearch() {
-    query = ""
-    withAnimation(SidebarModel.glassMotion) { searchOpen = false }
-    papersKeys()
-  }
-
   /* ---------- what is shown ---------- */
 
   private var title: String { place.title }
@@ -491,51 +473,86 @@ struct LibraryWindow: View {
   }
 
   /* kept: a redraw asks for it four times or more, and each went through every paper */
-  private var shownKey: String { "\(shelf.libraryVersion)|\(place.rawValue)|\(filter.sorted())|\(query)|\(fullText.version)" }
-  private var shown: [Paper] {
-    let key = shownKey
-    if let k = shownKept.value, k.key == key { return k.papers }
+  /* the list without the search: a search is made again when it moves */
+  private var listKey: String { "\(shelf.papersVersion)|\(place.rawValue)|\(filter.sorted())|\(fullText.version)" }
+  private var shownKey: String { "\(listKey)|\(query)" }
+  /* the list shown, by the catalog's numbers in the table's order, worked out once: in one pass over the sorted rows,
+     where filtering the papers and then finding them in the catalog by key went through every paper twice */
+  private var orderKey: String { order.map { "\($0.keyPath)\($0.order == .forward)" }.joined(separator: ",") }
+  private var shown: [Int32] {
+    let key = "\(shownKey)|\(orderKey)", catalog = shelf.catalog
+    if let k = shownKept.value, k.key == key { return k.numbers }
     /* a search is made off the main thread (search()): made here, every letter held the keys 0.6 s at 20,000 papers */
-    if !Search.words(query).isEmpty { return shownKept.value?.papers ?? [] }
-    let papers = shelf.papers.filter { p in place.holds(p) && filter.allSatisfy(p.carries) }
-    shownKept.value = (key, papers, Set(papers.flatMap(\.tags).flatMap(TagName.paths)))
-    return papers
+    if !Search.words(query).isEmpty {
+      guard let f = foundKept.value, f.key == shownKey else { return shownKept.value?.numbers ?? [] }
+      let numbers = catalog.list(of: f.papers, sortedBy: order)
+      shownKept.value = (key, numbers, f.tags)
+      return numbers
+    }
+    /* the whole library: its tags as they are, not gone through again */
+    if place == .all, filter.isEmpty {
+      let numbers = catalog.list(sortedBy: order) { _ in true }
+      shownKept.value = (key, numbers, Set(catalog.tagCounts.keys))
+      return numbers
+    }
+    var tags = Set<String>()
+    let numbers = catalog.list(sortedBy: order) { p in
+      guard place.holds(p), filter.allSatisfy(p.carries) else { return false }
+      for t in p.tags { tags.formUnion(TagName.paths(t)) }
+      return true
+    }
+    shownKept.value = (key, numbers, tags)
+    return numbers
   }
-  @State private var shownKept = Remembered<(key: String, papers: [Paper], tags: Set<String>)>()
-  @State private var searching: SearchRun?   /* the search under way, cancelled by the next letter */
+  @State private var shownKept = Remembered<(key: String, numbers: [Int32], tags: Set<String>)>()
+  @State private var foundKept = Remembered<(key: String, papers: [Paper], tags: Set<String>)>()   /* a search's answer, before it is put in order */
   @State private var searchSaid = SearchSaid()   /* an object, so the word alone observes it */
-  @State private var searchCame = 0          /* a search's answer kept: the window drawn again */
   final class SearchRun: @unchecked Sendable { let key: String; var cancelled = false; init(_ key: String) { self.key = key } }
 
+  /* a letter: what the field holds kept, Spotlight asked, the list searched */
+  private func typed() {
+    fullText.search(finding.text, in: shelf.root)
+    shelf.searched = (Search.words(finding.text), fullText.hits)
+    Kept.save(shelf.root, place, filter, finding.text, selection, page)
+    search()
+  }
+
   private func search() {
-    let key = shownKey, words = Search.words(query)
-    if words.isEmpty || shownKept.value?.key == key { searching?.cancelled = true; searching = nil; searchSaid.on = false; return }
-    searching?.cancelled = true
+    let text = finding.text, key = "\(listKey)|\(text)", words = Search.words(text)
+    if words.isEmpty || foundKept.value?.key == key || [.people, .trash, .strays].contains(place) {
+      finding.run?.cancelled = true; finding.run = nil; searchSaid.on = false
+      if finding.shown != text { finding.shown = text }
+      return
+    }
+    finding.run?.cancelled = true
     let run = SearchRun(key)
-    searching = run
+    finding.run = run
     let papers = shelf.papers, list = place, tags = filter, venues = shelf.venueNames, hits = fullText.hits
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.33) { if searching === run { searchSaid.on = true } }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.33) { if finding.run === run { searchSaid.on = true } }
     /* begun a moment after the last letter, as Obsidian's */
     DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.18) {
       guard !run.cancelled else { return }
+      let began = Date()
       var out: [Paper] = []
       for (i, p) in papers.enumerated() {
         if i % 512 == 0, run.cancelled { return }
         if list.holds(p), tags.allSatisfy(p.carries), Search.matches(p, words, also: [p.venueShown(own: venues)], inText: hits) { out.append(p) }
       }
       let inView = Set(out.flatMap(\.tags).flatMap(TagName.paths))
+      FileWork.say("search", Date().timeIntervalSince(began) * 1000, papers.count, main: false)
       DispatchQueue.main.async {
-        guard !run.cancelled, searching === run else { return }
-        shownKept.value = (run.key, out, inView)
-        searching = nil; searchSaid.on = false
-        searchCame += 1
+        guard !run.cancelled, finding.run === run else { return }
+        foundKept.value = (run.key, out, inView)
+        finding.run = nil; searchSaid.on = false
+        finding.shown = text
+        finding.came += 1
       }
     }
   }
 
   private var shownPeople: [Person] {
     /* kept: a redraw asks for it more than once, and each folded every spelling of everyone */
-    let key = "\(shelf.libraryVersion)|\(shelf.people.count)|\(shelf.peopleComing)|\(filter.sorted())|\(query)"
+    let key = "\(shelf.papersVersion)|\(shelf.people.count)|\(shelf.peopleComing)|\(filter.sorted())|\(query)"
     if let k = peopleKept.value, k.key == key { return k.people }
     let words = Search.words(query)
     let found = shelf.people.filter { p in
@@ -560,10 +577,10 @@ struct LibraryWindow: View {
   }
 
   /* several papers each their first file, as the Finder's panel steps through several files */
-  private func lookAt(restart: Bool) {
+  private func lookAt(restart: Bool, keys: [String]? = nil) {
     guard tabs.current == nil else { return QuickLook.shared.show([], restart: restart) }
     if selection.count > 1 {
-      return QuickLook.shared.show(chosenKeys.compactMap { k in shelf.paper(k)?.files.first.map { shelf.url(k, $0) } }, restart: restart)
+      return QuickLook.shared.show((keys ?? chosenKeys).compactMap { k in shelf.paper(k)?.files.first.map { shelf.url(k, $0) } }, restart: restart)
     }
     guard let (key, file) = selected.map(Row.parts), let p = shelf.paper(key) else { return QuickLook.shared.show([], restart: restart) }
     QuickLook.shared.show((file.map { [$0] } ?? p.files).map { shelf.url(key, $0) }, restart: restart)
@@ -581,7 +598,7 @@ struct LibraryWindow: View {
     switch target {
     case .paper(let key):
       guard shelf.paper(key) != nil else { return }
-      if [.people, .trash, .strays].contains(place) || !shown.contains(where: { $0.key == key }) { place = .all; filter = []; query = "" }
+      if [.people, .trash, .strays].contains(place) || !(shelf.catalog.number(of: key).map(shown.contains) ?? false) { place = .all; filter = []; finding.text = "" }
       DispatchQueue.main.async { selection = [key] }   /* after the list's own change, which clears it */
     case .person(let id):
       if place != .people { place = .people }
@@ -589,13 +606,22 @@ struct LibraryWindow: View {
     }
   }
 
+  /* in the table's order, which its rows already are */
   private var chosenKeys: [String] {
     let keys = Set(selection.map { Row.parts($0).key })
-    return PapersTable.ordered(shown.filter { keys.contains($0.key) }, by: order, venues: shelf.venueNames).map(\.key)
+    return choice.table?.inOrder(keys) ?? keys.sorted()
   }
-  private var chosenRows: [(key: String, file: String?)] {
+  /* a click's work: what the menus copy, Quick Look, what is kept for the next launch, the papers seen */
+  private func chosen() {
+    let keys = chosenKeys   /* once a click: what follows takes it */
+    shelf.chosen = keys; shelf.chosenItems = chosenItems; shelf.chosenRows = chosenRows(keys)
+    lookAt(restart: true, keys: keys)
+    Kept.save(shelf.root, place, filter, finding.text, selection, page)
+    if !selection.isEmpty { shelf.markSeen(selection.map { Row.parts($0).key }) }
+  }
+  private func chosenRows(_ keys: [String]) -> [(key: String, file: String?)] {
     let rows = selection.map(Row.parts)
-    return chosenKeys.flatMap { k -> [(key: String, file: String?)] in
+    return keys.flatMap { k -> [(key: String, file: String?)] in
       let files = shelf.paper(k)?.files ?? []
       return rows.filter { $0.key == k }.sorted { a, b in (a.file.flatMap { files.firstIndex(of: $0) } ?? -1) < (b.file.flatMap { files.firstIndex(of: $0) } ?? -1) }
     }
@@ -636,9 +662,16 @@ enum Kept {
 
 /* a drag begun in Papers refused: the table's rows are dragged with their PDFs, which the list and the card would add
    again */
+@available(macOS 26, *)
 enum OutsideDrop {
   static func only(_ session: DropSession) -> DropConfiguration {
     DropConfiguration(operation: session.localSession == nil ? .copy : .forbidden)
+  }
+}
+extension View {
+  /// DropConfiguration is macOS 26's: below it a drag begun in Papers is taken as any other
+  @ViewBuilder func outsideDropOnly() -> some View {
+    if #available(macOS 26, *) { dropConfiguration(OutsideDrop.only) } else { self }
   }
 }
 
@@ -655,5 +688,57 @@ struct SubtitleOrSearching: View {
       Text(subtitle).foregroundStyle(.secondary).opacity(said.on ? 0 : 1)
       Text("Searching…").foregroundStyle(.secondary).opacity(said.on ? 1 : 0)
     }
+  }
+}
+
+/* the window's papers chosen, observed apart from the window */
+@MainActor @Observable final class Finding {
+  /// What the search field holds.
+  var text = ""
+  /// The query the list shown answers: set once its answer is in, so the window is made again once a search, not at
+  /// every letter.
+  var shown = ""
+  /// Moves when a search's answer is kept.
+  var came = 0
+  @ObservationIgnored var run: LibraryWindow.SearchRun?
+}
+
+/* a letter typed: what follows from it, read here so that the window is not made again for it */
+private struct FindingWatch: View {
+  let finding: Finding
+  let typed: () -> Void
+  var body: some View {
+    Color.clear.frame(width: 0, height: 0).onChange(of: finding.text) { typed() }
+  }
+}
+
+@MainActor @Observable final class Choice {
+  var selection: Set<Row.ID> = []
+  @ObservationIgnored weak var table: PapersTable.Coordinator?
+}
+
+/* the paper the card shows when one is chosen (also with its own file rows), and how many papers are */
+private struct ChosenCard<Content: View>: View {
+  let choice: Choice
+  @ViewBuilder let content: (_ selected: Row.ID?, _ papers: Int) -> Content
+  var body: some View {
+    let s = choice.selection, papers = Set(s.map { Row.parts($0).key })
+    content(s.count == 1 ? s.first : papers.count == 1 ? papers.first : nil, papers.count)
+  }
+}
+
+/* the window's work at each change of the papers chosen, read here so that a click does not make the window again */
+private struct ChoiceWatch: View {
+  let choice: Choice
+  let changed: () -> Void
+  let paperChanged: () -> Void
+  private var paper: Row.ID? {
+    let s = choice.selection, papers = Set(s.map { Row.parts($0).key })
+    return s.count == 1 ? s.first : papers.count == 1 ? papers.first : nil
+  }
+  var body: some View {
+    Color.clear.frame(width: 0, height: 0)
+      .onChange(of: choice.selection, initial: true) { changed() }
+      .onChange(of: paper) { paperChanged() }
   }
 }

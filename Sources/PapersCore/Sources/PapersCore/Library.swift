@@ -84,6 +84,20 @@ public final class Library {
   public private(set) var version = 0
   /// The folders the last read read again: what was kept of their files is let go.
   public private(set) var changed: Set<String> = []
+  /* the papers' folders and the library's file written here since the window last took them: it reads those again, not
+     the whole folder; what is missed here still comes back through the folder's watcher, by name */
+  private var written = LibraryChange()
+  /* a count of the writes made here, and the count at each folder's and the library file's last write: a read made on
+     the worker before one of them is not taken for that folder (take) */
+  private var writes = 0, wroteAt: [String: Int] = [:], infoWroteAt = 0
+  private func noteWrite(_ key: String) { written.keys.insert(key); writes += 1; wroteAt[key] = writes }
+  public func wrote(_ key: String) { noteWrite(key) }
+  public func takeWritten() -> LibraryChange {
+    defer { written = LibraryChange() }
+    return written
+  }
+  /* library.json's date as last read or written here */
+  private var infoDate: Date?
   /* a folder's date moves when a file is put in, taken out or saved (an atomic write puts a new file in its place) */
   public struct Seen: Equatable {
     public var date: Date?
@@ -126,6 +140,12 @@ public final class Library {
   /// Off the main thread, on a library restored from the cache: each folder's record read again if the folder, its.bib
   /// or a marked-up document has moved since it was kept, and the folders come and gone. `settle` hands it on.
   public func verify() { load(progress: nil, checking: true) }
+  /// As `verify`, when the folder watcher's history says which folders changed since the cache was kept: those read
+  /// again, the rest taken as the cache has them.
+  public func verify(keys: Set<String>) {
+    load(keys: keys)
+    unverified = []; verifying = false
+  }
   private func load(progress: ((Int, Int) -> Void)?, checking: Bool) {
     let fm = FileManager.default
     try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -155,10 +175,14 @@ public final class Library {
     seen = now; changed = fresh
     if checking { unverified = []; verifying = false } else { unverified.subtract(fresh); unverified.formIntersection(now.keys) }
     let info = LibraryInfo.read(root)
+    infoDate = Self.infoDate(root)
     if papers != self.papers || strays != self.strays || info != self.info {
       self.papers = papers; self.strays = strays; self.info = info
       reindex(); version += 1
     }
+  }
+  private static func infoDate(_ root: URL) -> Date? {
+    (try? root.appendingPathComponent(LibraryInfo.name).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
   }
   /* read again whatever their dates: a file written over in place leaves its folder's date as it was */
   public func load(keys: Set<String>) {
@@ -166,28 +190,196 @@ public final class Library {
     self.changed = keys
     unverified.subtract(keys)
     for name in keys.sorted() where !name.hasPrefix(".") && name != People.folder {
-      let dir = root.appendingPathComponent(name)
-      let date = (try? dir.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-      var isDir: ObjCBool = false
-      let there = FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir) && isDir.boolValue
-      let read = there ? Self.read(name, in: root, date: date) : Seen()
-      seen[name] = there ? read : nil
-      docDates[name] = there ? Self.docDates(read.paper, in: dir) : nil
-      if let i = index[name] {
-        if let p = read.paper { if p != papers[i] { papers[i] = p; changed = true } }
-        else { papers.remove(at: i); reindex(); changed = true }
-      } else if let p = read.paper {
-        let at = papers.firstIndex { $0.key > name } ?? papers.count   /* as load() orders them */
-        papers.insert(p, at: at); reindex(); changed = true
-      }
-      let s = strays.firstIndex { $0.name == name }
-      if let st = read.stray { if let s { if strays[s] != st { strays[s] = st; changed = true } } else { strays.append(st); strays.sort { $0.name < $1.name }; changed = true } }
-      else if let s { strays.remove(at: s); changed = true }
+      let (read, dates) = Self.readFolder(name, in: root)
+      if put(name, read, dates) { changed = true }
     }
     if changed { version += 1 }
   }
+  /* a folder as read, nil for one no longer there; nil when it is not a folder */
+  private static func readFolder(_ name: String, in root: URL) -> (Seen?, [String: Date?]?) {
+    let dir = root.appendingPathComponent(name)
+    let date = (try? dir.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    var isDir: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir) && isDir.boolValue else { return (nil, nil) }
+    let read = Self.read(name, in: root, date: date)
+    return (read, Self.docDates(read.paper, in: dir))
+  }
+  /* a folder as read put in its place: true when its paper or stray is not what it was */
+  private func put(_ name: String, _ read: Seen?, _ dates: [String: Date?]?) -> Bool {
+    var changed = false
+    seen[name] = read
+    docDates[name] = dates
+    if let i = index[name] {
+      if let p = read?.paper { if p != papers[i] { papers[i] = p; changed = true } }
+      else { papers.remove(at: i); reindex(); changed = true }
+    } else if let p = read?.paper {
+      let at = papers.firstIndex { $0.key > name } ?? papers.count   /* as load() orders them */
+      papers.insert(p, at: at); reindex(); changed = true
+    }
+    let s = strays.firstIndex { $0.name == name }
+    if let st = read?.stray { if let s { if strays[s] != st { strays[s] = st; changed = true } } else { strays.append(st); strays.sort { $0.name < $1.name }; changed = true } }
+    else if let s { strays.remove(at: s); changed = true }
+    return changed
+  }
+
+  /* ---------- read on the worker (LibraryWorker), taken on the main thread ---------- */
+
+  /// What a read on the worker needs of this library, taken on the main thread when the read is asked for.
+  public struct Known: @unchecked Sendable {
+    fileprivate let seen: [String: Seen], docDates: [String: [String: Date?]], stamp: Int
+  }
+  /// `whole`: what each folder was when last read, for a read of every folder to read only those that moved.
+  public func known(whole: Bool) -> Known { Known(seen: whole ? seen : [:], docDates: whole ? docDates : [:], stamp: writes) }
+  /// For a read of named folders asked for when the stamp was `stamp`.
+  public static func known(stamp: Int) -> Known { Known(seen: [:], docDates: [:], stamp: stamp) }
+  /// Folders read on the worker, to be taken in by `take` on the main thread.
+  public struct Read: @unchecked Sendable {
+    fileprivate var folders: [String: (Seen?, [String: Date?]?)] = [:]
+    fileprivate var fresh: Set<String> = []
+    /* a whole read: every folder as it is, those gone since, and the papers and strays in order, made on the worker */
+    fileprivate var now: [String: Seen] = [:], dates: [String: [String: Date?]] = [:], removed: Set<String> = []
+    fileprivate var papers: [Paper] = [], strays: [Stray] = []
+    fileprivate var info: LibraryInfo?, infoDate: Date?
+    fileprivate var whole = false, people = false
+    fileprivate let stamp: Int
+    /// How long the read took, in seconds.
+    public var took: Double = 0
+    public var count: Int { whole ? now.count : folders.count }
+  }
+  /// The folders `change` names as they are now, or every folder, those whose date is as `known` has it kept from it.
+  /// Made off the main thread: it reads only files.
+  public static func read(_ change: LibraryChange, root: URL, known: Known) -> Read {
+    let began = Date()
+    var r = Read(stamp: known.stamp)
+    r.people = change.people
+    if change.everything {
+      r.whole = true
+      let fm = FileManager.default
+      let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey]
+      for url in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: keys)) ?? [] {
+        let name = url.lastPathComponent
+        guard !name.hasPrefix("."), name != People.folder else { continue }
+        let v = try? url.resourceValues(forKeys: Set(keys))
+        guard v?.isDirectory == true else { continue }
+        let date = v?.contentModificationDate
+        if let s = known.seen[name], s.date != nil, s.date == date, same(known.docDates[name], in: url) {
+          r.now[name] = s; r.dates[name] = known.docDates[name] ?? [:]
+        } else {
+          let s = read(name, in: root, date: date)
+          r.now[name] = s; r.dates[name] = docDates(s.paper, in: url); r.fresh.insert(name)
+        }
+      }
+      r.removed = Set(known.seen.keys).subtracting(r.now.keys)
+      let names = r.now.keys.sorted()
+      r.papers = names.compactMap { r.now[$0]?.paper }; r.strays = names.compactMap { r.now[$0]?.stray }
+      r.info = LibraryInfo.read(root); r.infoDate = infoDate(root)
+    } else {
+      for name in change.keys where !name.hasPrefix(".") && name != People.folder { r.folders[name] = readFolder(name, in: root) }
+      if change.info { r.info = LibraryInfo.read(root); r.infoDate = infoDate(root) }
+    }
+    r.took = Date().timeIntervalSince(began)
+    return r
+  }
+  /// A read made on the worker taken in, and the change it makes. A folder already read or written here as it is, the
+  /// echo of the watcher's report of a write made here, changes nothing. A folder or the library file written here
+  /// after the read was asked for is left as it is: the write read it here already, and the read may come from before
+  /// it. `always`: every folder taken, whatever was written here since, for the worker's own copy of the library, which
+  /// takes every read the worker makes, in the order made.
+  public func take(_ r: Read, always: Bool = false) -> LibraryChange {
+    var change = LibraryChange()
+    change.people = r.people
+    let stale = always ? [] : Set(wroteAt.filter { $0.value > r.stamp }.keys)
+    var differs = false
+    if r.whole {
+      /* what moved is known by name, so the change names it, as the watcher's would: nothing whole is made again */
+      let moved = r.fresh.union(r.removed).subtracting(stale)
+      if stale.isEmpty {
+        seen = r.now; docDates = r.dates
+        if !moved.isEmpty { papers = r.papers; strays = r.strays; reindex(); differs = true }
+      } else {
+        var now = r.now, dates = r.dates
+        for name in stale { now[name] = seen[name]; dates[name] = docDates[name] }
+        let names = now.keys.sorted()
+        let ps = names.compactMap { now[$0]?.paper }, ss = names.compactMap { now[$0]?.stray }
+        seen = now; docDates = dates
+        if ps != papers || ss != strays { papers = ps; strays = ss; reindex(); differs = true }
+      }
+      unverified.subtract(moved); if !unverified.isEmpty { unverified.formIntersection(seen.keys) }
+      changed = moved; change.keys = moved
+    } else {
+      var moved = Set<String>()
+      for (name, (s, d)) in r.folders where !stale.contains(name) {
+        unverified.remove(name)
+        if put(name, s, d) { moved.insert(name) }
+      }
+      changed = moved; change.keys = moved
+      differs = !moved.isEmpty
+    }
+    if let i = r.info, always || infoWroteAt <= r.stamp {
+      infoDate = r.infoDate
+      if i != info { info = i; differs = true; change.info = true }
+    }
+    if differs { version += 1 }
+    return change
+  }
+  /* ---------- edits made here at once and written on the worker ---------- */
+
+  /* the papers and the library file changed here, being written on the worker, since the window last took them */
+  private var staged = LibraryChange()
+  public func takeStaged() -> LibraryChange {
+    defer { staged = LibraryChange() }
+    return staged
+  }
+  /// The count of writes made here: an edit sent to the worker carries it, so its answer is not taken for what was
+  /// written here after it.
+  public var stamp: Int { writes }
+  /// `paper`'s record changed here at once, for the worker to write: what it was, so the worker puts only the change on
+  /// the record as the file holds it then. nil for a paper not here, which is saved as before.
+  public func stage(_ paper: Paper) -> BibEntry? {
+    guard let i = index[paper.key] else { return nil }
+    let base = papers[i].entry
+    writes += 1; wroteAt[paper.key] = writes; staged.keys.insert(paper.key)
+    if base != paper.entry { papers[i].entry = paper.entry; version += 1 }
+    return base
+  }
+  /// The library file changed here at once, for the worker to write.
+  public func stage(_ info: LibraryInfo) {
+    writes += 1; infoWroteAt = writes; staged.info = true
+    if info != self.info { self.info = info; version += 1 }
+  }
+  /// A record's change, from what it was here to what it is now.
+  public struct Edit: @unchecked Sendable {
+    public let key: String, base: BibEntry, mine: BibEntry
+    public init(key: String, base: BibEntry, mine: BibEntry) { self.key = key; self.base = base; self.mine = mine }
+  }
+  /// On the worker: each change put on the record as its file holds it now and written when that is not what the file
+  /// holds, the library file written whole, and what was written read back, to be taken by `take`. A folder gone is not
+  /// made again. What could not be written is named with why.
+  public static func write(_ edits: [Edit], info: LibraryInfo?, root: URL, stamp: Int) -> (Read, [String: Error]) {
+    let began = Date()
+    var r = Read(stamp: stamp), failed: [String: Error] = [:]
+    for e in edits {
+      let (now, _) = readFolder(e.key, in: root)
+      do {
+        guard let now else { throw CocoaError(.fileNoSuchFile) }
+        let theirs = now.paper?.entry
+        let out = theirs.map { carry(from: e.base, to: e.mine, onto: $0) } ?? e.mine
+        if out != theirs {
+          try Data(out.text.utf8).write(to: root.appendingPathComponent(e.key).appendingPathComponent("\(e.key).bib"), options: .atomic)
+        }
+      } catch { failed[e.key] = error }
+      r.folders[e.key] = readFolder(e.key, in: root)
+    }
+    if let info {
+      do { try info.write(root) } catch { failed[LibraryInfo.name] = error }
+      r.info = LibraryInfo.read(root); r.infoDate = infoDate(root)
+    }
+    r.took = Date().timeIntervalSince(began)
+    return (r, failed)
+  }
   public func loadInfo() {
     let i = LibraryInfo.read(root)
+    infoDate = Self.infoDate(root)
     if i != info { info = i; version += 1 }
   }
   private static func read(_ name: String, in root: URL, date: Date?) -> Seen {
@@ -232,22 +424,22 @@ public final class Library {
     return kept.allSatisfy { f, d in (try? dir.appendingPathComponent(f).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate == d }
   }
   /* a read made off the main thread at launch */
-  public func adopt(_ other: Library) {
-    papers = other.papers; strays = other.strays; info = other.info; seen = other.seen; docDates = other.docDates
-    verifying = other.verifying; unverified = other.unverified
-    changed = []; reindex(); version += 1   /* Shelf.prepared makes what is made of it, nothing kept to let go */
+  public func adopt(_ other: Library, keepChanged: Bool = false) {
+    papers = other.papers; strays = other.strays; info = other.info; seen = other.seen; docDates = other.docDates; infoDate = other.infoDate
+    verifying = other.verifying; unverified = other.unverified; cacheGeneration = other.cacheGeneration; cacheEvents = other.cacheEvents
+    changed = keepChanged ? other.changed : []; reindex(); version += 1   /* Shelf.prepared makes what is made of it, nothing kept to let go */
   }
 
   /* ---------- the cache (LibraryCache) ---------- */
 
   /// What the last read found, from the cache's file: shown until `verify` has read what moved since. False, and
   /// nothing taken, for a cache that cannot be read.
-  public func restore(_ data: Data) -> Bool {
-    guard let kept = LibraryCache.read(data, root: root) else { return false }
-    seen = kept.seen; docDates = kept.docDates
+  public func restore(_ data: Data, log: Data? = nil) -> Bool {
+    guard let kept = LibraryCache.read(data, log: log, root: root) else { return false }
+    seen = kept.seen; docDates = kept.docDates; cacheGeneration = kept.generation; cacheEvents = kept.events
     let names = seen.keys.sorted()
     papers = names.compactMap { seen[$0]?.paper }; strays = names.compactMap { seen[$0]?.stray }
-    info = LibraryInfo.read(root)
+    info = LibraryInfo.read(root); infoDate = Self.infoDate(root)
     unverified = Set(names); verifying = true
     changed = []; reindex(); version += 1
     return true
@@ -272,11 +464,24 @@ public final class Library {
     papers = byKey.values.sorted { $0.key < $1.key }; strays = strayed.values.sorted { $0.name < $1.name }
     reindex(); version += 1
   }
-  /// The cache's file as the library stands, to be made off the main thread; nil while it is being verified.
-  public func cached() -> (() -> Data?)? {
+  /// The id of the cache's file as last made or read here, which its log's lines carry; nil before either.
+  public private(set) var cacheGeneration: String?
+  /// The last of the watcher's events the cache read here held the change of.
+  public private(set) var cacheEvents: LibraryCache.Events?
+  /// The cache's file as the library stands, made anew under a new id, to be made off the main thread; nil while it is
+  /// being verified. `events`: the last of the watcher's events whose change the library now holds.
+  public func cached(events: LibraryCache.Events? = nil) -> (() -> Data?)? {
     guard !verifying else { return nil }
-    let root = root, seen = seen, docDates = docDates
-    return { LibraryCache.data(root: root, seen: seen, docDates: docDates) }
+    let root = root, seen = seen, docDates = docDates, generation = UUID().uuidString
+    cacheGeneration = generation
+    return { LibraryCache.data(root: root, generation: generation, events: events, seen: seen, docDates: docDates) }
+  }
+  /// The lines for the cache's log, each of `names` as it now is, to be made off the main thread; nil while the library
+  /// is being verified or before the file was made or read here.
+  public func cachedLines(_ names: Set<String>, events: LibraryCache.Events? = nil) -> (() -> Data)? {
+    guard !verifying, let generation = cacheGeneration else { return nil }
+    let records = names.sorted().map { (name: $0, seen: seen[$0], docs: docDates[$0] ?? [:]) }
+    return { LibraryCache.lines(generation: generation, events: events, records) }
   }
   /* an edit made on a record shown from the cache before the files were read: if its.bib has moved since, what the edit
      changed is put on the record the file holds now, not on the one kept */
@@ -347,6 +552,8 @@ public final class Library {
 
   public func save(_ info: LibraryInfo) throws {
     try info.write(root)
+    written.info = true; writes += 1; infoWroteAt = writes
+    infoDate = Self.infoDate(root)
     if info != self.info { self.info = info; version += 1 }
   }
 
@@ -371,6 +578,7 @@ public final class Library {
   @discardableResult public func attach(contentsOf url: URL, to key: String) throws -> String {
     guard let name = freeName(for: url.lastPathComponent, in: key) else { throw CocoaError(.fileNoSuchFile) }
     try FileManager.default.copyItem(at: url, to: folder(key).appendingPathComponent(name))
+    noteWrite(key)
     adopt(name, in: key)
     return name
   }
@@ -393,6 +601,7 @@ public final class Library {
     for f in [file, Documents.original(of: file)] where fm.fileExists(atPath: dir.appendingPathComponent(f).path) {
       try fm.removeItem(at: dir.appendingPathComponent(f))
     }
+    noteWrite(key)
     p.files.removeAll { $0 == file }
     if let i = index[key] { papers[i] = p; version += 1 }
   }
@@ -414,7 +623,11 @@ public final class Library {
     if let i = index[key] { papers[i] = p; version += 1 }
   }
 
-  private func write(_ data: Data, to url: URL) throws { try data.write(to: url, options: .atomic) }
+  private func write(_ data: Data, to url: URL) throws {
+    try data.write(to: url, options: .atomic)
+    let dir = url.deletingLastPathComponent()
+    if dir.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL { noteWrite(dir.lastPathComponent) }
+  }
 
   /* ---------- removing and renaming ---------- */
 

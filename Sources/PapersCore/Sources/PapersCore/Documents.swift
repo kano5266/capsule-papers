@@ -103,6 +103,7 @@ public enum Names {
 extension Library {
   /* copyItem keeps the dates, so a document opened and closed unchanged is not counted as marked up */
   public func keepOriginal(_ key: String, _ file: String) {
+    wrote(key)
     guard Documents.isPDF(file), !Documents.isOriginal(file) else { return }
     let dir = folder(key), doc = dir.appendingPathComponent(file), orig = dir.appendingPathComponent(Documents.original(of: file))
     let fm = FileManager.default
@@ -120,6 +121,7 @@ extension Library {
 
   /* false when the name is taken */
   @discardableResult public func setRole(_ key: String, _ file: String, _ role: Documents.Role) -> Bool {
+    wrote(key)
     guard Documents.role(of: file, key: key) != role else { return true }
     guard Documents.roles(for: file).contains(role) else { return false }
     let dir = folder(key), fm = FileManager.default

@@ -46,7 +46,7 @@ import PapersCore
     shelf?.close()
     let new = Shelf(root: root)
     /* the inbox writes on its own queue, through a library of its own */
-    inbox(for: root).use(Library(root: root), onSaved: { [weak new] key in Task { @MainActor in new?.reload(); new?.markNew([key]) } })
+    inbox(for: root).use(Library(root: root), onSaved: { [weak new] key in Task { @MainActor in new?.reload(LibraryChange(keys: [key])); new?.markNew([key]) } })
     shelf = new
     PapersBadge.follow(new)
     missing = nil

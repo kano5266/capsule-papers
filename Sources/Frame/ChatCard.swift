@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 struct ChatCard<Foot: View>: View {
-  @Environment(\.cardGlass) private var glass
+  @AppSetting(\.cardGlass, "ChatCard") private var glass
   @ObservedObject var chat: Chat
   @ObservedObject private var checks = CiteChecks.shared   /* a turn's count of quotes found, as checks come */
   var prompt: LocalizedStringResource = "Ask"
@@ -39,7 +39,7 @@ struct ChatCard<Foot: View>: View {
   /* the conversation's top inset: clear of New Chat and History where they are shown, else ChatGPT's 12 points */
   private var top: CGFloat { newChat ? 44 : 12 }
   @ViewBuilder var foot: (ChatTurn) -> Foot
-  @Environment(\.appColour) private var colour
+  @AppSetting(\.appColour, "ChatCard") private var colour
   @Environment(\.colorScheme) private var scheme
   @Environment(\.controlActiveState) private var active   /* .key: the window in use, the app in front */
   @ObservedObject private var unread = ChatUnread.shared
@@ -154,13 +154,13 @@ struct ChatCard<Foot: View>: View {
           }
           /* in and out as the capsules over the field come and go */
           .overlay(alignment: .bottom) {
-            GlassEffectContainer {
+            GlassGroup {
               if !atEnd {
                 Button { pinned = nil; following = true; withAnimation(.smooth) { reader.scrollTo("end", anchor: .bottom) } } label: {
                   Image(systemName: "arrow.down").font(.system(size: 12, weight: .semibold)).frame(width: 30, height: 30)
                 }
-                .buttonStyle(.plain).glassEffect((glass ?? .regular).interactive(), in: Circle())
-                .glassEffectID("newest", in: arrowGlass).glassEffectTransition(.materialize)
+                .buttonStyle(.plain).appGlass(in: Circle(), interactive: true)
+                .glassID("newest", in: arrowGlass).glassTransition(.materialize)
                 .help("Go to the newest").accessibilityLabel("Go to the newest")
                 .onAppear { ChatLook.say("the arrow shown") }.onDisappear { ChatLook.say("the arrow gone") }
               }
@@ -181,25 +181,25 @@ struct ChatCard<Foot: View>: View {
         TimelineView(.animation(paused: !chain.moving)) { frame in
           let _ = chain.follow(count: shownPrompts.count, pill: pillShown, ring: ringed)
           let _ = chain.step(frame.date)
-          GlassEffectContainer(spacing: 6) {
+          GlassGroup(spacing: 6) {
             VStack(alignment: .leading, spacing: 6) {
               ForEach(Array(shownPrompts.enumerated()), id: \.element.id) { i, p in
                 Button { dispatch(p.words, withContext ? context : nil); sent() } label: {
                   Text(p.id).font(type.font(12)).padding(.horizontal, 11).frame(height: ChatPill.height)
-                    .glassEffect((glass ?? .regular).interactive(), in: Capsule())
+                    .appGlass(in: Capsule(), interactive: true)
                 }
                 .buttonStyle(.plain).help(p.words)
                 .offset(y: chain.offset(shownPrompts.count - 1 - i))
-                .glassEffectID(p.id, in: pillGlass).glassEffectTransition(.materialize)
+                .glassID(p.id, in: pillGlass).glassTransition(.materialize)
                 .animation(nil, value: pillShown).animation(nil, value: ringed)
               }
               if pillShown {
                 ChatPill(chat: chat, type: type).onHover { overPill = $0 }
                   .modifier(PillPop())
-                  .glassEffectID("pill", in: pillGlass).glassEffectTransition(.matchedGeometry)
+                  .glassID("pill", in: pillGlass).glassTransition(.matchedGeometry)
               }
               field
-                .glassEffectID("field", in: pillGlass)
+                .glassID("field", in: pillGlass)
                 .padding(.top, ringed ? 5 : 0)   /* 6 points from the edge seen: the keys' ring reaches 5 outside the field */
             }
           }
@@ -468,7 +468,7 @@ struct ChatCard<Foot: View>: View {
     .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 5)
     .frame(minHeight: 34)
     .background { Color.clear.matchedGeometryEffect(id: "ground-field", in: flight, properties: .frame) }
-    .glassEffect((glass ?? .regular).interactive(), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+    .appGlass(in: RoundedRectangle(cornerRadius: 17, style: .continuous), interactive: true)
     /* the work's light before the keys': this field keeps the keys after a question is sent, so the agent's colours
        would never show. The keys by day a ring, as the Mac's focus ring: white light has nothing to stand on over white
        glass on a white card */
@@ -863,8 +863,8 @@ struct HistoryButton: View {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).opacity(current ? 1 : 0).frame(width: 12)
         VStack(alignment: .leading) {
-          Text(first).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.tail)
-          Text(meta).font(.system(size: 11)).foregroundStyle(.secondary)
+          Text(first).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+          Text(meta).font(.subheadline).foregroundStyle(.secondary)
         }
         Spacer(minLength: 0)
       }
@@ -1044,4 +1044,18 @@ struct MarkdownText: View {
 enum ChatLook {
   static let on = ProcessInfo.processInfo.environment["CAPSULE_CHAT_LOG"] != nil
   static func say(_ s: String) { if on { NSLog("chat look: %@", s) } }
+}
+
+/* a turn's foot: what the turn changed, in words, and its buttons at the end, small and bordered as the system's */
+struct ChatTurnFoot<Buttons: View>: View {
+  let note: Text
+  @ViewBuilder let buttons: () -> Buttons
+  var body: some View {
+    HStack(spacing: 8) {
+      note.font(.callout).foregroundStyle(.secondary)
+      Spacer(minLength: 0)
+      buttons()
+    }
+    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+  }
 }

@@ -9,9 +9,10 @@ import PapersCore
    right */
 struct Sidebar: View {
   @Environment(\.appColour) private var colour
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   @EnvironmentObject var actions: WindowActions
   @Binding var place: Place
+  let pick: Pick
   @Binding var filter: Set<String>
   let inView: Set<String>
   @State private var renaming: String?
@@ -31,6 +32,10 @@ struct Sidebar: View {
     before.map(\.place) + TagName.shownRows(shelf.info.pinnedRows, folded: closed).map { .tag($0) } + after.map(\.place)
   }
 
+  /* the list marked: the hand's choice as soon as it is made, the window's once it has taken it */
+  private var shown: Place { pick.place ?? place }
+  private func choose(_ p: Place) { pick.choose(p) { place = $0 } }
+
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -39,7 +44,7 @@ struct Sidebar: View {
         ForEach(before, id: \.place) { l in
           row(l.place, l.symbol).contextMenu { if l.place == .all { BibliographyMenu(tag: nil) } }
         }
-        PinnedTagRows(rows: shelf.info.pinnedRows, open: place.tag, choose: { place = .tag($0) }, count: shelf.count,
+        PinnedTagRows(rows: shelf.info.pinnedRows, open: shown.tag, choose: { choose(.tag($0)) }, count: shelf.count,
                       color: shelf.info.color(of:), folded: $closed) { t, _, row in
           row
             .overlay { PaperDrop(shelf: shelf, trash: false) { dropOn = $0 ? t : (dropOn == t ? nil : dropOn) } drop: { shelf.addTag(t, to: $0) } }
@@ -65,8 +70,8 @@ struct Sidebar: View {
       UserDefaults.standard.set(all, forKey: "foldedPins")
     }
     .onMoveCommand { d in   /* as the system's sidebar */
-      let ps = places, at = ps.firstIndex(of: place) ?? 0
-      if d == .up, at > 0 { place = ps[at - 1] } else if d == .down, at < ps.count - 1 { place = ps[at + 1] }
+      let ps = places, at = ps.firstIndex(of: shown) ?? 0
+      if d == .up, at > 0 { choose(ps[at - 1]) } else if d == .down, at < ps.count - 1 { choose(ps[at + 1]) }
     }
     .alert("Rename Tag", item: $renaming) { old in
       TextField("Name", text: $newName)
@@ -92,12 +97,12 @@ struct Sidebar: View {
   }
 
   private func heading(_ name: String) -> some View {
-    Text(name).sectionHeading().padding(.leading, 4.5).frame(height: 17)
+    Text(name).sidebarHeading()
   }
 
   private func row(_ p: Place, _ symbol: String) -> some View {
     let count = p == .trash ? shelf.trashed.count : p == .strays ? shelf.strays.count : p == .people ? shelf.people.count : shelf.catalog.listCounts[p] ?? 0
-    return SidebarRow(symbol: symbol, title: p.title, count: count, chosen: place == p, mark: p == .strays ? .orange : nil, markDims: p != .strays) { place = p }
+    return SidebarRow(symbol: symbol, title: p.title, count: count, chosen: shown == p, mark: p == .strays ? .orange : nil, markDims: p != .strays) { choose(p) }
     /* papers dragged to the Trash, as the Finder's */
     .overlay {
       if p == .trash {
@@ -129,9 +134,15 @@ struct Sidebar: View {
     }
   }
 
+  /* Foundation's inflection costs about a millisecond a string: each count's words made once, not at every redraw */
+  private static var helps: [String: String] = [:]
   private func chipHelp(_ t: String, _ info: LibraryInfo) -> String {
-    let n = shelf.count(t)
-    return info.export(for: t).map { inflected("^[\(n) paper](inflect: true); its bibliography is kept in \($0.path)") } ?? inflected("^[\(n) paper](inflect: true)")
+    let n = shelf.count(t), path = info.export(for: t)?.path
+    let key = "\(n)|\(path ?? "")"
+    if let h = Self.helps[key] { return h }
+    let h = path.map { inflected("^[\(n) paper](inflect: true); its bibliography is kept in \($0)") } ?? inflected("^[\(n) paper](inflect: true)")
+    Self.helps[key] = h
+    return h
   }
 
   @ViewBuilder private func tagMenu(_ t: String, pin: Bool = false) -> some View {
@@ -185,5 +196,30 @@ struct PaperDrop: NSViewRepresentable {
       if !ks.isEmpty { drop(ks) }
       return !ks.isEmpty
     }
+  }
+}
+
+/* a list chosen by the hand, marked in the sidebar in a frame of its own: the window's place, which every other part
+   reads, is set only after that frame, and the last list chosen by then is the one worked out */
+@MainActor @Observable final class Pick {
+  var place: Place?
+  @ObservationIgnored private var due = false
+  func choose(_ p: Place, then take: @escaping (Place) -> Void) {
+    place = p
+    guard !due else { return }
+    due = true
+    Pick.afterFrame { [self] in
+      due = false
+      if let p = place { take(p) }
+    }
+  }
+  /* run once the run loop is about to wait, after SwiftUI's update and Core Animation's commit, which run there too
+     (Core Animation's observer at order 2,000,000): the frame with the hand's answer is committed before the rest is
+     worked out. A timer can be due before the loop waits, and then no frame comes between */
+  static func afterFrame(_ then: @escaping () -> Void) {
+    let o = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 2_100_000) { _, _ in
+      DispatchQueue.main.async(execute: then)
+    }
+    CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
   }
 }

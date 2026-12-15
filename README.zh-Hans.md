@@ -39,7 +39,7 @@ Capsule Papers 最初是作为 Zotero 的替代品，从做减法开始的。每
 
 ## 系统要求
 
-搭载 Apple 芯片的 Mac，macOS 27（Golden Gate）或更高版本。
+搭载 Apple 芯片的 Mac，macOS 15（Sequoia）或更高版本。
 
 ## 安装
 

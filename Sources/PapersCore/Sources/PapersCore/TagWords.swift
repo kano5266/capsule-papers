@@ -24,13 +24,19 @@ public enum TagWords {
     return kept.map(\.paper)
   }
 
-  public static func due(_ info: LibraryInfo, papers: [Paper]) -> [(tag: String, examples: [Paper])] {
-    let wanted = Set(info.tags.keys.filter { info.tags[$0]?.byHand != true && info.tags[$0]?.suggest != false })
+  /// `only`: the tags an edit touched; nil, every tag.
+  public static func due(_ info: LibraryInfo, papers: [Paper], only: Set<String>? = nil) -> [(tag: String, examples: [Paper])] {
+    let wanted = Set(info.tags.keys.filter { info.tags[$0]?.byHand != true && info.tags[$0]?.suggest != false && only?.contains($0) != false })
+    guard !wanted.isEmpty else { return [] }
     var under: [String: [Paper]] = [:]
-    for p in papers { for t in Set(p.tags.flatMap(TagName.paths)) where wanted.contains(t) { under[t, default: []].append(p) } }
-    return info.tags.keys.sorted().compactMap { t in
+    /* a paper's tags split into their paths only when one of them is wanted: every paper's split was most of an edit's check */
+    let few = only != nil
+    for p in papers where !p.tags.isEmpty {
+      if few, !p.tags.contains(where: { tag in wanted.contains { tag == $0 || tag.hasPrefix($0 + "/") } }) { continue }
+      for t in Set(p.tags.flatMap(TagName.paths)) where wanted.contains(t) { under[t, default: []].append(p) }
+    }
+    return wanted.sorted().compactMap { t in
       let kept = info.tags[t] ?? LibraryInfo.Tag()
-      guard kept.byHand != true, kept.suggest != false else { return nil }
       let ex = oldest(under[t] ?? [])
       guard !ex.isEmpty, kept.phrases == nil || kept.from != ex.map(\.key) else { return nil }
       return (t, ex)
@@ -39,7 +45,8 @@ public enum TagWords {
 
   public static var available: Bool {
     #if canImport(FoundationModels)
-    return SystemLanguageModel.default.isAvailable
+    if #available(macOS 26, iOS 26, *) { return SystemLanguageModel.default.isAvailable }
+    return false
     #else
     return false
     #endif
@@ -50,6 +57,7 @@ public enum TagWords {
      then an error, where a phrase and its variants take under a hundred; held, it ends in five seconds */
   public static func write(_ tag: String, examples: [Paper]) async -> [String] {
     #if canImport(FoundationModels)
+    guard #available(macOS 26, iOS 26, *) else { return [] }
     let label = tag.split(separator: "/").joined(separator: " / ")
     let full = examples.map { "Title: \($0.title)\nAbstract: \(BibTeX.plain($0.entry["abstract"] ?? "").prefix(500))" }.joined(separator: "\n\n")
     let titles = examples.map { "Title: \($0.title)" }.joined(separator: "\n")
@@ -73,6 +81,7 @@ public enum TagWords {
 
   #if canImport(FoundationModels)
   public static let instructions = "A researcher has grouped papers under a label. Say what the label stands for: read its name in the light of the papers, and the papers in the light of the name. A paper may carry several labels, so the label names one aspect, the one its name points to."
+  @available(macOS 26, iOS 26, *)
   @Generable struct Meaning {
     @Guide(description: "What the label stands for, as the phrase papers themselves use, spelled out, no abbreviation")
     public let phrase: String

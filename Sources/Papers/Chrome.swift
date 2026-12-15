@@ -10,19 +10,6 @@ extension Frame {
   static let papers: CGFloat = 380   /* the papers card's least width */
 }
 
-/* every card's header, the sidebar's first line too, 44 tall as Text's and Notes' headers; the window's buttons are
-   lowered onto its line (Window.swift) */
-struct ContentHeader: ViewModifier {
-  func body(content: Content) -> some View {
-    content.padding(.leading, 16).padding(.trailing, 12).cardHeader()
-  }
-}
-
-/* as the system's grouped lists set their section headings */
-extension View {
-  func sectionHeading() -> some View { font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary) }
-}
-
 /* a card page's strip under the header, set from the page's first layout: TableLook's pass over the window runs after a
    page is made, and till then the strip the system gives a new scroll view shows. SwiftUI's scrollEdgeEffectHidden does
    not reach the strip a card's header gives */

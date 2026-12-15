@@ -7,7 +7,7 @@ import PackageDescription
 
 let package = Package(
     name: "ProofCore",
-    platforms: [.macOS("26.0"), .iOS("27.0")],
+    platforms: [.macOS("15.0"), .iOS("26.0")],
     products: [.library(name: "ProofCore", targets: ["ProofCore"])],
     targets: [
         .target(name: "SyncTeXParser", cSettings: [.unsafeFlags(["-w"])], linkerSettings: [.linkedLibrary("z")]),

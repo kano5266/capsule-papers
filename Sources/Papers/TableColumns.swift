@@ -42,10 +42,21 @@ import AppKit
   /* ---------- kept ---------- */
 
   func save(_ t: NSTableView) {
+    pending?.cancel(); pending = nil
     UserDefaults.standard.set(t.tableColumns.map { ["id": $0.identifier.rawValue, "width": $0.width, "hidden": $0.isHidden] as [String: Any] }, forKey: kept)
+  }
+  /* a resize saved once the widths rest: a card sliding beside the table resizes its columns on every frame of the
+     slide, and each save wrote the settings */
+  private var pending: DispatchWorkItem?
+  func saveSoon(_ t: NSTableView) {
+    pending?.cancel()
+    let w = DispatchWorkItem { [weak self, weak t] in MainActor.assumeIsolated { if let t { self?.save(t) } } }
+    pending = w
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
   }
   /* at the first launch with this table, as SwiftUI's table left them */
   func restore(_ t: NSTableView) {
+    if let w = pending { pending = nil; w.perform() }
     var left: [(id: String, width: CGFloat?, hidden: Bool?)] = []
     if let k = UserDefaults.standard.array(forKey: kept) as? [[String: Any]] {
       left = k.compactMap { d in (d["id"] as? String).map { ($0, (d["width"] as? Double).map { CGFloat($0) }, d["hidden"] as? Bool) } }
@@ -108,27 +119,34 @@ import AppKit
   }
 }
 
+/* a word or a line, the label as wide as the cell and centred in it, laid out by frames as TitleCellView is */
+final class TextCellView: NSTableCellView {
+  override func layout() {
+    super.layout()
+    guard let f = textField else { return }
+    let h = f.intrinsicContentSize.height
+    f.frame = backingAlignedRect(f.frame(forAlignmentRect: NSRect(x: 0, y: (bounds.height - h) / 2, width: bounds.width, height: h)), options: .alignAllEdgesNearest)
+  }
+}
+
 /* the cells a table makes once for a column and reuses as rows scroll */
 @MainActor enum Cells {
-  static func made<V: NSView>(_ id: String, in t: NSTableView, _ make: (NSUserInterfaceItemIdentifier) -> V) -> V {
+  static func made<V: NSView>(_ id: String, in t: NSTableView, into: NSView? = nil, _ make: (NSUserInterfaceItemIdentifier) -> V) -> V {
     let ident = NSUserInterfaceItemIdentifier("cell." + id)
-    return t.makeView(withIdentifier: ident, owner: nil) as? V ?? make(ident)
+    return into as? V ?? t.makeView(withIdentifier: ident, owner: nil) as? V ?? make(ident)
   }
 
-  static func text(_ id: String, in t: NSTableView, _ s: String, mono: Bool = false, digits: Bool = false, grey: Bool = false, tip: String? = nil) -> NSView {
+  static func text(_ id: String, in t: NSTableView, into: NSView? = nil, _ s: String, mono: Bool = false, digits: Bool = false, grey: Bool = false, tip: String? = nil) -> NSView {
     let ident = NSUserInterfaceItemIdentifier("text." + id)
-    let cell = t.makeView(withIdentifier: ident, owner: nil) as? NSTableCellView ?? {
-      let c = NSTableCellView()
+    let cell = into as? NSTableCellView ?? t.makeView(withIdentifier: ident, owner: nil) as? NSTableCellView ?? {
+      let c = TextCellView()
       c.identifier = ident
       let f = NSTextField(labelWithString: "")
       f.lineBreakMode = .byTruncatingTail
       f.font = mono ? .monospacedSystemFont(ofSize: 12, weight: .regular) : digits ? .monospacedDigitSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 13)
       f.textColor = grey ? .secondaryLabelColor : .labelColor
-      f.translatesAutoresizingMaskIntoConstraints = false
       c.addSubview(f)
       c.textField = f
-      NSLayoutConstraint.activate([f.leadingAnchor.constraint(equalTo: c.leadingAnchor), f.trailingAnchor.constraint(equalTo: c.trailingAnchor),
-                                   f.centerYAnchor.constraint(equalTo: c.centerYAnchor)])
       return c
     }()
     cell.textField?.stringValue = s

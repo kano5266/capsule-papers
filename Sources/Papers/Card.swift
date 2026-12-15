@@ -7,12 +7,11 @@ import PapersCore
 
 enum CardPage: String, CaseIterable {
   case info = "Info", note = "Note", chat = "Chat"   /* the raw value kept in the settings */
-  /* Chat's symbol is the agent's chat in every app */
   var symbol: String {
     switch self {
     case .info: "info.circle"
     case .note: "text.page"
-    case .chat: "text.bubble.badge.sparkles"
+    case .chat: Frame.chatSymbol
     }
   }
   var help: String {
@@ -25,7 +24,7 @@ enum CardPage: String, CaseIterable {
 }
 
 struct PaperCard: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   let place: Place
   let selected: Row.ID?
   var chosenCount = 0
@@ -43,8 +42,7 @@ struct PaperCard: View {
 
   var body: some View {
     ZStack { content }   /* one view whatever page it shows, so the header over it keeps its place */
-      .scrollEdgeEffectStyle(.hard, for: .top)
-      .safeAreaBar(edge: .top, spacing: 0) { header }
+      .safeAreaInset(edge: .top, spacing: 0) { header }
       /* a tab is chosen in an animation meant for the strip and the middle card: the card cuts */
       .transaction(value: selected) { $0.animation = nil }
       .transaction(value: place) { $0.animation = nil }
@@ -78,8 +76,7 @@ struct PaperCard: View {
       CardButton(symbol: "sidebar.right", help: "Hide the panel (⌥⌘I)", name: "Hide Panel") { shelf.togglePanel() }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
-    .modifier(ContentHeader())
-    .padding(.leading, -4)   /* the buttons as near the card's left corner as the panel's button is to its right */
+    .headerLine(.button)
   }
 
   @ViewBuilder private var content: some View {
@@ -94,10 +91,10 @@ struct PaperCard: View {
     } else if let (key, file) = chosen, let p = shelf.paper(key) {
       switch page {
       case .info: InfoPage(paper: p, file: file, draft: info)
-      case .chat: PaperChat(key: key, page: $page).id(key)
+      case .chat: PaperChat(key: key, page: $page).id(key).onAppear { TableLook.refresh() }   /* the chat's scroll view, made for each paper, has no handle of its own */
       case .note:
         if editing {
-          NoteEditor(url: shelf.url(key, Documents.note(key)), save: { shelf.saveNote(key, $0) }).id(key)
+          NoteEditor(url: shelf.url(key, Documents.note(key)), save: { shelf.saveNote(key, $0, expecting: $1, then: $2) }).id(key)
         } else if p.files.contains(Documents.note(key)), let text = try? String(contentsOf: shelf.url(key, Documents.note(key)), encoding: .utf8) {
           ScrollView { NoteText(text: text, folder: shelf.url(key, Documents.note(key)).deletingLastPathComponent()).padding(20).background(StripHandle()) }
         } else { note(String(localized: "No Note")) }
@@ -144,11 +141,13 @@ struct PaperCard: View {
 /* ---------- the note written: <key>.md as its Markdown ---------- */
 
 struct NoteEditor: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   let url: URL
-  let save: (String) -> String?   /* nil when written, else why not, in the person's words */
+  /* the text, what the file is to hold still, and the answer: written on the worker */
+  let save: (String, String?, @escaping @MainActor (NoteKept) -> Void) -> Void
   @State private var text = ""
   @State private var saved = ""
+  @State private var sending: String?   /* sent to be written, its answer not in yet: what the file will hold */
   @StateObject private var said = NoteSaid()
   @FocusState private var focused: Bool
 
@@ -169,25 +168,33 @@ struct NoteEditor: View {
         if !Task.isCancelled { keep() }
       }
       .onDisappear { keep() }
-      .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in keep() }
+      .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in keep(); shelf.settleWrites() }
       .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in follow() }
       .onReceive(shelf.folderChanged) { follow() }
   }
 
   private func read() -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
   private func follow() {
+    guard sending == nil else { return }   /* the file is about to change: what is read now is from before */
     let now = read()
     guard now != saved else { return }
     if text == saved { text = now; saved = now; said.word?.updated() } else { said.conflict = true }
   }
   private func keep(byHand: Bool = false) {
     if said.conflict { if byHand { said.word?.blink(); said.blinkCard() }; return }
-    if text == saved { if byHand { said.word?.done(byHand: true, failure: nil) }; return }
-    if read() != saved { said.conflict = true; return }
+    let base = sending ?? saved
+    if text == base { if byHand { said.word?.done(byHand: true, failure: nil) }; return }
     said.word?.began(byHand: byHand)
-    let why = save(text)
-    if why == nil { saved = text }
-    said.word?.done(byHand: byHand, failure: why)
+    let mine = text
+    sending = mine
+    save(mine, base) { kept in
+      if sending == mine { sending = nil }
+      switch kept {
+      case .written: saved = mine; said.word?.done(byHand: byHand, failure: nil)
+      case .changed: said.conflict = true
+      case .failed(let why): said.word?.done(byHand: byHand, failure: why)
+      }
+    }
   }
   private func revert() {
     guard FileWord.toTrash(text, named: "\(url.deletingPathExtension().lastPathComponent) (your edits)") else { NSSound.beep(); return }
@@ -363,7 +370,7 @@ private struct NoteTable: View {
 /* ---------- Info: the paper as it reads, its entry edited apart ---------- */
 
 struct InfoPage: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   @Environment(\.appColour) private var colour
   let paper: Paper
   let file: String?
@@ -392,9 +399,10 @@ struct InfoPage: View {
       shelf.attachDropped(files, to: paper.key)
       return !files.isEmpty
     } isTargeted: { dropping = $0 }
-    .dropConfiguration(OutsideDrop.only)
+    .outsideDropOnly()
     .overlay { if dropping { RoundedRectangle(cornerRadius: 10).strokeBorder(colour.pen, lineWidth: 3).padding(4).allowsHitTesting(false) } }
-    .onChange(of: paper.key) { newTag = nil }
+    /* the page kept from paper to paper, made again only where its paper differs; what was begun on the last is dropped */
+    .onChange(of: paper.key) { newTag = nil; typingTag = false; showBib = false; hoveredTag = nil; hoveredOffer = nil; addLit = false }
   }
 
   private var reading: some View {
@@ -413,7 +421,6 @@ struct InfoPage: View {
       }
       .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .id(paper.key)   /* each paper's page made anew: a tag half typed is not added to the next paper */
       .background(StripHandle())
     }
   }
@@ -474,7 +481,7 @@ struct InfoPage: View {
         if arrow { Image(systemName: "arrow.up.right").imageScale(.small).foregroundStyle(.secondary) }
       }
     }
-    .glassButton(round: false, glass: .regular).help(help)   /* the paper's own links and files, not the app's: plain glass */
+    .cardButtonLook(.words, glass: .regular).help(help)   /* the paper's own links and files, not the app's: plain glass */
   }
 
   /* ---------- the record ---------- */
@@ -649,7 +656,7 @@ struct DoubtMark: View {
 
 /* one banner at the top of a paper's Info until each doubted file is settled, as Mail's for junk */
 struct DoubtBanner: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   let paper: Paper
   var body: some View {
     let doubts = shelf.doubts(of: paper)
@@ -675,7 +682,7 @@ struct DoubtBanner: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       /* Capsule's butter: the desk's --amber by day, its night --amber behind white ink at night. A tint blends into
          the frosted glass: the system's yellow went olive in the dark glass */
-      .glassEffect(.regular.tint(Self.butter), in: RoundedRectangle(cornerRadius: 16))
+      .rimmedGlass(.regular.tint(Self.butter), in: RoundedRectangle(cornerRadius: 16))
       .padding(.horizontal, 10).padding(.bottom, 6)
     }
   }
@@ -698,32 +705,43 @@ private struct DoubtTitle: LabelStyle {
 }
 
 @MainActor enum FileFacts {
-  private static var known: [URL: (date: Date, length: String)] = [:]
   static func added(_ url: URL) -> Date? {
-    if let d = addedKnown[url] { return d }   /* asked for every file at every drawing of the table: kept until the folder is read again */
+    let folder = (url.path as NSString).deletingLastPathComponent
+    if let d = addedKnown[folder]?[url.lastPathComponent] { return d }   /* asked for every file at every drawing of the table: kept until the folder is read again */
     let v = try? url.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
     let d = v?.addedToDirectoryDate ?? v?.creationDate
-    addedKnown[url] = d
+    addedKnown[folder, default: [:]][url.lastPathComponent] = d
     return d
   }
-  private static var addedKnown: [URL: Date] = [:]
-  static func forget() { addedKnown = [:] }
+  /* by folder, then file: a folder read again forgets its own files without a look at every file known */
+  private static var addedKnown: [String: [String: Date]] = [:]
+  static func forget() { addedKnown = [:]; facts = [:] }
   /* the days found off the main thread with the first read */
-  static func seed(_ days: [URL: Date]) { for (u, d) in days { addedKnown[u] = d } }
+  static func seed(_ days: [URL: Date]) {
+    for (u, d) in days { addedKnown[(u.path as NSString).deletingLastPathComponent, default: [:]][u.lastPathComponent] = d }
+  }
   /* a file replaced under its name comes with its own day */
   static func forget(_ folders: [URL]) {
-    guard !folders.isEmpty, !addedKnown.isEmpty else { return }
-    let paths = Set(folders.map(\.path))   /* the folders and the files as the library names them, so plain paths compare */
-    for url in addedKnown.keys where paths.contains((url.path as NSString).deletingLastPathComponent) { addedKnown[url] = nil }
+    for f in folders { addedKnown[f.path] = nil; facts[f.path] = nil }   /* the folders as the library names them, so plain paths compare */
   }
-  static func size(_ url: URL) -> String {
+  /* a file's size and length, by folder then file as the days are, forgotten as its folder is read again: asked of the
+     disk at each paper shown, their check alone was a stat a file a click */
+  private static var facts: [String: [String: (size: String, length: String)]] = [:]
+  private static func fact(_ url: URL) -> (size: String, length: String) {
+    let folder = (url.path as NSString).deletingLastPathComponent, name = url.lastPathComponent
+    if let f = facts[folder]?[name] { return f }
+    let f = (size(of: url), length(of: url))
+    facts[folder, default: [:]][name] = f
+    return f
+  }
+  static func size(_ url: URL) -> String { fact(url).size }
+  static func length(_ url: URL) -> String { fact(url).length }
+  private static func size(of url: URL) -> String {
     guard let n = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return "" }
     return ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)
   }
-  /* read once a version of the file: it is drawn often, and a PDF is opened to count its pages */
-  static func length(_ url: URL) -> String {
-    let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-    if let k = known[url], k.date == date { return k.length }
+  /* a PDF is opened to count its pages */
+  private static func length(of url: URL) -> String {
     var s = ""
     if url.pathExtension.lowercased() == "pdf", let n = PDFDocument(url: url)?.pageCount, n > 0 {
       s = inflected("^[\(n) page](inflect: true)")
@@ -732,7 +750,6 @@ private struct DoubtTitle: LabelStyle {
       t.enumerateSubstrings(in: t.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, _, _ in n += 1 }
       s = inflected("^[\(n) word](inflect: true)")
     }
-    known[url] = (date, s)
     return s
   }
 }

@@ -36,7 +36,7 @@ import AppKit
   private(set) var isOpen = false
   private var matches: [NSRange] = [], current = -1
   private var again: DispatchWorkItem?
-  private let capsule = NSGlassEffectView(), row = NSStackView()
+  private let capsule = GlassBox(), row = NSStackView()
   private lazy var held: [NSLayoutConstraint] = [field.widthAnchor.constraint(greaterThanOrEqualToConstant: 160)]
     + [previous, next, close].map { $0.widthAnchor.constraint(equalToConstant: 22) }
 
@@ -159,7 +159,6 @@ import AppKit
 
   private func showCapsule() {
     guard let view, let scroll = view.enclosingScrollView, let card = scroll.superview else { return }
-    capsule.style = .regular
     capsule.cornerRadius = 16
     row.orientation = .horizontal; row.alignment = .centerY; row.spacing = 6
     row.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 6)

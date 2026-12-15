@@ -29,7 +29,7 @@ struct SettingsView: View {
       Tab("General", systemImage: "gearshape", value: "general") { GeneralSettings() }
       Tab(String(localized: "settings.reading", defaultValue: "Reading", comment: "Settings' tab for reading papers and citing them"), systemImage: "book", value: "reading") { ReadingSettings() }
       Tab("Notes", systemImage: "note.text", value: "notes") { NotesSettings() }
-      Tab("Chat", systemImage: "text.bubble.badge.sparkles", value: "chat") { ChatSettings() }
+      Tab("Chat", systemImage: Frame.chatSymbol, value: "chat") { ChatSettings() }
       Tab("Library", systemImage: "books.vertical", value: "library") { LibrarySettings() }
     }
     .frame(width: 460)
@@ -306,7 +306,7 @@ struct LibrarySettings: View {
           LibraryPlace(shelf: shelf).id(shelf.root)
         } footer: {
           Text(Library.abbreviate(shelf.root)).lineLimit(1).truncationMode(.middle)
-            .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
       }
 
@@ -334,7 +334,7 @@ struct LibrarySettings: View {
       if let shelf = libraries.shelf {
         ZoteroImportCard(root: shelf.root, name: shelf.info.shownName, skip: "Cancel", done: "Done") { brought in
           importing = false
-          if brought { shelf.reload() }
+          if brought { shelf.reloadAll() }
         }
       }
     }
@@ -344,7 +344,7 @@ struct LibrarySettings: View {
 /* the name written only if typed in, so a name changed on another device meanwhile is not put back */
 struct LibraryPlace: View {
   @EnvironmentObject var libraries: Libraries
-  @ObservedObject var shelf: Shelf
+  var shelf: Shelf
   @State private var name = ""
   @State private var typed = false
 

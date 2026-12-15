@@ -398,7 +398,7 @@ window.NOTES_LIVE = function (CM, opts) {
       restyle();
     },
     restyle,
-    /* for a host that restyles only the lines an edit or a caret move can change (mac/Editor/live-host.js) */
+    /* for a host that restyles only the lines an edit or a caret move can change (mac/CommonUI/Editor/live-host.js) */
     context, dressLines, dressRange, around,
     dispose() { view = null; }
   };

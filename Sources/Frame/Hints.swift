@@ -457,7 +457,7 @@ struct HintLabels: View {
     ZStack(alignment: .topLeading) {
       ForEach(model.labels) { l in
         letters(l)
-          .font(.system(size: 12, weight: .semibold))
+          .font(.callout.weight(.semibold))
           .frame(width: l.frame.width, height: l.frame.height)
           .modifier(LabelGround(style: model.style, tone: model.tone, ink: model.ink))
           .offset(x: l.frame.minX, y: l.frame.minY)

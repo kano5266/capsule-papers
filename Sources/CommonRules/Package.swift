@@ -7,7 +7,7 @@ import PackageDescription
 
 let package = Package(
     name: "CommonRules",
-    platforms: [.macOS("26.0"), .iOS("27.0")],
+    platforms: [.macOS("15.0"), .iOS("27.0")],
     products: [.library(name: "CommonRules", targets: ["CommonRules"])],
     targets: [
         .target(name: "CommonRules"),

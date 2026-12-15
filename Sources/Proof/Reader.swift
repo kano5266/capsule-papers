@@ -26,9 +26,41 @@ enum Look {
 /// a 23 MB paper with it, 85 without). Kept for a scanned PDF, its first pages with no text, where it makes the
 /// pictured words selectable and found. Not in PDFKit's headers: set only where the view answers to it.
 enum DocumentAnalysis {
-    /// Whether the PDF is a scan: its first pages without text of their own.
+    /// Whether the PDF is a scan: its first pages without text of their own, told by their fonts. Reading the pages'
+    /// text held the main thread 7 ms a paper on average when a tab opened, far more on some; the fonts take 0.02 ms
+    /// and gave the same answer on 97 PDFs and a scan.
     static func scanned(_ doc: PDFDocument?) -> Bool {
-        doc.map { d in (0..<min(d.pageCount, 3)).allSatisfy { (d.page(at: $0)?.string ?? "").allSatisfy(\.isWhitespace) } } ?? false
+        doc.map { d in (0..<min(d.pageCount, 3)).allSatisfy { i in d.page(at: i)?.pageRef.flatMap(resources).map { !fonts(in: $0, depth: 0) } ?? true } } ?? false
+    }
+    /// A page's resources, its own or inherited from the page tree above it.
+    private static func resources(_ page: CGPDFPage) -> CGPDFDictionaryRef? {
+        var node: CGPDFDictionaryRef? = page.dictionary
+        while let n = node {
+            var r: CGPDFDictionaryRef?
+            if CGPDFDictionaryGetDictionary(n, "Resources", &r) { return r }
+            var up: CGPDFDictionaryRef?
+            node = CGPDFDictionaryGetDictionary(n, "Parent", &up) ? up : nil
+        }
+        return nil
+    }
+    /// Fonts in the resources, or in those of the forms they draw (a figure included by pdfTeX is one), three deep.
+    private static func fonts(in res: CGPDFDictionaryRef, depth: Int) -> Bool {
+        var f: CGPDFDictionaryRef?
+        if CGPDFDictionaryGetDictionary(res, "Font", &f), let f, CGPDFDictionaryGetCount(f) > 0 { return true }
+        var x: CGPDFDictionaryRef?
+        guard depth < 3, CGPDFDictionaryGetDictionary(res, "XObject", &x), let x else { return false }
+        var found = false
+        CGPDFDictionaryApplyBlock(x, { _, obj, _ in
+            var stream: CGPDFStreamRef?
+            guard CGPDFObjectGetValue(obj, .stream, &stream), let stream, let d = CGPDFStreamGetDictionary(stream) else { return true }
+            var kind: UnsafePointer<CChar>?
+            var r: CGPDFDictionaryRef?
+            guard CGPDFDictionaryGetName(d, "Subtype", &kind), let kind, String(cString: kind) == "Form",
+                  CGPDFDictionaryGetDictionary(d, "Resources", &r), let r, fonts(in: r, depth: depth + 1) else { return true }
+            found = true
+            return false
+        }, nil)
+        return found
     }
     @discardableResult static func set(_ view: PDFView, for doc: PDFDocument?) -> Bool {
         let scanned = scanned(doc)
@@ -38,31 +70,56 @@ enum DocumentAnalysis {
     }
 }
 
-/// macOS 26's PDFKit scrolls its pages in a PDFClipView of its own, which places them as if the left content inset (the
-/// column's room) were not there: 300 points of inset put a fitted or zoomed-out page 300 points left of the room's
-/// middle, and a zoomed-in page's first 300 points could not be scrolled out from under the column. Its
-/// constrainBoundsRect is given AppKit's rule, which macOS 27's NSClipView keeps: a document narrower than the room
-/// centred in it, a wider one kept between the insets. The clip's insets are in its bounds' units. macOS 27 scrolls the
-/// pages in a plain NSClipView and is left alone.
-enum RoomCentring {
-    static let install: Void = {
-        guard #unavailable(macOS 27), let clip = NSClassFromString("PDFClipView"), clip.isSubclass(of: NSClipView.self) else { return }
-        let sel = #selector(NSClipView.constrainBoundsRect(_:))
-        guard let own = class_getInstanceMethod(clip, sel) else { return }
-        typealias Constrain = @convention(c) (NSClipView, Selector, NSRect) -> NSRect
-        let constrain = unsafeBitCast(method_getImplementation(own), to: Constrain.self)
-        let centred: @convention(block) (NSClipView, NSRect) -> NSRect = { c, proposed in
-            var r = constrain(c, sel, proposed)
-            guard let doc = c.documentView?.frame else { return r }
-            let left = c.contentInsets.left, right = c.contentInsets.right, room = proposed.width - left - right
-            r.origin.x = doc.width <= room ? doc.minX - left - (room - doc.width) / 2
-                                           : min(max(proposed.origin.x, doc.minX - left), doc.maxX - proposed.width + right)
-            return r
+/// Where the reader's page may sit across: a page narrower than the room centred in it, a wider one kept between the
+/// insets, the room measured across the scroll view's whole width less its insets. AppKit's NSClipView keeps this rule
+/// with a trackpad's scroller (macOS 27, measured within 1e-12), but a mouse's scroller narrows the clip by its strip,
+/// which the right inset holds so that PDFKit fits the page beside it (Reader.noInset), and AppKit then measured the
+/// room from the narrower clip: the page sat 8.5 to 15 points left. macOS 26's PDFKit scrolls its pages in a
+/// PDFClipView of its own, which placed them as if the left inset (the column's room) were not there: 300 points of
+/// inset put a fitted or zoomed-out page 300 points left of the room's middle, and a zoomed-in page's first 300 points
+/// could not be scrolled out from under the column. Neither is public to patch, so the reader and the diff's sides
+/// scroll in a clip view of their own (CentringClip.adopt, a public setter), which keeps the rule for the reader's page
+/// alone; macOS 26.6 with a mouse's scroller, measured without it: a fitted page 9.8 points left, a zoomed-out one
+/// 132.5 and 150.3 from the room's sides. Up and down, 26's PDFClipView, whose document view runs from the foot up,
+/// takes the bottom inset off the top's limit: with the diff's 40-point bar a place near the document's top was set 40
+/// points short (0.034 of a page at 147 %), and its two sides, each following the other, crept toward the top. Every
+/// PDF view's clip with a document view not flipped is kept between the document's foot less the bottom inset and its
+/// top plus the top inset, as 27's clip keeps a flipped one. The insets are the scroll view's, in points, taken at the
+/// asked rectangle's scale: in an animated magnification the clip's own are still at the old scale when it asks.
+final class CentringClip: NSClipView {
+    /// In place of the clip PDFKit made for the scroll view, its document view, insets and place kept; before anything
+    /// watches the clip's bounds, as what watches the one it replaces hears nothing more. A scroll view with no
+    /// document view yet takes it too: PDFKit gives it one later, into this clip
+    static func adopt(_ s: NSScrollView) {
+        let old = s.contentView
+        guard !(old is CentringClip) else { return }
+        let c = CentringClip(frame: old.frame), doc = s.documentView, insets = s.contentInsets, at = old.bounds.origin
+        c.drawsBackground = old.drawsBackground
+        c.backgroundColor = old.backgroundColor
+        c.postsBoundsChangedNotifications = old.postsBoundsChangedNotifications
+        s.contentView = c
+        if let doc { s.documentView = doc }
+        s.contentInsets = insets
+        c.scroll(to: at)
+        s.reflectScrolledClipView(c)
+    }
+    override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
+        var r = super.constrainBoundsRect(proposed)
+        guard let s = superview as? NSScrollView, s.superview is PDFView, let docView = documentView, frame.width > 0 else { return r }
+        let doc = docView.frame
+        if !docView.isFlipped {
+            let k = proposed.height / max(1, frame.height), top = s.contentInsets.top * k, bottom = s.contentInsets.bottom * k
+            if doc.height + top + bottom > proposed.height {
+                r.origin.y = min(max(proposed.origin.y, doc.minY - bottom), doc.maxY + top - proposed.height)
+            }
         }
-        let imp = imp_implementationWithBlock(centred)
-        // added when the class has none of its own, so NSClipView's stays as it is for every other clip view
-        if !class_addMethod(clip, sel, imp, method_getTypeEncoding(own)) { method_setImplementation(own, imp) }
-    }()
+        guard s.superview is ProofView else { return r }
+        let k = proposed.width / frame.width, left = s.contentInsets.left * k
+        let room = (s.frame.width - s.contentInsets.left - s.contentInsets.right) * k
+        r.origin.x = doc.width <= room ? doc.minX - left - (room - doc.width) / 2
+                                       : min(max(proposed.origin.x, doc.minX - left), doc.maxX - left - room)
+        return r
+    }
 }
 
 final class ProofView: PDFView {
@@ -126,52 +183,58 @@ final class ProofView: PDFView {
         return NSEdgeInsets(top: i.top / m, left: i.left / m, bottom: i.bottom / m, right: i.right / m)
     }
     /// In the page's points, the same at any zoom: x the middle of the pages' room, as Zathura and Sioyek keep it, so a
-    /// place carried to another width stays centred; line the pages' line at the window's top edge.
+    /// place carried to another width stays centred; line the depth of the window's top edge.
     struct ReadingPlace: Equatable { var x: CGFloat; var line: CGFloat }
     /// Inside a change of the view's size: PDFKit fits the page again there, before anyone is told of the new width,
     /// and the scroll that makes is not the reader's.
     private(set) var resizingFrame = false
     override func setFrameSize(_ s: NSSize) { resizingFrame = true; super.setFrameSize(s); resizingFrame = false }
     var readingPlace: ReadingPlace? {
-        guard let s = scroller, let doc = s.documentView else { return nil }
-        let o = s.contentView.bounds.origin
-        return ReadingPlace(x: o.x + middleAcross(s), line: doc.isFlipped ? o.y : o.y + s.contentView.bounds.height)
+        guard let s = scroller, s.documentView != nil else { return nil }
+        return ReadingPlace(x: s.contentView.bounds.origin.x + middleAcross(s), line: s.topDepth)
     }
     func setReadingPlace(_ p: ReadingPlace) {
-        guard let s = scroller, let doc = s.documentView else { return }
-        let r = range(s, doc), atTop = doc.isFlipped ? p.line < 0 : p.line > doc.frame.height
-        let y = atTop ? (doc.isFlipped ? r.top : r.end) : doc.isFlipped ? p.line : p.line - s.contentView.bounds.height
-        setOrigin(NSPoint(x: p.x - middleAcross(s), y: min(max(r.top, y), r.end)))
+        guard let s = scroller, s.documentView != nil else { return }
+        setTop(p.line < 0 ? depthRange(s).top : p.line, x: p.x - middleAcross(s))
     }
     func middleAcross(_ s: NSScrollView) -> CGFloat {
         let ins = pageInsets(s)
-        return ins.left + (s.contentView.bounds.width - ins.left - ins.right) / 2
+        return ins.left + (wholeWidth(s) - ins.left - ins.right) / 2
     }
-    func range(_ s: NSScrollView, _ doc: NSView) -> (top: CGFloat, end: CGFloat) {
-        let ins = pageInsets(s), clip = s.contentView.bounds.height
-        return (-ins.top, max(-ins.top, doc.frame.height - clip + ins.bottom))
+    /// The scroll view's width in the page's points: the clip's width with a trackpad's scroller, wider by a mouse's
+    /// scroller's strip, which the right inset holds (Reader.noInset).
+    func wholeWidth(_ s: NSScrollView) -> CGFloat { s.frame.width / max(0.01, s.magnification) }
+    /// The least and most depth of the window's top edge: the first page's top under the top inset, the last page's
+    /// foot over the bottom one.
+    func depthRange(_ s: NSScrollView) -> (top: CGFloat, end: CGFloat) {
+        guard let doc = s.documentView else { return (0, 0) }
+        let ins = pageInsets(s)
+        return (-ins.top, max(-ins.top, doc.frame.height - s.contentView.bounds.height + ins.bottom))
+    }
+    /// The window's top edge at depth `d`, kept in the range.
+    func setTop(_ d: CGFloat, x: CGFloat? = nil) {
+        guard let s = scroller else { return }
+        let r = depthRange(s)
+        setOrigin(s.origin(x: x ?? s.contentView.bounds.origin.x, topDepth: min(max(r.top, d), r.end)))
     }
     /// In the page's points, down for positive.
     func scrollBy(_ dy: CGFloat) {
-        guard let s = scroller, let doc = s.documentView else { return }
+        guard let s = scroller else { return }
         endGlide(finish: true)
-        let clip = s.contentView, r = range(s, doc)
-        var o = clip.bounds.origin
-        o.y = min(max(r.top, o.y + (doc.isFlipped ? dy : -dy)), r.end)
-        setOrigin(o)
+        setTop(s.topDepth + dy)
     }
     /// d, u and the space bar glide in 0.2 s, as the eye loses its line when the text jumps; a step under `cutBelow` of
     /// the window is cut, as Preview's arrow keys, which keeps every picture sharp. gg, G and jumps arrive at once, as
     /// vim's.
     func glideBy(_ dy: CGFloat, in duration: CFTimeInterval? = 0.2, held: Bool = false) {
-        guard let s = scroller, let doc = s.documentView else { return }
-        let r = range(s, doc), heading = glide?.to ?? s.contentView.bounds.origin
-        glide(to: NSPoint(x: heading.x, y: min(max(r.top, heading.y + (doc.isFlipped ? dy : -dy)), r.end)), in: duration, held: held, step: abs(dy))
+        guard let s = scroller else { return }
+        let r = depthRange(s), heading = glide?.to ?? s.contentView.bounds.origin
+        glide(to: s.origin(x: heading.x, topDepth: min(max(r.top, s.topDepth(at: heading) + dy), r.end)), in: duration, held: held, step: abs(dy))
     }
     func glideSideways(_ dx: CGFloat, in duration: CFTimeInterval? = nil, held: Bool = false) {
         guard let s = scroller, let doc = s.documentView else { return }
         let ins = pageInsets(s), heading = glide?.to ?? s.contentView.bounds.origin
-        let x = min(max(-ins.left, heading.x + dx), max(-ins.left, doc.frame.width - s.contentView.bounds.width + ins.right))
+        let x = min(max(-ins.left, heading.x + dx), max(-ins.left, doc.frame.width - wholeWidth(s) + ins.right))
         glide(to: NSPoint(x: x, y: heading.y), in: duration, held: held, step: abs(dx))
     }
     /// d's speed on the screen, points a second: half a window of about 1000 in its 0.2 s.
@@ -212,28 +275,20 @@ final class ProofView: PDFView {
     func reveal(_ rect: CGRect, on page: PDFPage) {
         guard let s = scroller, let doc = s.documentView else { return }
         layoutDocumentView()
-        let inDoc = doc.convert(convert(rect, from: page), from: self)
-        let clip = s.contentView, r = range(s, doc)
-        var o = clip.bounds.origin
-        let target = doc.isFlipped ? inDoc.minY - clip.bounds.height / 3 : inDoc.maxY + clip.bounds.height / 3 - clip.bounds.height
-        o.y = min(max(r.top, target), r.end)
-        if inDoc.width < clip.bounds.width { o.x = clip.bounds.origin.x } else { o.x = max(0, inDoc.minX - 40) }
-        setOrigin(o)
+        let inDoc = doc.convert(convert(rect, from: page), from: self), clip = s.contentView.bounds
+        setTop(s.depths(of: inDoc).top - clip.height / 3, x: inDoc.width < clip.width ? clip.origin.x : max(0, inDoc.minX - 40))
     }
     func inView(_ rect: CGRect, on page: PDFPage) -> Bool {
         guard let s = scroller, let doc = s.documentView else { return false }
         layoutDocumentView()
-        let inDoc = doc.convert(convert(rect, from: page), from: self)
-        var seen = s.contentView.bounds
-        let under = pageInsets(s).top
-        if doc.isFlipped { seen.origin.y += under }
-        seen.size.height -= under
-        return seen.contains(inDoc)
+        let inDoc = doc.convert(convert(rect, from: page), from: self), clip = s.contentView.bounds
+        let m = s.depths(of: inDoc), seen = s.depths(of: clip)
+        return m.top >= seen.top + pageInsets(s).top && m.foot <= seen.foot && inDoc.minX >= clip.minX && inDoc.maxX <= clip.maxX
     }
     func scrollToEnd(_ end: Bool) {
-        guard let s = scroller, let doc = s.documentView else { return }
-        let r = range(s, doc)
-        setOrigin(NSPoint(x: s.contentView.bounds.origin.x, y: end == doc.isFlipped ? r.end : r.top))
+        guard let s = scroller else { return }
+        let r = depthRange(s)
+        setTop(end ? r.end : r.top)
     }
     var debugScroll: String {
         guard let s = scroller, let doc = s.documentView else { return "none" }
@@ -327,6 +382,10 @@ final class ProofView: PDFView {
         }, completionHandler: { [weak self] in
             guard let self, self.zoomTarget == t else { return }
             self.zoomTarget = nil
+            /* the animation sizes the clip's bounds for the frame it had at the start: a mouse's horizontal scroller,
+               shown on the way when the page outgrows the window, shortens the frame and left the page 2% flatter */
+            let c = s.contentView, fit = NSSize(width: c.frame.width / s.magnification, height: c.frame.height / s.magnification)
+            if abs(c.bounds.width - fit.width) > 0.01 || abs(c.bounds.height - fit.height) > 0.01 { c.setBoundsSize(fit); s.reflectScrolledClipView(c) }
             then?()
         })
     }
@@ -378,7 +437,7 @@ final class ProofView: PDFView {
         if markingJump { markJump() }
         layoutDocumentView()
         let r = doc.convert(convert(page.bounds(for: .mediaBox), from: page), from: self)
-        setReadingPlace(ReadingPlace(x: readingPlace?.x ?? 0, line: doc.isFlipped ? r.minY : r.maxY))
+        setReadingPlace(ReadingPlace(x: readingPlace?.x ?? 0, line: s.depths(of: r).top))
     }
 
     func wholePage() {
@@ -390,8 +449,7 @@ final class ProofView: PDFView {
             guard let self, let s = self.scroller, let doc = s.documentView else { return }
             self.layoutDocumentView()
             let r = doc.convert(self.convert(page.bounds(for: .mediaBox), from: page), from: self)
-            let range = self.range(s, doc)
-            self.setOrigin(NSPoint(x: s.contentView.bounds.origin.x, y: min(max(range.top, doc.isFlipped ? r.minY : r.maxY - s.contentView.bounds.height), range.end)))
+            self.setTop(s.depths(of: r).top)
         }
     }
 
@@ -614,18 +672,27 @@ final class ContentsList: NSOutlineView {
     func selectRow(_ r: Int) { guard r >= 0 else { return }; selectRowIndexes([r], byExtendingSelection: false); scrollRowToVisible(r) }
 }
 
-enum Pane: Int { case contents = 0, pages = 1, marks = 2, results = 3, chat = 4 }
+enum Pane: Int {
+    case contents = 0, pages = 1, marks = 2, results = 3, chat = 4
+    /* the user's choice: thumbnails first, since every PDF has pages and many have no outline */
+    static let first = Pane.pages
+    static var remembered: Pane { (UserDefaults.standard.object(forKey: "pane") as? Int).flatMap(Pane.init) ?? first }
+}
 
 /// As Preview's, drawn by Proof: PDFKit's thumbnail view's highlight follows only PDFKit's own navigation.
 final class Pages: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
-    weak var document: PDFDocument? { didSet { pictures = [:]; reloadData() } }
+    weak var document: PDFDocument? { didSet { forget(); reloadData() } }
     var onPick: ((Int) -> Void)?
     var onEnter: ((Int) -> Void)?
     var onLeave: (() -> Void)?
     var onToggle: (() -> Void)?
     private var pictures: [Int: NSImage] = [:]
+    private var asked: Set<Int> = []
+    private var turn = 0
+    private let painter = PagePainter()
     private var quiet = false
-    var width: CGFloat = 160 { didSet { if abs(width - oldValue) > 1 { pictures = [:]; reloadData() } } }
+    var width: CGFloat = 160 { didSet { if abs(width - oldValue) > 1 { forget(); reloadData() } } }
+    private func forget() { pictures = [:]; asked = []; turn += 1; painter.forget() }
 
     func setUp() {
         let column = NSTableColumn(identifier: .init("page")); column.resizingMask = .autoresizingMask
@@ -662,15 +729,31 @@ final class Pages: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
         cell.imageView?.image = picture(r)
         return cell
     }
+    /* drawn off the main thread, the row filled in once drawn: drawn here, a tab's opening held the main thread for the
+       pictures of every row in view */
     private func picture(_ r: Int) -> NSImage? {
         if let p = pictures[r] { return p }
         guard let page = document?.page(at: r) else { return nil }
-        let scale = window?.backingScaleFactor ?? 2
-        var img = page.thumbnail(of: NSSize(width: width * scale, height: width * pageAspect * scale), for: .mediaBox)
-        img.size = NSSize(width: width, height: width * pageAspect)
+        let scale = window?.backingScaleFactor ?? 2, size = NSSize(width: width, height: width * pageAspect)
         let corner = PageCorners.radius * width / max(page.bounds(for: .mediaBox).width, 1)
+        guard let url = document?.documentURL else {
+            let img = Self.picture(page, size: size, scale: scale, corner: corner)
+            pictures[r] = img
+            return img
+        }
+        guard asked.insert(r).inserted else { return nil }
+        let mine = turn
+        painter.draw(url, page: r, rotation: page.rotation, size: size, scale: scale, corner: corner) { [weak self] img in
+            guard let self, self.turn == mine, let img else { return }
+            self.pictures[r] = img
+            if r < self.numberOfRows { self.reloadData(forRowIndexes: [r], columnIndexes: [0]) }
+        }
+        return nil
+    }
+    nonisolated static func picture(_ page: PDFPage, size: NSSize, scale: CGFloat, corner: CGFloat) -> NSImage {
+        var img = page.thumbnail(of: NSSize(width: size.width * scale, height: size.height * scale), for: .mediaBox)
+        img.size = size
         if corner > 0 { let flat = img; img = NSImage(size: flat.size, flipped: false) { rect in NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner).addClip(); flat.draw(in: rect); return true } }
-        pictures[r] = img
         return img
     }
     func mark(_ page: Int) {
@@ -694,6 +777,27 @@ final class Pages: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
     }
 }
 
+/// The page list's pictures, drawn on a queue of its own from a copy of the document read from its file: a PDFDocument
+/// is used on one thread at a time. The page's turn is the shown document's, which Proof may have turned.
+final class PagePainter: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "proof.pages", qos: .userInitiated)
+    private var copy: (url: URL, doc: PDFDocument)?   // the queue's alone
+    func forget() { queue.async { self.copy = nil } }
+    func draw(_ url: URL, page index: Int, rotation: Int, size: NSSize, scale: CGFloat, corner: CGFloat, done: @escaping @MainActor (NSImage?) -> Void) {
+        queue.async {
+            if self.copy?.url != url {
+                let doc = PDFDocument(url: url)
+                doc?.delegate = ProofAnnotations.shared
+                self.copy = doc.map { (url, $0) }
+            }
+            var img: NSImage?
+            if let page = self.copy?.doc.page(at: index) { page.rotation = rotation; img = Pages.picture(page, size: size, scale: scale, corner: corner) }
+            nonisolated(unsafe) let made = img
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(made) } }
+        }
+    }
+}
+
 final class Contents: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     let list = ContentsList()
     let pages = Pages()
@@ -704,7 +808,7 @@ final class Contents: NSViewController, NSOutlineViewDataSource, NSOutlineViewDe
     var seeking = false
     var top: PDFOutline?
     var onPick: ((PDFOutline) -> Void)?
-    private(set) var mode: Pane = .contents
+    private(set) var mode: Pane = .first
     private var quiet = false
     private var listScroll: NSScrollView!
 
@@ -884,6 +988,8 @@ final class Reader: NSViewController {
     var onArea: @MainActor (Data, Int) -> Void = { _, _ in }   // its picture and page (from 1), drawn: the host's Chat told
     let signs = Signs()
     let cite = CitePopup()
+    /// Papers' library, for what the paper read cites and who wrote it.
+    var library: ReaderLibrary?
     let backPill = BackPill()
     let sketch = Sketch()
     var pickedMark: (PDFAnnotation, PDFPage)?
@@ -951,7 +1057,6 @@ final class Reader: NSViewController {
     init(url: URL) {
         self.url = url
         _ = AnnotationScale.install   // macOS 27 draws annotations at one pixel a point (AnnotationScale.swift)
-        _ = RoomCentring.install
         _ = CommentBadge.install   // and lays its own bubble on a noted highlight (AnnotationScale.swift)
         super.init(nibName: nil, bundle: nil)
     }
@@ -1037,6 +1142,7 @@ final class Reader: NSViewController {
         pdf.onPointerLeft = { [weak self] in self?.pointerLeft() }
         pdf.onPress = { [weak self] p in self?.pressed(at: p) ?? false }
         cite.onClick = { [weak self] in self?.followCite() }
+        cite.onRow = { [weak self] i in self?.followCited(i) }
         cite.onScroll = { [weak self] e in self?.cite.hide(); self?.pdf.scrollWheel(with: e) }
         bar.onTone = { [weak self] t in guard let self else { return }; self.markSelection(self.bar.kind.subtype, tone: t) }
 
@@ -1196,15 +1302,16 @@ final class Reader: NSViewController {
    // ---------- the page number, while the page moves ----------
 
     func follow() {
+        if let s = pdf.scroller { CentringClip.adopt(s) }
         guard let clip = pdf.scroller?.contentView else { DispatchQueue.main.async { [weak self] in self?.follow() }; return }
         clip.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in self?.moved() }
         // PDFKit fits the page again on a width change and keeps its middle; the top line is kept instead
         pdf.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: pdf, queue: .main) { [weak self] _ in self?.widthChanged() }
-        // a mouse connected or the setting changed: AppKit sets every scroll view to the new style, this one included
+        // a mouse connected or the setting changed: AppKit sets every scroll view to the new style, and the strip changes
         NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.async { self?.noInset() }
+            DispatchQueue.main.async { guard let self else { return }; let keep = self.pdf.readingPlace; self.noInset(); self.pdf.layoutDocumentView(); if let k = keep { self.pdf.setReadingPlace(k) } }
         }
         if let s = pdf.scroller {
             zoomWatch = ZoomWatch(s, ended: { [weak self] in DispatchQueue.main.async { self?.fitted(ended: true) } })   // PDFKit takes a pinch a turn later
@@ -1289,7 +1396,7 @@ final class Reader: NSViewController {
     private var told: CGFloat = -1
     private func titleMoved() {
         guard let sv = pdf.scroller, let doc = sv.documentView else { return }
-        let top = doc.convert(NSPoint(x: 0, y: doc.isFlipped ? doc.bounds.minY : doc.bounds.maxY), to: sv)
+        let top = doc.convert(NSPoint(x: 0, y: sv.depth(0)), to: sv)
         let rest = sv.isFlipped ? barInset : sv.bounds.height - barInset
         let up = min(max(0, sv.isFlipped ? rest - top.y : top.y - rest), barInset + 8)
         guard abs(up - told) > 0.1 else { return }
@@ -1301,7 +1408,7 @@ final class Reader: NSViewController {
         titleMoved()
         cite.pageMoved(to: pdf.scroller?.contentView.bounds.origin)
         backMoved()
-        PageCorners.apply(to: pdf.scroller?.documentView)   // pages come into view in views of their own: rounded as they come
+        PageCorners.apply(to: pdf)   // pages come into view in views of their own: rounded as they come
         zoomMoved()
         guard pdf.document != nil, let (n, of) = pdf.shownPage else { return }
         turnMoved()
@@ -1337,19 +1444,17 @@ final class Reader: NSViewController {
               let s = pdf.scroller, let doc = s.documentView else { return nil }
         let b = page.bounds(for: .mediaBox)
         let y = d.point.y >= CGFloat(kPDFDestinationUnspecifiedValue) / 2 || d.point.y > b.maxY ? b.maxY : d.point.y
-        let r = doc.convert(pdf.convert(CGRect(x: 0, y: y, width: 1, height: 1), from: page), from: view)
-        return doc.isFlipped ? r.minY : doc.frame.height - r.maxY
+        return s.depths(of: doc.convert(pdf.convert(CGRect(x: 0, y: y, width: 1, height: 1), from: page), from: view)).top
     }
-    func firstText(at y: CGFloat) -> CGFloat? {
+    func firstText(at depth: CGFloat) -> CGFloat? {
         guard let s = pdf.scroller, let doc = s.documentView, let d = pdf.document else { return nil }
-        let at = pdf.convert(NSPoint(x: s.contentView.bounds.midX, y: doc.isFlipped ? y + 8 : y - 8), from: doc)   // past the gap between pages
+        let at = pdf.convert(NSPoint(x: s.contentView.bounds.midX, y: s.depth(depth + 8)), from: doc)   // past the gap between pages
         guard let page = pdf.page(for: at, nearest: true) else { return nil }
         let i = d.index(for: page)
         if let t = firstTexts[i] { return t }
         guard let text = page.string, let k = text.firstIndex(where: { !$0.isWhitespace }) else { return nil }
         let b = page.characterBounds(at: text.distance(from: text.startIndex, to: k))
-        let r = doc.convert(pdf.convert(b, from: page), from: view)
-        let top = doc.isFlipped ? r.minY : doc.frame.height - r.maxY
+        let top = s.depths(of: doc.convert(pdf.convert(b, from: page), from: view)).top
         firstTexts[i] = top
         return top
     }
@@ -1365,7 +1470,7 @@ final class Reader: NSViewController {
         if sidebarOpen() { contents.mark(o) }
     }
     func section() -> PDFOutline? {
-        guard let root = pdf.document?.outlineRoot, let s = pdf.scroller else { return nil }
+        guard let root = pdf.document?.outlineRoot, let s = pdf.scroller, s.documentView != nil else { return nil }
         // not to the point: a sidebar sliding out refits the page, which moves it a few points on the way
         if let (o, at) = picked, let here = pdf.readingPlace?.line, abs(here - at) < Self.headingRoom { return o }
         picked = nil
@@ -1374,8 +1479,9 @@ final class Reader: NSViewController {
         func walk(_ o: PDFOutline) { for i in 0..<o.numberOfChildren { if let c = o.child(at: i) { if let y = place(of: c) { all.append((c, y)) }; walk(c) } } }
         walk(root)
         sections = all
-        let c = s.contentView.bounds, atEnd = c.minY >= pdf.range(s, s.documentView ?? pdf).end - 1
-        let line = atEnd ? c.maxY - 24 : max(c.minY, firstText(at: c.minY) ?? c.minY) + 60   // 60 points of the page, at any zoom
+        let (top, bottom) = s.depths(of: s.contentView.bounds)
+        let atEnd = top >= pdf.depthRange(s).end - 1
+        let line = atEnd ? bottom - 24 : max(top, firstText(at: top) ?? top) + 60   // 60 points of the page, at any zoom
         return sections?.last(where: { $0.1 <= line })?.0 ?? sections?.first?.0
     }
 
@@ -1387,7 +1493,7 @@ final class Reader: NSViewController {
     func remember() {
         guard let o = pdf.origin, let p = pdf.readingPlace else { return }
         var all = UserDefaults.standard.dictionary(forKey: Reader.placesKey) ?? [:]
-        all[url.path] = ["x": Double(o.x), "mid": Double(p.x), "y": Double(p.line), "scale": Double(pdf.scaleFactor),
+        all[url.path] = ["x": Double(o.x), "mid": Double(p.x), "depth": Double(p.line), "scale": Double(pdf.scaleFactor),
                          "auto": pdf.autoScales]   // y: the line at the window's top
         if all.count > 300 { all.removeValue(forKey: all.keys.first!) }
         UserDefaults.standard.set(all, forKey: Reader.placesKey)
@@ -1403,11 +1509,14 @@ final class Reader: NSViewController {
     }
     func restorePlace() -> Bool {
         guard let p = UserDefaults.standard.dictionary(forKey: Reader.placesKey)?[url.path] as? [String: Any],
-              let left = p["x"] as? Double, let y = p["y"] as? Double, let s = pdf.scroller else { return false }
+              let left = p["x"] as? Double, let s = pdf.scroller else { return false }
+        let depth = p["depth"] as? Double, y = p["y"] as? Double
+        guard depth != nil || y != nil else { return false }
         if (p["auto"] as? Bool) == false, let k = p["scale"] as? Double { pdf.autoScales = false; pdf.scaleFactor = CGFloat(k) }
         pdf.layoutDocumentView()
         let x = (p["mid"] as? Double).map { CGFloat($0) } ?? CGFloat(left) + pdf.middleAcross(s)
-        pdf.setReadingPlace(ProofView.ReadingPlace(x: x, line: y))
+        // "y", as places were kept before depths: the document view's own y of the window's top, which macOS 26 counts from the foot
+        pdf.setReadingPlace(ProofView.ReadingPlace(x: x, line: depth.map { CGFloat($0) } ?? s.depth(CGFloat(y!))))
         kept = pdf.readingPlace
         return true
     }
@@ -1419,7 +1528,7 @@ final class Reader: NSViewController {
         diff?.corners()
         let round = PageCorners.radius > 0
         if pdf.pageShadowsEnabled == round { pdf.pageShadowsEnabled = !round }
-        PageCorners.apply(to: pdf.scroller?.documentView)
+        PageCorners.apply(to: pdf)
         if let d = pdf.document { contents.pages.document = d }
     }
 
@@ -1441,15 +1550,16 @@ final class Reader: NSViewController {
     /// the pages out again each time.
     func noInset() {
         guard let s = pdf.scroller else { DispatchQueue.main.async { [weak self] in self?.noInset() }; return }
+        CentringClip.adopt(s)
         s.automaticallyAdjustsContentInsets = false
-        /* with a mouse AppKit gives the scroller a strip of its own beside the clip, and PDFKit fits a page to the
-           view's whole width but places it in the narrower clip: the page sat 8 to 17 points off the room's middle
-           (measured on macOS 26 and 27, the legacy scroller 17 wide). Floating, as with a trackpad, it takes no strip. */
-        if s.scrollerStyle != .overlay { s.scrollerStyle = .overlay }
-        if abs(s.contentInsets.top - barInset) > 0.5 || abs(s.contentInsets.left - leftInset) > 0.25 || s.contentInsets.bottom != 0 || abs(s.contentInsets.right - rightInset) > 0.25 {
-            s.contentInsets = NSEdgeInsets(top: barInset, left: leftInset, bottom: 0, right: rightInset)
-            /* the right inset is the page's margin, not something over the pages, as the scroll view takes an inset to be */
-            s.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: -rightInset)
+        /* with a mouse AppKit gives the scroller a strip of its own beside the clip, but PDFKit fits a page to the
+           scroll view's whole width less its insets: the strip goes in the right inset, so the page is fitted beside it */
+        let strip = s.scrollerStyle == .legacy ? (s.verticalScroller?.frame.width ?? 0) : 0, right = rightInset + strip
+        if abs(s.contentInsets.top - barInset) > 0.5 || abs(s.contentInsets.left - leftInset) > 0.25 || s.contentInsets.bottom != 0 || abs(s.contentInsets.right - right) > 0.25 {
+            s.contentInsets = NSEdgeInsets(top: barInset, left: leftInset, bottom: 0, right: right)
+            /* the right inset is the page's margin and the scroller's strip, not something over the pages, as the
+               scroll view takes an inset to be: the scroller stays at the window's edge */
+            s.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: -right)
         }
     }
 
@@ -1590,7 +1700,12 @@ final class Reader: NSViewController {
                 if !buildTurns.isEmpty, let r = buildTurns[Sideways.key(p)] { p.rotation = r }
             }
             scanned = DocumentAnalysis.set(pdf, for: doc)   // before the document: PDFKit starts its analysis as pages are shown
+            // PDFKit fits a document given to a view with no size at its least scale, 0.1, and refits it later; with a
+            // mouse's scroll bars the scroll it makes in between reads as a zoom away from fitted (fitted(ended:)),
+            // which stops the fit
+            if pdf.frame.isEmpty { view.layoutSubtreeIfNeeded() }
             pdf.document = doc
+            library?.opened(doc, url: url)
             contents.show(doc.outlineRoot)
             contents.pages.document = doc
             contents.marks.reload(doc); contents.showEmpty()
@@ -1728,8 +1843,7 @@ final class Reader: NSViewController {
     }
     private func belowTop(_ m: PDFSelection) -> Bool {
         guard let p = m.pages.first, let s = pdf.scroller, let d = s.documentView else { return false }
-        let r = d.convert(pdf.convert(m.bounds(for: p), from: p), from: pdf)
-        return d.isFlipped ? r.minY >= s.contentView.bounds.minY : true
+        return s.depths(of: d.convert(pdf.convert(m.bounds(for: p), from: p), from: pdf)).top >= s.topDepth
     }
     func endFind() {
         if let doc = pdf.document, doc.isFinding { doc.cancelFindString() }
@@ -1737,4 +1851,30 @@ final class Reader: NSViewController {
         pdf.clearSearch(); contents.results.reload([], in: nil); contents.seeking = false; contents.showEmpty(); onFound?()
     }
     func goToMatch(_ i: Int) { guard i >= 0, i < pdf.matches.count else { return }; pdf.matchAt = i - 1; pdf.step(1) }
+}
+
+/// A depth: how far down from the document's top, in the page's points, on every macOS. macOS 27's PDFKit flips its
+/// document view and macOS 26's does not (measured in a 26.6 VM); depth(_:) alone asks which.
+extension NSScrollView {
+    /// A y of the document view's as a depth, and a depth as that y: the turn is its own inverse.
+    func depth(_ y: CGFloat) -> CGFloat {
+        guard let d = documentView else { return y }
+        return d.isFlipped ? y : d.frame.height - y
+    }
+    /// A rect in the document view's coordinates, as the depths of its top and foot.
+    func depths(of r: NSRect) -> (top: CGFloat, foot: CGFloat) {
+        let a = depth(r.minY), b = depth(r.maxY)
+        return (min(a, b), max(a, b))
+    }
+    /// The depth of the window's top edge with the clip at `origin`.
+    func topDepth(at origin: NSPoint) -> CGFloat { depths(of: NSRect(origin: origin, size: contentView.bounds.size)).top }
+    var topDepth: CGFloat { topDepth(at: contentView.bounds.origin) }
+    /// The clip's origin that puts the window's top edge at depth `d`.
+    func origin(x: CGFloat, topDepth d: CGFloat) -> NSPoint { NSPoint(x: x, y: min(depth(d), depth(d + contentView.bounds.height))) }
+    /// Down by `dy` of the page's points, up for negative, kept in the document.
+    func scrollDown(_ dy: CGFloat) {
+        let clip = contentView
+        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: origin(x: clip.bounds.origin.x, topDepth: topDepth + dy), size: clip.bounds.size)).origin)
+        reflectScrolledClipView(clip)
+    }
 }

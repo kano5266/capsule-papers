@@ -37,20 +37,23 @@ extension Shelf {
     }
     func take(_ given: PapersCore.Material, from: String) async {
       let taken = await Material.take(given, added: day, services) { e in
-        self.library.load()
-        guard pdfOnAdd, !(self.library.same(as: e)?.hasPDF ?? false) else { return nil }
+        guard pdfOnAdd else { return nil }
+        let had = await self.onWorker(nil) { library in library.load(); return library.same(as: e)?.hasPDF ?? false }
+        guard case .success(false) = had else { return nil }
         return await Lookup.findPDF(for: e, email: Lookup.email())
       }
+      let pdf = taken.pdf
       guard taken.found, let e = taken.entry else {
-        if let e = taken.entry, let a = try? library.add(e, pdf: taken.pdf, tags: tags) {
+        if let e = taken.entry, case .success(let a) = await onWorker(nil, { library in try library.add(e, pdf: pdf, tags: tags) }) {
           if case .new(let k) = a { out.append(AddResult(text: String(localized: "Added \(k) from \(from), no details found"), ok: false)); arrived.append(k) }
           else { said(a, from: from) }
         } else { out.append(AddResult(text: String(localized: "Nothing found for \(from)"), ok: false)) }
         return
       }
-      library.load()
-      do { said(try library.add(e, pdf: taken.pdf, tags: tags), withPDF: taken.pdfFound) }
-      catch { out.append(AddResult(text: String(localized: "\(from) could not be added: \(error.localizedDescription)"), ok: false)) }
+      switch await onWorker(nil, { library in try library.add(e, pdf: pdf, tags: tags) }) {
+      case .success(let a): said(a, withPDF: taken.pdfFound)
+      case .failure(let error): out.append(AddResult(text: String(localized: "\(from) could not be added: \(error.localizedDescription)"), ok: false))
+      }
     }
     func named(_ m: PapersCore.Material) -> String {
       if let t = m.bibtex { return BibTeX.parse(t).first.map { String(localized: "“\(BibTeX.plain(Paper(entry: $0, files: []).title))”") } ?? String(localized: "the BibTeX") }
@@ -80,8 +83,9 @@ extension Shelf {
     return out
   }
 
-  func addDropped(files: [URL], links: [String]) {
-    guard adding == nil else { notice = String(localized: "Papers is still adding the last drop."); return }
+  /// `then`: once it is done, or refused.
+  func addDropped(files: [URL], links: [String], then: (() -> Void)? = nil) {
+    guard adding == nil else { notice = String(localized: "Papers is still adding the last drop."); then?(); return }
     adding = (0, files.count + links.count)
     let pdfOnAdd = Prefs.pdfOnAdd
     Task {
@@ -91,6 +95,7 @@ extension Shelf {
       if out.count == 1, let r = out.first, r.published { say(r.text) } else if added > 0 { say(inflected("Added ^[\(added) paper](inflect: true)")) }
       let missed = out.filter { !$0.ok }.map(\.text)
       if !missed.isEmpty { notice = (missed.count == 1 ? missed[0] : String(localized: "Not everything was found.") + " " + missed.joined(separator: ". ")) + "." }
+      then?()
     }
   }
   /* each PDF attached as it tells itself (Documents.fit), so one dropped on the wrong paper is not quietly made its
@@ -101,37 +106,49 @@ extension Shelf {
       let v = try? u.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
       return u.isFileURL && !u.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(inside) && (v?.isRegularFile == true || v?.isDirectory == true)
     }
-    guard let p = paper(key), !files.isEmpty else { return }
-    var done: [Attached] = [], doubts: [String: LibraryInfo.Doubt] = [:]
+    guard paper(key) != nil, !files.isEmpty else { return }
     let others = files.filter { !Documents.isPDF($0.lastPathComponent) || (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
-    for u in files where !others.contains(u) {
-      guard let data = try? Data(contentsOf: u) else { continue }
-      switch Documents.fit(Evidence(pdf: data), to: p) {
-      case .paper: if let n = try? library.attach(data, to: key) { done.append(Attached(name: n, data: data)) }
-      case .unknown: if let n = try? library.attach(data, to: key, named: u.lastPathComponent) { done.append(Attached(name: n, data: data)) }
-      case .other(let title, let id):
-        if let n = try? library.attach(data, to: key, named: u.lastPathComponent) { done.append(Attached(name: n, data: data)); doubts["\(key)/\(n)"] = .init(title: title, id: id) }
-      }
-    }
-    if others.isEmpty { attached(done, to: key, doubts: doubts) } else { copyIn(others, to: key) { self.attached(done + $0, to: key, doubts: doubts) } }
-  }
-  func copyIn(_ urls: [URL], to key: String, then: @escaping ([Attached]) -> Void) {
-    var jobs: [(from: URL, name: String)] = []
-    for u in urls { if let n = library.freeName(for: u.lastPathComponent, in: key, also: jobs.map(\.name)) { jobs.append((u, n)) } }
-    guard !jobs.isEmpty else { return then([]) }
-    let dir = library.folder(key)
-    copying = (0, jobs.count)
-    Task {
-      var done: [Attached] = []
-      for (i, j) in jobs.enumerated() {
-        let to = dir.appendingPathComponent(j.name)
-        if await Task.detached(operation: { (try? FileManager.default.copyItem(at: j.from, to: to)) != nil }).value {
-          library.adopt(j.name, in: key); done.append(Attached(name: j.name, from: j.from))
+    let pdfs = files.filter { !others.contains($0) }
+    /* read, told apart and written on the worker: a PDF read and parsed here held the window */
+    onWorker([key], { library -> ([Attached], [String: LibraryInfo.Doubt]) in
+      guard let p = library.paper(key) else { return ([], [:]) }
+      var done: [Attached] = [], doubts: [String: LibraryInfo.Doubt] = [:]
+      for u in pdfs {
+        guard let data = try? Data(contentsOf: u) else { continue }
+        switch Documents.fit(Evidence(pdf: data), to: p) {
+        case .paper: if let n = try? library.attach(data, to: key) { done.append(Attached(name: n, data: data)) }
+        case .unknown: if let n = try? library.attach(data, to: key, named: u.lastPathComponent) { done.append(Attached(name: n, data: data)) }
+        case .other(let title, let id):
+          if let n = try? library.attach(data, to: key, named: u.lastPathComponent) { done.append(Attached(name: n, data: data)); doubts["\(key)/\(n)"] = .init(title: title, id: id) }
         }
-        copying = (i + 1, jobs.count)
       }
-      copying = nil
-      then(done)
+      return (done, doubts)
+    }) { [weak self] result in
+      guard let self, case .success(let (done, doubts)) = result else { return }
+      if others.isEmpty { self.attached(done, to: key, doubts: doubts) } else { self.copyIn(others, to: key) { self.attached(done + $0, to: key, doubts: doubts) } }
+    }
+  }
+  /* copied, not read, so a large one is never held in memory */
+  func copyIn(_ urls: [URL], to key: String, then: @escaping ([Attached]) -> Void) {
+    guard !urls.isEmpty else { return then([]) }
+    copying = (0, urls.count)
+    let total = urls.count
+    let step = Handed { [weak self] (n: Int) in DispatchQueue.main.async { MainActor.assumeIsolated { self?.copying = (n, total) } } }
+    onWorker([key], { library -> [Attached] in
+      var done: [Attached] = [], names: [String] = []
+      for (i, u) in urls.enumerated() {
+        if let n = library.freeName(for: u.lastPathComponent, in: key, also: names) {
+          names.append(n)
+          if (try? FileManager.default.copyItem(at: u, to: library.folder(key).appendingPathComponent(n))) != nil {
+            library.adopt(n, in: key); library.wrote(key); done.append(Attached(name: n, from: u))
+          }
+        }
+        step.value(i + 1)
+      }
+      return done
+    }) { [weak self] result in
+      self?.copying = nil
+      if case .success(let done) = result { then(done) }
     }
   }
   /* for its undo and redo: a PDF by its bytes, any other file by where it came from, copied again on a redo, never held
@@ -147,12 +164,15 @@ extension Shelf {
         : inflected("Attached to \(short), but ^[\(doubts.count) file](inflect: true) look like other papers"))
     guard let um = undoManager else { return }
     um.registerUndo(withTarget: self) { s in
-      for d in done { try? s.library.detach(d.name, from: key) }
-      s.forget(done.map { "\(key)/\($0.name)" })
+      s.onWorker([key], { library in for d in done { try? library.detach(d.name, from: key) } }) { _ in s.forget(done.map { "\(key)/\($0.name)" }) }
       um.registerUndo(withTarget: s) { s in
-        let again = done.compactMap { d in d.data.flatMap { data in (try? s.library.attach(data, to: key, named: d.name)).map { Attached(name: $0, data: data) } } }
-        let others = done.compactMap { $0.data == nil ? $0.from : nil }
-        if others.isEmpty { s.attached(again, to: key, doubts: doubts) } else { s.copyIn(others, to: key) { s.attached(again + $0, to: key, doubts: doubts) } }
+        s.onWorker([key], { library in
+          done.compactMap { d in d.data.flatMap { data in (try? library.attach(data, to: key, named: d.name)).map { Attached(name: $0, data: data) } } }
+        }) { result in
+          guard case .success(let again) = result else { return }
+          let others = done.compactMap { $0.data == nil ? $0.from : nil }
+          if others.isEmpty { s.attached(again, to: key, doubts: doubts) } else { s.copyIn(others, to: key) { s.attached(again + $0, to: key, doubts: doubts) } }
+        }
       }
     }
     let pdfs = done.allSatisfy { Documents.isPDF($0.name) }
@@ -193,15 +213,18 @@ extension Shelf {
     /* a drop still being added would refuse this one, the file already gone; the file goes to the library's Trash, so
        it can be put back */
     guard adding == nil else { notice = String(localized: "Papers is still adding the last drop."); return }
-    guard let data = try? Data(contentsOf: url(key, file)) else { return }
+    let from = url(key, file)
     let out = FileManager.default.temporaryDirectory.appendingPathComponent("papers-\(UUID().uuidString)").appendingPathComponent(file)
-    do {
+    onWorker([key], { library in
       try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try data.write(to: out)
+      try FileManager.default.copyItem(at: from, to: out)
       try library.trash(key, file: file)
-    } catch { notice = String(localized: "\(file) could not be moved out: \(error.localizedDescription)"); return }
-    forget(["\(key)/\(file)"])
-    addDropped(files: [out], links: [])
+    }) { [weak self] result in
+      guard let self else { return }
+      if case .failure(let error) = result { self.notice = String(localized: "\(file) could not be moved out: \(error.localizedDescription)"); return }
+      self.forget(["\(key)/\(file)"])
+      self.addDropped(files: [out], links: [])
+    }
   }
   /* the papers with DOIs asked of Crossref for retractions once a week for each library */
   func checkRetractions() {
@@ -242,19 +265,29 @@ extension Shelf {
   }
   func merge(_ keys: [String], into keep: String) {
     let trashedBefore = Set(library.trashed.map(\.id))
-    let shot = try? library.snapshot(keys)
-    do { try library.merge(keys, into: keep) } catch { notice = String(localized: "The papers could not be merged: \(error.localizedDescription)"); reload(); return }
-    select(keep)
-    reload()
-    guard let shot, let um = undoManager else { return }
-    um.registerUndo(withTarget: self) { s in
-      for t in s.library.trashed where !trashedBefore.contains(t.id) && keys.contains(t.key) { try? s.library.purge(t) }
-      try? s.library.restore(snapshot: shot, keys)
-      s.reload()
-      s.select(keep)
-      s.mergeAgain(keys, into: keep)
+    onWorker(nil, { library -> URL? in
+      let shot = try? library.snapshot(keys)
+      try library.merge(keys, into: keep)
+      return shot
+    }) { [weak self] result in
+      guard let self else { return }
+      let shot: URL?
+      switch result {
+      case .failure(let error): self.notice = String(localized: "The papers could not be merged: \(error.localizedDescription)"); return
+      case .success(let s): shot = s
+      }
+      self.select(keep)
+      guard let shot, let um = self.undoManager else { return }
+      um.registerUndo(withTarget: self) { s in
+        s.onWorker(nil, { library in
+          for t in library.trashed where !trashedBefore.contains(t.id) && keys.contains(t.key) { try? library.purge(t) }
+          try? library.restore(snapshot: shot, keys)
+          for k in keys { library.wrote(k) }
+        }) { _ in s.select(keep) }
+        s.mergeAgain(keys, into: keep)
+      }
+      um.setActionName(String(localized: "Merge \(keys.count) Papers"))
     }
-    um.setActionName(String(localized: "Merge \(keys.count) Papers"))
   }
   func mergeAgain(_ keys: [String], into keep: String) {
     guard let um = undoManager else { return }
@@ -270,7 +303,7 @@ extension Shelf {
     Task {
       var found = 0
       for (i, p) in wanted.enumerated() {
-        if let r = await Lookup.findPDF(for: p.entry, email: email), (try? library.attach(r, to: p.key)) != nil { found += 1 }
+        if let r = await Lookup.findPDF(for: p.entry, email: email), case .success = await onWorker([p.key], { library in try library.attach(r, to: p.key) }) { found += 1 }
         finding = (i + 1, wanted.count)
       }
       finding = nil

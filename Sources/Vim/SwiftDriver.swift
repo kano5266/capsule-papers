@@ -66,8 +66,8 @@ final class SwiftVimDriver: VimDriver, VimHost {
   func scrollToOffset(_ offset: Int, _ margin: Double) {
     view.engine { view.reveal(range: NSRange(location: offset, length: 0), margin: CGFloat(margin)) }
   }
-  func undoChange() { view.engine { view.vimUndo.undo() } }
-  func redoChange() { view.engine { view.vimUndo.redo() } }
+  func undoChange() -> Bool { view.engine { view.vimUndo.step(undo: true) } }
+  func redoChange() -> Bool { view.engine { view.vimUndo.step(undo: false) } }
   func highlight(_ flat: [Int]) { view.highlightMatches(flat) }
   func openPrompt(prefix: String, value: String, description: String) {
     view.chrome?.vimOpenPrompt(prefix: prefix, value: value, description: description)

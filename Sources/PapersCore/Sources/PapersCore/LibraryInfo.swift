@@ -138,10 +138,11 @@ extension Library {
   }
 
   /* `known`: a hash of what this device last wrote at each path, to tell a stale export from one changed by hand */
-  public func writeExports(known: [String: String]) -> (known: [String: String], keptAside: [URL]) {
+  /* `touching`: only the exports these tags' papers are in, and the whole library's; nil, every one */
+  public func writeExports(known: [String: String], touching: Set<String>? = nil) -> (known: [String: String], keptAside: [URL]) {
     var known = known, aside: [URL] = []
     let fm = FileManager.default
-    for e in info.exports {
+    for e in info.exports where touching.map({ t in e.tag.map { tag in t.contains { TagName.within($0, tag) } } ?? true }) ?? true {
       let url = Self.expand(e.path), text = exportText(e)
       if let old = try? String(contentsOf: url, encoding: .utf8) {
         if old == text { known[url.path] = Self.hash(text); continue }

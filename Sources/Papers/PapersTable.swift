@@ -5,24 +5,25 @@ import PapersCore
 
 extension Row {
   /* nil if the paper is gone */
-  @MainActor init?(_ id: ID, in shelf: Shelf) {
+  @MainActor convenience init?(_ id: ID, in shelf: Shelf) {
     let (key, file) = Row.parts(id)
     guard let p = shelf.paper(key) else { return nil }
     self.init(id: id, paper: p, file: file, children: nil)
   }
 }
 
-/* AppKit's outline view: SwiftUI's table made a hosted view for every cell of every row that came and kept a record of
-   every row. A list switched reloads the table, as Zotero's does */
+/* AppKit's table: SwiftUI's table made a hosted view for every cell of every row that came and kept a record of every
+   row */
 struct PapersTable: NSViewRepresentable {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   @ObservedObject private var unread = ChatUnread.shared   /* a paper's reply seen or not: its title drawn again */
-  let papers: [Paper]
-  /// What the papers given were made from (the window's key for them): the same, the rows are not made and compared again.
+  let list: [Int32]   /* the papers shown, by the catalog's numbers, in `order` */
+  /// What the list given was made from (the window's key for it, its order in it): the same, the rows are not given again.
   var made = ""
   @Binding var selection: Set<Row.ID>
   @Binding var order: [KeyPathComparator<Row>]   /* the window's, so what is copied follows the order shown (Window.swift) */
   var bars = EdgeInsets()   /* the card's header and footer over it (UnderBars) */
+  var found: (Coordinator) -> Void = { _ in }   /* the window asks the table for its order of the papers chosen */
 
   static func ordered(_ papers: [Paper], by order: [KeyPathComparator<Row>], venues: [String: String]) -> [Paper] {
     papers.map { Row(id: $0.key, paper: $0, file: nil, children: nil, venueName: $0.venueShown(own: venues)) }.sorted(using: order).map(\.paper)
@@ -36,7 +37,7 @@ struct PapersTable: NSViewRepresentable {
 
   func makeNSView(context: Context) -> NSScrollView {
     let c = context.coordinator
-    let t = PapersOutline()
+    let t = PapersRows()
     t.style = .inset
     t.usesAlternatingRowBackgroundColors = false
     t.backgroundColor = .clear
@@ -46,11 +47,7 @@ struct PapersTable: NSViewRepresentable {
     t.rowHeight = 30
     t.intercellSpacing = NSSize(width: 17, height: 0)
     t.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-    t.indentationPerLevel = 16
-    t.autoresizesOutlineColumn = false
-    t.floatsGroupRows = false
     for col in PapersColumns.set.make() { t.addTableColumn(col) }
-    t.outlineTableColumn = t.tableColumn(withIdentifier: PapersColumns.title)
     PapersColumns.set.restore(t)
     let header = BareHeaderView(frame: t.headerView?.frame ?? NSRect(x: 0, y: 0, width: 0, height: 28))
     header.menu = PapersColumns.set.headerMenu(for: t)
@@ -64,6 +61,7 @@ struct PapersTable: NSViewRepresentable {
     t.setDraggingSourceOperationMask(.copy, forLocal: false)
     t.draggingDestinationFeedbackStyle = .regular
     c.table = t
+    found(c)
     DispatchQueue.main.async { t.sizeToFit() }   /* once the table has a width */
     let s = BareScroll()
     s.documentView = t
@@ -80,65 +78,140 @@ struct PapersTable: NSViewRepresentable {
     guard let t = c.table else { return }
     (s as? BareScroll)?.bars = NSEdgeInsets(top: bars.top, left: 0, bottom: bars.bottom, right: 0)
     /* made and compared on every update of the window, the rows took a second a click at 20,000 papers */
-    let given = "\(made)|\(order.map { "\($0.keyPath)\($0.order == .forward)" })"
-    if made.isEmpty || given != c.given {
-      c.given = given
-      c.show(shelf.catalog.rows(of: papers, sortedBy: order), in: t)
+    if made.isEmpty || made != c.given {
+      c.given = made
+      c.show(list, in: t)
       c.sorted(order, in: t)
     }
     if c.unread != unread.docs {
       c.unread = unread.docs
       let shown = t.rows(in: t.visibleRect), title = t.column(withIdentifier: PapersColumns.title)
-      if shown.length > 0, title >= 0 { t.reloadData(forRowIndexes: IndexSet(integersIn: shown.location..<(shown.location + shown.length)), columnIndexes: [title]) }
+      if shown.length > 0, title >= 0 { c.fill(shown.location..<(shown.location + shown.length), columns: "title", in: t) }
     }
     c.select(selection, in: t)
   }
 
-  /* an item for each row, kept by its id, so a paper opened stays open as the rows are given again */
-  @MainActor final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
+  /* the table holds no object per row: a row is a paper of the list, by its number, or one of an opened paper's files
+     under it, worked out when AppKit asks. A list given is told to the table as rows added or taken away at the end,
+     and the cells in view are given their new rows where they are. An outline view knows its rows by items and keeps
+     what it learned of each, whether it opens most: a list given again had to correct that row by row, and at 20,000
+     papers a first search letter, turning thousands, held the window 507 to 531 ms, 33 ms without */
+  @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     var parent: PapersTable!
-    weak var table: PapersOutline?
-    private var items: [Item] = []
-    private var byID: [Row.ID: Item] = [:]
-    private var opened: Set<Row.ID> = []   /* the papers open to their files */
+    weak var table: PapersRows?
+    private var list: [Int32] = []   /* the list's papers by number, in the table's order */
+    private var opened: Set<Row.ID> = []   /* the papers open to their files, kept across lists */
+    /* the opened papers in this list: each one's place in the list and its number of files, in order */
+    private struct Span: Equatable { let at: Int, files: Int }
+    private var spans: [Span] = []
+    private var total = 0
     private var quiet = false   /* the table set from the window: its own notices not sent back */
     var given = ""   /* what the rows shown were made from (PapersTable.made and the order) */
     var unread: Set<String> = []   /* the replies not yet seen the titles were drawn with */
+    private var drawn = -1   /* the shelf's papersVersion the rows were last drawn for */
+    private var catalog: Catalog? { parent?.shelf.catalog }
 
-    final class Item: NSObject {
-      var row: Row
-      var kids: [Item] = []
-      init(_ row: Row) { self.row = row }
+    /* the keys given in the order the table shows them: from the table's chosen rows when they are the papers given, so
+       a click costs the papers chosen and not every row; through the list else */
+    func inOrder(_ keys: Set<String>) -> [String] {
+      if let t = table {
+        var out: [String] = [], seen = Set<String>()
+        for r in t.selectedRowIndexes {
+          if let k = key(r), seen.insert(k).inserted { out.append(k) }
+        }
+        if seen == keys { return out }
+      }
+      guard let catalog else { return [] }
+      return list.map(catalog.key).filter(keys.contains)
     }
 
-    func show(_ rows: [Row], in t: NSOutlineView) {
-      let same = rows.count == items.count && zip(rows, items).allSatisfy { $0.id == $1.row.id && ($0.children?.map(\.id) ?? []) == $1.kids.map(\.row.id) }
-      if same {
-        for (r, i) in zip(rows, items) {
-          i.row = r
-          for (k, ki) in zip(r.children ?? [], i.kids) { ki.row = k }
-        }
-        let shown = t.rows(in: t.visibleRect)
-        if shown.length > 0 { t.reloadData(forRowIndexes: IndexSet(integersIn: shown.location..<(shown.location + shown.length)), columnIndexes: IndexSet(integersIn: 0..<t.numberOfColumns)) }
-        return
+    /* ---------- rows and places ---------- */
+
+    /// The paper's place in the list for a table row, and the file's place among its files on a file's row.
+    func place(_ r: Int) -> (paper: Int, file: Int?)? {
+      guard r >= 0, r < total else { return nil }
+      var before = 0
+      for s in spans {
+        let at = s.at + before
+        if r <= at { break }
+        if r <= at + s.files { return (s.at, r - at - 1) }
+        before += s.files
       }
+      return (r - before, nil)
+    }
+    /// The row shown at a table row: a paper's, or one of its files'.
+    func row(_ r: Int) -> Row? {
+      guard let p = place(r), let catalog, let paper = catalog.row(list[p.paper]) else { return nil }
+      guard let f = p.file else { return paper }
+      guard let kids = paper.children, f < kids.count else { return nil }
+      return kids[f]
+    }
+    private func key(_ r: Int) -> String? { place(r).flatMap { p in catalog.map { $0.key(list[p.paper]) } } }
+    /// The table row of the paper at that place in the list.
+    func tableRow(ofPaper i: Int) -> Int { i + spans.prefix { $0.at < i }.reduce(0) { $0 + $1.files } }
+    func isOpen(_ r: Int) -> Bool {
+      guard let p = place(r), p.file == nil, let catalog else { return false }
+      return opened.contains(catalog.key(list[p.paper]))
+    }
+    func opens(_ r: Int) -> Bool {
+      guard let p = place(r), p.file == nil, let catalog else { return false }
+      return catalog.opens(list[p.paper])
+    }
+
+    private func span() {
+      spans = []
+      if !opened.isEmpty, let catalog {
+        let numbers = Set(opened.compactMap(catalog.number(of:)))
+        for (k, n) in list.enumerated() where numbers.contains(n) {
+          if let files = catalog.row(n)?.children?.count, files > 0 { spans.append(Span(at: k, files: files)) }
+        }
+      }
+      total = list.count + spans.reduce(0) { $0 + $1.files }
+    }
+
+    /* ---------- a list given ---------- */
+
+    func show(_ new: [Int32], in t: NSTableView) {
+      guard let catalog else { return }
+      let same = new == list
+      let moved = parent.shelf.papersMoved, fresh = moved.version != drawn
+      drawn = moved.version
+      let before = total, kept = spans
+      list = new
+      span()
       quiet = true
       defer { quiet = false }
-      items = rows.map { r in
-        let i = byID[r.id] ?? Item(r)
-        i.row = r
-        i.kids = (r.children ?? []).map { k in let ki = byID[k.id] ?? Item(k); ki.row = k; return ki }
-        return i
+      if total != before {
+        t.beginUpdates()
+        if total < before { t.removeRows(at: IndexSet(total..<before), withAnimation: []) }
+        else { t.insertRows(at: IndexSet(before..<total), withAnimation: []) }
+        t.endUpdates()
       }
-      byID = [:]
-      for i in items { byID[i.row.id] = i; for k in i.kids { byID[k.row.id] = k } }
-      opened = opened.filter { byID[$0] != nil }
-      t.reloadData()
-      for id in opened { if let i = byID[id] { t.expandItem(i) } }
-      shownSelection = []
+      let shown = t.rows(in: t.visibleRect)
+      let inView = shown.location..<(shown.location + shown.length)
+      if !same || total != before || spans != kept {
+        fill(inView, in: t)
+        shownSelection = []
+      } else if fresh {
+        /* only the rows in view of the papers the catalog was made again for: a star redrew every row in view */
+        let numbers = Set(moved.keys.compactMap(catalog.number(of:)))
+        fill(inView.filter { r in moved.whole || place(r).map { numbers.contains(list[$0.paper]) } ?? false }, in: t)
+      }
     }
 
-    func sorted(_ order: [KeyPathComparator<Row>], in t: NSOutlineView) {
+    /* the cells already in view given the rows now at their places */
+    func fill<S: Sequence<Int>>(_ rs: S, columns only: String? = nil, in t: NSTableView) {
+      guard let shelf = parent?.shelf else { return }
+      for r in rs {
+        guard let e = row(r) else { continue }
+        for (c, col) in t.tableColumns.enumerated() where !col.isHidden && (only == nil || col.identifier.rawValue == only) {
+          guard let v = t.view(atColumn: c, row: r, makeIfNecessary: false) else { continue }
+          _ = PapersColumns.cell(col.identifier.rawValue, e, open: e.file == nil && opened.contains(e.id), shelf: shelf, in: t, into: v)
+        }
+      }
+    }
+
+    func sorted(_ order: [KeyPathComparator<Row>], in t: NSTableView) {
       let want = PapersColumns.set.descriptors(for: order)
       let column = want.first.flatMap { t.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier($0.key ?? "")) }
       if t.highlightedTableColumn !== column { t.highlightedTableColumn = column }
@@ -147,85 +220,134 @@ struct PapersTable: NSViewRepresentable {
       t.sortDescriptors = want
       quiet = false
     }
-    func outlineView(_ t: NSOutlineView, sortDescriptorsDidChange old: [NSSortDescriptor]) {
+    func tableView(_ t: NSTableView, sortDescriptorsDidChange old: [NSSortDescriptor]) {
       guard !quiet, let first = t.sortDescriptors.first, let o = PapersColumns.set.order(for: first) else { return }
       parent.order = [o]
     }
 
+    /* ---------- the chosen rows ---------- */
+
+    /* the table rows of these ids: each paper found in the list by its number, a file under its paper when it is open */
+    private func rows(of ids: Set<Row.ID>) -> IndexSet {
+      guard !ids.isEmpty, let catalog else { return [] }
+      let papers = Dictionary(ids.map { (Row.parts($0).key, $0) }, uniquingKeysWith: { a, _ in a })
+      let numbers = Set(papers.keys.compactMap(catalog.number(of:)))
+      var out = IndexSet()
+      for (k, n) in list.enumerated() where numbers.contains(n) {
+        let tr = tableRow(ofPaper: k), key = catalog.key(n)
+        if ids.contains(key) { out.insert(tr) }
+        if opened.contains(key), let kids = catalog.row(n)?.children {
+          for (f, file) in kids.enumerated() where ids.contains(file.id) { out.insert(tr + 1 + f) }
+        }
+      }
+      return out
+    }
     private var shownSelection: Set<Row.ID> = []
-    func select(_ ids: Set<Row.ID>, in t: NSOutlineView) {
-      guard ids != shownSelection || IndexSet(ids.compactMap { byID[$0] }.map { t.row(forItem: $0) }.filter { $0 >= 0 }) != t.selectedRowIndexes else { return }
+    func select(_ ids: Set<Row.ID>, in t: NSTableView) {
+      guard handing == nil else { return }   /* the window's is older than the table's own until it is handed over */
+      guard ids != shownSelection || Set(t.selectedRowIndexes.compactMap { row($0)?.id }) != ids else { return }
       let new = ids.subtracting(shownSelection)
       shownSelection = ids
-      let rows = IndexSet(ids.compactMap { byID[$0] }.map { t.row(forItem: $0) }.filter { $0 >= 0 })
-      guard rows != t.selectedRowIndexes else { return }
+      let want = rows(of: ids)
+      guard want != t.selectedRowIndexes else { return }
       quiet = true
-      t.selectRowIndexes(rows, byExtendingSelection: false)
+      t.selectRowIndexes(want, byExtendingSelection: false)
       quiet = false
       /* a table not yet laid out has no rows in view, and is scrolled */
-      if let first = new.compactMap({ byID[$0] }).map({ t.row(forItem: $0) }).filter({ $0 >= 0 }).min() {
+      if !new.isEmpty, let first = want.first(where: { row($0).map { new.contains($0.id) } ?? false }) {
         DispatchQueue.main.async { if first < t.numberOfRows { t.scrollRowToVisible(first) } }
       }
     }
-    func outlineViewSelectionDidChange(_ n: Notification) {
+    func tableViewSelectionDidChange(_ n: Notification) {
       guard !quiet, let t = table else { return }
-      let ids = Set(t.selectedRowIndexes.compactMap { (t.item(atRow: $0) as? Item)?.row.id })
+      let ids = Set(t.selectedRowIndexes.compactMap { row($0)?.id })
       shownSelection = ids
-      if parent.selection != ids { parent.selection = ids }
+      /* the highlight drawn in a frame of its own; the rows chosen handed to the card after it, the last chosen by then */
+      let due = handing != nil
+      handing = ids
+      guard !due else { return }
+      Pick.afterFrame { [weak self] in
+        guard let self, let ids = handing else { return }
+        handing = nil
+        if parent.selection != ids { parent.selection = ids }
+      }
     }
+    private var handing: Set<Row.ID>?
 
     /* ---------- the rows ---------- */
 
-    func outlineView(_ t: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-      item == nil ? items.count : (item as? Item)?.kids.count ?? 0
-    }
-    func outlineView(_ t: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-      item == nil ? items[index] : (item as! Item).kids[index]
-    }
-    func outlineView(_ t: NSOutlineView, isItemExpandable item: Any) -> Bool { !((item as? Item)?.kids.isEmpty ?? true) }
-    func outlineViewItemDidExpand(_ n: Notification) {
-      if let i = n.userInfo?["NSObject"] as? Item { opened.insert(i.row.id); redraw(i) }
-    }
-    func outlineViewItemDidCollapse(_ n: Notification) {
-      if let i = n.userInfo?["NSObject"] as? Item { opened.remove(i.row.id); redraw(i) }
-    }
-    /* closed, a paper's title row carries its files' doubt */
-    private func redraw(_ i: Item) {
-      guard let t = table else { return }
-      let r = t.row(forItem: i)
-      if r >= 0 { t.reloadData(forRowIndexes: [r], columnIndexes: IndexSet(integersIn: 0..<t.numberOfColumns)) }
+    func numberOfRows(in t: NSTableView) -> Int { total }
+    func tableView(_ t: NSTableView, rowViewForRow r: Int) -> NSTableRowView? { let v = PaperRowView(); v.rows = self; return v }
+    func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row r: Int) -> NSView? {
+      guard let column, let e = row(r), let shelf = parent?.shelf else { return nil }
+      return PapersColumns.cell(column.identifier.rawValue, e, open: e.file == nil && opened.contains(e.id), shelf: shelf, in: t)
     }
 
-    func outlineView(_ t: NSOutlineView, viewFor column: NSTableColumn?, item: Any) -> NSView? {
-      guard let column, let i = item as? Item, let shelf = parent?.shelf else { return nil }
-      return PapersColumns.cell(column.identifier.rawValue, i.row, open: opened.contains(i.row.id), shelf: shelf, in: t)
+    /* ---------- a paper opened to its files ---------- */
+
+    /* the files slide in and out under their paper, as an outline view's do */
+    func toggle(_ r: Int) {
+      guard let t = table, let p = place(r), p.file == nil, let catalog else { return }
+      let key = catalog.key(list[p.paper])
+      guard let files = catalog.row(list[p.paper])?.children?.count, files > 0 else { return }
+      let tr = tableRow(ofPaper: p.paper)
+      if opened.contains(key) {
+        opened.remove(key)
+        span()
+        t.removeRows(at: IndexSet((tr + 1)...(tr + files)), withAnimation: .slideUp)
+      } else {
+        opened.insert(key)
+        span()
+        t.insertRows(at: IndexSet((tr + 1)...(tr + files)), withAnimation: .slideDown)
+      }
+      /* closed, a paper's title row carries its files' doubt */
+      fill([tr], in: t)
+    }
+    /* ← and → as an outline view takes them: open, close, or from a file to its paper */
+    func turn(open: Bool) {
+      guard let t = table else { return }
+      var toPaper = IndexSet()
+      for r in t.selectedRowIndexes.reversed() {
+        guard let p = place(r) else { continue }
+        if p.file != nil { if !open { toPaper.insert(tableRow(ofPaper: p.paper)) }; continue }
+        if isOpen(r) != open { toggle(r) }
+      }
+      if let first = toPaper.first { t.selectRowIndexes(toPaper, byExtendingSelection: false); t.scrollRowToVisible(first) }
+    }
+    @objc func arrowed(_ b: NSButton) {
+      guard let t = table else { return }
+      toggle(t.row(for: b))
     }
 
     /* ---------- out and in ---------- */
 
-    func outlineView(_ t: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
-      guard let r = (item as? Item)?.row, let shelf = parent?.shelf else { return nil }
-      return shelf.pasteboardItem(r.paper.key, r.file)
+    func tableView(_ t: NSTableView, pasteboardWriterForRow r: Int) -> (any NSPasteboardWriting)? {
+      guard let e = row(r), let shelf = parent?.shelf else { return nil }
+      return shelf.pasteboardItem(e.paper.key, e.file)
     }
-    func outlineView(_ t: NSOutlineView, draggingSession s: NSDraggingSession, willBeginAt p: NSPoint, forItems items: [Any]) {
+    func tableView(_ t: NSTableView, draggingSession s: NSDraggingSession, willBeginAt p: NSPoint, forRowIndexes rs: IndexSet) {
       s.draggingFormation = .list
+      TableLook.dragging(t, true)
+    }
+    func tableView(_ t: NSTableView, draggingSession s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
+      TableLook.dragging(t, false)
     }
     /* a PDF dropped on a row attached to its paper, as Zotero's */
-    func outlineView(_ t: NSOutlineView, validateDrop info: any NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+    func tableView(_ t: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow r: Int, proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
       guard info.draggingSource == nil, !urls(info).isEmpty else { return [] }
       let under = t.row(at: t.convert(info.draggingLocation, from: nil))
-      if under >= 0, let i = t.item(atRow: under) as? Item {
+      if let p = place(under) {
         t.draggingDestinationFeedbackStyle = .regular
-        t.setDropItem(t.parent(forItem: i) ?? i, dropChildIndex: NSOutlineViewDropOnItemIndex)
+        t.setDropRow(tableRow(ofPaper: p.paper), dropOperation: .on)
         return .copy
       }
       guard TableLook.background != nil else { return [] }
       t.draggingDestinationFeedbackStyle = .none
-      t.setDropItem(nil, dropChildIndex: NSOutlineViewDropOnItemIndex)
+      t.setDropRow(-1, dropOperation: .on)
       return .copy
     }
-    func outlineView(_ t: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
-      if let i = item as? Item { parent.shelf.attachDropped(urls(info), to: i.row.paper.key); return true }
+    func tableView(_ t: NSTableView, acceptDrop info: any NSDraggingInfo, row r: Int, dropOperation op: NSTableView.DropOperation) -> Bool {
+      if let k = key(r) { parent.shelf.attachDropped(urls(info), to: k); return true }
       return TableLook.background?(urls(info)) ?? false
     }
     private func urls(_ info: any NSDraggingInfo) -> [URL] { (info.draggingPasteboard.readObjects(forClasses: [NSURL.self]) as? [URL]) ?? [] }
@@ -234,35 +356,70 @@ struct PapersTable: NSViewRepresentable {
 
     @objc func opened(_ sender: Any?) {
       guard let t = table else { return }
-      let r = t.clickedRow >= 0 ? t.clickedRow : t.selectedRow
-      if let i = t.item(atRow: r) as? Item { parent.shelf.open(i.row.paper.key, i.row.file) }
+      if let e = row(t.clickedRow >= 0 ? t.clickedRow : t.selectedRow) { parent.shelf.open(e.paper.key, e.file) }
     }
     func menu(at r: Int) -> NSMenu? {
-      guard let t = table, let shelf = parent?.shelf, let clicked = t.item(atRow: r) as? Item else { return nil }
-      let ids = t.selectedRowIndexes.contains(r) ? t.selectedRowIndexes.compactMap { (t.item(atRow: $0) as? Item)?.row.id } : [clicked.row.id]
+      guard let t = table, let shelf = parent?.shelf, let clicked = row(r) else { return nil }
+      let ids = t.selectedRowIndexes.contains(r) ? t.selectedRowIndexes.compactMap { row($0)?.id } : [clicked.id]
       let rows = ids.compactMap { Row($0, in: shelf) }
       if rows.count > 1 { return NSHostingMenu(rootView: RowsMenu(shelf: shelf, rows: rows)) }
       return rows.first.map { NSHostingMenu(rootView: RowMenu(shelf: shelf, row: $0)) }
     }
 
-    func outlineViewColumnDidMove(_ n: Notification) { if let t = table { PapersColumns.set.save(t) } }
-    func outlineViewColumnDidResize(_ n: Notification) { if let t = table { PapersColumns.set.save(t) } }
-    func outlineView(_ t: NSOutlineView, shouldReorderColumn from: Int, toColumn to: Int) -> Bool {
+    func tableViewColumnDidMove(_ n: Notification) { if let t = table { PapersColumns.set.save(t) } }
+    func tableViewColumnDidResize(_ n: Notification) { if let t = table { PapersColumns.set.saveSoon(t) } }
+    func tableView(_ t: NSTableView, shouldReorderColumn from: Int, toColumn to: Int) -> Bool {
       t.tableColumns[from].identifier != PapersColumns.title && to > 0
     }
   }
 }
 
-final class PapersOutline: NSOutlineView {
+/* what an outline view's row says to VoiceOver, worked out from the table's places: its level, whether it is open, the
+   file rows it shows and the paper row a file row is under */
+final class PaperRowView: PapersRowView {
+  weak var rows: PapersTable.Coordinator?
+  private var table: NSTableView? { superview as? NSTableView }
+  private var at: Int { table?.row(for: self) ?? -1 }
+  override func accessibilitySubrole() -> NSAccessibility.Subrole? { .outlineRow }
+  override func accessibilityDisclosureLevel() -> Int { rows?.place(at)?.file == nil ? 0 : 1 }
+  override func isAccessibilityDisclosed() -> Bool { rows?.isOpen(at) ?? false }
+  override func accessibilityDisclosedByRow() -> Any? {
+    guard let rows, let t = table, let p = rows.place(at), p.file != nil else { return nil }
+    return t.rowView(atRow: rows.tableRow(ofPaper: p.paper), makeIfNecessary: false)
+  }
+  override func accessibilityDisclosedRows() -> Any? {
+    guard let rows, let t = table, rows.isOpen(at) else { return [] }
+    var out: [Any] = [], r = at + 1
+    while rows.place(r)?.file != nil { if let v = t.rowView(atRow: r, makeIfNecessary: false) { out.append(v) }; r += 1 }
+    return out
+  }
+}
+
+final class PapersRows: NSTableView {
+  override func accessibilityRole() -> NSAccessibility.Role? { .outline }
+  /* the title cell holds the arrow where an outline view drew its own: 4 points left of a plain table's first cell,
+     measured against the outline */
+  override func frameOfCell(atColumn c: Int, row r: Int) -> NSRect {
+    var f = super.frameOfCell(atColumn: c, row: r)
+    if c >= 0, c < tableColumns.count, tableColumns[c].identifier == PapersColumns.title { f.origin.x -= 4; f.size.width += 4 }
+    return f
+  }
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
-    if window != nil { TableLook.refresh() }
+    guard let w = window else { return }
+    TableLook.refresh()
+    /* with Keyboard navigation on, AppKit otherwise starts the window's keys on its first button, the sidebar's */
+    if w.initialFirstResponder == nil { w.initialFirstResponder = self }
   }
   override func keyDown(with e: NSEvent) {
-    if [36, 76].contains(e.keyCode), e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, selectedRow >= 0,
-       let c = delegate as? PapersTable.Coordinator {
-      c.opened(nil)
-      return
+    let plain = e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+    if let c = delegate as? PapersTable.Coordinator, plain, selectedRow >= 0 {
+      switch e.keyCode {
+      case 36, 76: c.opened(nil); return
+      case 123: c.turn(open: false); return
+      case 124: c.turn(open: true); return
+      default: break
+      }
     }
     super.keyDown(with: e)
   }
@@ -288,7 +445,9 @@ final class BareHeaderView: NSTableHeaderView {
     for (i, c) in t.tableColumns.enumerated() where !c.isHidden {
       let r = headerRect(ofColumn: i)
       guard r.intersects(dirty) else { continue }
-      c.headerCell.draw(withFrame: r, in: self)
+      /* the title's name 9 points in, where an outline view draws its first column's; measured against it */
+      let indent: CGFloat = t is PapersRows && c.identifier == PapersColumns.title ? 9 : 0
+      c.headerCell.draw(withFrame: NSRect(x: r.minX + indent, y: r.minY, width: r.width - indent, height: r.height), in: self)
       if c === t.highlightedTableColumn, let d = t.sortDescriptors.first, let cell = c.headerCell as? NSTableHeaderCell {
         cell.drawSortIndicator(withFrame: r, in: self, ascending: d.ascending, priority: 0)
       }
@@ -299,13 +458,13 @@ final class BareHeaderView: NSTableHeaderView {
 /* the rows run on under the card's bars, as SwiftUI's table did; the header's clip view's fill behind the column names
    made a band apart from the card */
 final class BareScroll: NSScrollView {
+  override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { TableLook.adopt(self) } }
   /* the bars' heights, from SwiftUI's safe area (UnderBars) */
   var bars = NSEdgeInsets() {
     didSet {
       guard bars.top != oldValue.top || bars.bottom != oldValue.bottom else { return }
       automaticallyAdjustsContentInsets = false
-      contentInsets = bars
-      scrollerInsets = bars
+      contentInsets = bars   /* the scroller with them: AppKit lays it inside the content insets, under the column names */
       TableLook.edge(self)
     }
   }
@@ -348,38 +507,42 @@ struct UnderBars<Table: View>: View {
 
   /* ---------- the cells ---------- */
 
-  static func cell(_ column: String, _ r: Row, open: Bool, shelf: Shelf, in t: NSTableView) -> NSView {
+  /// A cell for the row, or the one given (`into`) filled with it.
+  static func cell(_ column: String, _ r: Row, open: Bool, shelf: Shelf, in t: NSTableView, into: NSView? = nil) -> NSView {
     let own = r.file == nil
     switch column {
     case "title":
-      let c: TitleCellView = Cells.made("title", in: t, TitleCellView.init)
+      let c: TitleCellView = Cells.made("title", in: t, into: into, TitleCellView.init)
+      c.arrow.target = t.delegate
+      c.arrow.action = #selector(PapersTable.Coordinator.arrowed(_:))
+      c.shape(file: !own, opens: own && !(r.children ?? []).isEmpty, open: open)
       c.show(r, new: own && shelf.isNew(r.paper.key), chat: own && ChatUnread.shared.has("paper:" + r.paper.key), doubt: r.file.flatMap { shelf.doubt(r.paper.key, $0) } ?? (open ? nil : shelf.doubts(of: r.paper).first?.doubt))
       return c
     case "star":
-      let c: StarCellView = Cells.made("star", in: t, StarCellView.init)
+      let c: StarCellView = Cells.made("star", in: t, into: into, StarCellView.init)
       c.isHidden = !own
       c.show(on: own && r.paper.starred) { shelf.toggleStar(.papers([r.paper.key])) }
       return c
     case "reading":
-      let c: ReadingCellView = Cells.made("reading", in: t, ReadingCellView.init)
+      let c: ReadingCellView = Cells.made("reading", in: t, into: into, ReadingCellView.init)
       c.isHidden = !own
       c.show(r.paper.reading) { shelf.turnReading(r.paper.key) }
       return c
     case "tags":
-      let c: TagsCellView = Cells.made("tags", in: t, TagsCellView.init)
+      let c: TagsCellView = Cells.made("tags", in: t, into: into, TagsCellView.init)
       c.show(own ? r.paper.tags : [], info: shelf.info)
       return c
     case "files":
-      let c: FilesCellView = Cells.made("files", in: t, FilesCellView.init)
+      let c: FilesCellView = Cells.made("files", in: t, into: into, FilesCellView.init)
       c.show(own ? r.paper : nil)
       return c
-    case "key": return Cells.text("key", in: t, r.key, mono: true, grey: true)
-    case "authors": return Cells.text("authors", in: t, r.authors)
-    case "year": return Cells.text("year", in: t, r.year, digits: true)
-    case "venue": return Cells.text("venue", in: t, r.venue)
-    case "type": return Cells.text("type", in: t, r.type, grey: true)
-    case "id": return Cells.text("id", in: t, r.ident, mono: true, grey: true)
-    default: return Cells.text("added", in: t, Day.short(r.added), digits: true, grey: true)
+    case "key": return Cells.text("key", in: t, into: into, r.key, mono: true, grey: true)
+    case "authors": return Cells.text("authors", in: t, into: into, r.authors)
+    case "year": return Cells.text("year", in: t, into: into, r.year, digits: true)
+    case "venue": return Cells.text("venue", in: t, into: into, r.venue)
+    case "type": return Cells.text("type", in: t, into: into, r.type, grey: true)
+    case "id": return Cells.text("id", in: t, into: into, r.ident, mono: true, grey: true)
+    default: return Cells.text("added", in: t, into: into, Day.short(r.added), digits: true, grey: true)
     }
   }
 }
@@ -444,7 +607,7 @@ struct ReadingChip: View {
     let ink: AnyShapeStyle = reading == .toRead ? AnyShapeStyle(Color.orange) : reading == .read ? AnyShapeStyle(Color(nsColor: .systemGray)) : AnyShapeStyle(.tertiary)
     Button(action: turn) {
       Text(shown.label)
-        .font(.system(size: 11, weight: .semibold))
+        .font(.subheadline.weight(.semibold))
         .foregroundStyle(ink)
         .padding(.horizontal, 7).frame(height: 18)
         .overlay(Capsule().strokeBorder(ink, lineWidth: 1.2))

@@ -7,5 +7,5 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # the nearest core-library.sh above: mac/'s in Capsule, Sources/' in a public export
 S=$HERE; until [ -f "$S/core-library.sh" ] || [ "$S" = / ]; do S=$(dirname "$S"); done
-OUT=${1:?Core/build.sh <folder> [target]}; TARGET=${2:-arm64-apple-macosx26.0}
+OUT=${1:?Core/build.sh <folder> [target]}; TARGET=${2:-arm64-apple-macosx15.0}
 exec sh "$S/core-library.sh" "$OUT" "$TARGET" ProofCore "$HERE" c SyncTeXParser

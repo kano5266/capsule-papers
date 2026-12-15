@@ -11,6 +11,8 @@ import PapersCore
     let id: URL   /* the PDF */
     let key: String
     var pane: Pane?, query = ""
+    /* a Chat citation to light once the tab's PDF is read, then let go */
+    var cite: ChatCite?
     init(id: URL, key: String) { self.id = id; self.key = key }
   }
 
@@ -32,6 +34,14 @@ import PapersCore
   var current: Tab? { tabs.first { $0.id == shown } }
   /* kept on the last paper while the library is shown, so going back to it reads nothing */
   private(set) var panel: ReaderPanel?
+  /* the library the reader tells of a reference's paper and an author's (ReaderLibrary.swift) */
+  weak var shelf: Shelf? { didSet { if let p = panel { attachLibrary(p) } } }
+  private func attachLibrary(_ p: ReaderPanel) {
+    guard let shelf, p.reader.library == nil else { return }
+    let library = ReaderLibrary(shelf: shelf, reader: p.reader)
+    p.reader.library = library
+    if let d = p.reader.pdf.document { library.opened(d, url: p.reader.url) }
+  }
   private var reading: URL?
   private var started = false
   /* Papers' sidebar card holds the reader's lists: followed from the reader's own slide, so the card slides with it */
@@ -63,6 +73,7 @@ import PapersCore
     asked = p.model.$selected.sink { ReaderAsking.shared.context = $0 }
     ReaderAsking.shared.letGo = { [weak p] in p?.model.letGoSelection() }
     panel = p; reading = t.id; started = false
+    attachLibrary(p)
   }
   private func start() {
     guard !started, let p = panel else { return }
@@ -71,6 +82,7 @@ import PapersCore
     p.reader.start()
     if p.sidebarShown != sidebarOut { p.sidebarShown = sidebarOut }
     if let t = current, !t.query.isEmpty { search(p, t.query) }
+    if let t = current { light(p, t) }
     DispatchQueue.main.async { [weak self] in self?.panel?.look(); self?.focus() }   /* again once laid out at its size */
   }
   private func switchTo(_ t: Tab) {
@@ -82,12 +94,19 @@ import PapersCore
     p.model.letGoSelection()   /* what went with the last paper's Chat stays with it no more */
     p.reader.switchFile(to: t.id)
     reading = t.id
-    let pane = t.pane.flatMap { $0 == .results ? nil : $0 } ?? Pane(rawValue: UserDefaults.standard.integer(forKey: "pane")) ?? .contents
+    let pane = t.pane.flatMap { $0 == .results ? nil : $0 } ?? Pane.remembered
     p.reader.contents.show(pane); p.model.pane = pane
     if p.sidebarShown != sidebarOut { p.sidebarShown = sidebarOut }
     if !t.query.isEmpty { search(p, t.query) }
+    light(p, t)
   }
   private func search(_ p: ReaderPanel, _ q: String) { p.askSearch(); p.model.query = q; p.typed(q) }
+  /* a turn later: the reader puts back the file's remembered place in the turn after reading it */
+  private func light(_ p: ReaderPanel, _ t: Tab) {
+    guard let c = t.cite else { return }
+    t.cite = nil
+    DispatchQueue.main.async { [weak p] in p?.reader.showCite(c) }
+  }
   /* else the papers' table, hidden under the page, keeps the keys */
   private func focus() { if started, current != nil { panel?.reader.backToPage() } }
   private let root: URL
@@ -102,17 +121,19 @@ import PapersCore
   }
 
 
-  /* `find`: words to look for in it, run as the tab is shown (switchTo, start), or at once when it is the paper the
-     reader holds already */
-  func open(_ url: URL, key: String, at: Int? = nil, find: String? = nil) {
+  /* `find`: words to look for in it, and `cite`: a Chat citation to light, each run as the tab is shown (switchTo,
+     start), or at once when it is the paper the reader holds already */
+  func open(_ url: URL, key: String, at: Int? = nil, find: String? = nil, cite: ChatCite? = nil) {
     let u = url.standardizedFileURL
     let holding = started && reading == u
     withAnimation(Frame.slide) {
       if !tabs.contains(where: { $0.id == u }) { tabs.insert(Tab(id: u, key: key), at: min(at ?? tabs.count, tabs.count)) }
       if let find { tabs.first { $0.id == u }?.query = find }
+      if let cite { tabs.first { $0.id == u }?.cite = cite }
       shown = u
     }
     if let find, holding, let p = panel { search(p, find) }
+    if holding, let p = panel, let t = current { light(p, t) }
     keep()
     bringStrip()
   }
@@ -211,17 +232,15 @@ import PapersCore
 struct ReaderStrip: View {
   @ObservedObject var tabs: ReaderTabs
   var library: String? = nil
-  @Environment(\.cardGlass) private var glass
   /* a round button's 28, the strip 2 round them, and Notes' 7 from the window's top and the cards */
   static let tab = Frame.button, tall = tab + 2 * Frame.stripRim, gap = Frame.stripGap
   /* the strip goes up just ahead of the room's close: waiting for it to be gone, the close looked late */
   static let lag = 0.24, closeLag = 0.08, motion = Animation.smooth(duration: 0.25)
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   @State private var hovered: URL?
   @StateObject private var drag = TabDrag<URL>()
   @State private var hold = TabHold()
   @State private var overLibrary = false
-  @Environment(\.colorScheme) private var scheme
 
   @State private var room: CGFloat = 0
   @State private var libraryWidth: CGFloat = 0
@@ -276,7 +295,7 @@ struct ReaderStrip: View {
       .holdingTabs($hold, count: tabs.tabs.count)
     }
     .padding(Frame.stripRim)
-    .background { Capsule().fill(.clear).glassEffect(glass ?? .regular, in: Capsule()) }
+    .tabTrackGround()
     /* what changes while it is away above the window changes at once, so it comes down settled */
     .transaction { if !tabs.stripIn { $0.animation = nil } }
   }
@@ -288,20 +307,12 @@ struct ReaderStrip: View {
     let on = tabs.shown == nil, library = on ? library : nil
     return HStack(spacing: 6) {
       Image(systemName: "books.vertical").font(.system(size: 13, weight: .medium))
-      if let library { Text(library).font(.system(size: 12.5, weight: .medium)).lineLimit(1).fixedSize() }
+      if let library { Text(library).font(.body.weight(.semibold)).lineLimit(1).fixedSize() }
     }
       .foregroundStyle(on || overLibrary ? .primary : .secondary)
       .padding(.leading, library == nil ? 0 : 12).padding(.trailing, library == nil ? 0 : 14)
       .frame(width: library == nil ? 42 : nil, height: Self.tab)
-      .background {
-        if on {
-          Capsule().fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
-            .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
-            .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
-        } else if overLibrary {
-          Capsule().fill(Color.primary.opacity(scheme == .dark ? 0.08 : 0.06))
-        }
-      }
+      .tabGround(on: on, over: overLibrary)
       .contentShape(Capsule())
       .zIndex(on ? 1 : 0)
       .onTapGesture { tabs.show(nil) }

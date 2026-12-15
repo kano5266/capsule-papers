@@ -261,6 +261,7 @@ final class DiffView: NSView {
     private func clearGrounds() {
         for s in [before, now] {
             guard let sv = s.scroller else { DispatchQueue.main.async { [weak self] in self?.clearGrounds() }; return }
+            CentringClip.adopt(sv)
             sv.drawsBackground = false; sv.backgroundColor = .clear; sv.contentView.drawsBackground = false; sv.contentView.backgroundColor = .clear
             sv.automaticallyAdjustsContentInsets = false
             let clip = sv.contentView
@@ -285,7 +286,7 @@ final class DiffView: NSView {
             })
             NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { [weak self, weak s] _ in
                 guard let self, let s else { return }
-                PageCorners.apply(to: s.documentView)
+                PageCorners.apply(to: s)
                 if self.isPinching(s) {
                     let k = s === self.before ? 0 : 1, z = Self.scrollView(s)?.magnification ?? s.scaleFactor
                     self.badge(k, "\(Int((z * 100).rounded()))%", .zoom, for: 1.2)
@@ -557,7 +558,7 @@ final class DiffView: NSView {
     }
     func corners() {
         let round = PageCorners.radius > 0
-        for s in [before, now] { s.pageShadowsEnabled = !round; PageCorners.apply(to: s.documentView) }
+        for s in [before, now] { s.pageShadowsEnabled = !round; PageCorners.apply(to: s) }
     }
 
    // ---------- laid out ----------
@@ -650,6 +651,7 @@ final class DiffView: NSView {
     }
     private func insets(_ s: DiffSide, top: CGFloat, bottom: CGFloat) {
         guard let sv = s.scroller else { return }
+        CentringClip.adopt(sv)
         sv.automaticallyAdjustsContentInsets = false
         if abs(sv.contentInsets.top - top) > 0.5 || abs(sv.contentInsets.bottom - bottom) > 0.5 {
             sv.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
@@ -850,11 +852,7 @@ final class DiffView: NSView {
     }
     /// `dy` in the page's points, or the screen's with `screen`; down for positive
     private func scroll(_ s: DiffSide, by dy: CGFloat, screen: Bool = false) {
-        guard let sv = s.scroller, let doc = sv.documentView else { return }
-        let clip = sv.contentView, step = screen ? dy / max(0.01, s.scaleFactor) : dy
-        var o = clip.bounds.origin
-        o.y += doc.isFlipped ? step : -step
-        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: o, size: clip.bounds.size)).origin); sv.reflectScrolledClipView(clip)
+        s.scroller?.scrollDown(screen ? dy / max(0.01, s.scaleFactor) : dy)
     }
     private func sideways(_ s: DiffSide, by dx: CGFloat) {
         guard let sv = s.scroller else { return }
@@ -881,10 +879,9 @@ struct DiffNames: View {
     @ObservedObject var model: DiffModel
     let side: Int   // 0 Before, 1 Now
     var always = false   // the sizer's
-    @Environment(\.cardGlass) private var glass
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
-            if (model.shown && model.landed) || always { capsule.glassEffectTransition(.materialize) }
+        GlassGroup(spacing: 0) {
+            if (model.shown && model.landed) || always { capsule.glassTransition(.materialize) }
         }
         .fixedSize()
         .allowsHitTesting(false)
@@ -896,9 +893,9 @@ struct DiffNames: View {
             if side == 0 { Text("Before", comment: "The diff's side: the earlier build") } else { Text("Now", comment: "The diff's side: the newest build") }
             if side == 1 && model.row { arrow }
         }
-        .font(.system(size: 11, weight: .semibold))
+        .font(.subheadline.weight(.semibold))
         .padding(.horizontal, 8).frame(height: 20)
-        .glassEffect(glass ?? .regular, in: .capsule)
+        .appGlass(in: Capsule())
         .padding(4)
     }
     private var arrow: some View {
@@ -914,10 +911,10 @@ struct DiffBar: View {
     @Environment(\.cardGlass) private var glass
     static let type = Font.system(size: 12, weight: .semibold)
     /* Slides' diff bar's sizes */
-    static let chrome = Chrome(size: 30, symbol: 13, weight: .semibold)
+    static let buttonSize = ButtonSize(size: 30, symbol: 13, weight: .semibold)
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
-            if model.shown || always { row.glassEffectTransition(.materialize) }
+        GlassGroup(spacing: 0) {
+            if model.shown || always { row.glassTransition(.materialize) }
         }
         .fixedSize()
     }
@@ -933,12 +930,12 @@ struct DiffBar: View {
                         .monospacedDigit().lineLimit(1).fixedSize().padding(.horizontal, 2)
                     CardPart(help: "Next Change (]c)") { model.act(.step(1)) } label: { symbol("chevron.right", small: true).frame(width: 26, height: 24) }
                 }
-                .padding(.horizontal, 3).frame(height: 30).glassEffect((glass ?? .regular).interactive(), in: .capsule)
+                .padding(.horizontal, 3).frame(height: 30).appGlass(in: Capsule(), interactive: true)
                 /* AppKit's menu: a SwiftUI Menu here is drawn under the pages */
                 CardButton(title: model.pinned.map { "Pinned at \($0)" } ?? "Previous Build", trailing: "chevron.down", help: "The Build Compared Against") { model.act(.choose) }
             }
             .font(Self.type)
-            .environment(\.chrome, Self.chrome)
+            .environment(\.buttonSize, Self.buttonSize)
             .contentTransition(.identity)   /* no fade between words, as Slides' */
             .padding(4)
     }

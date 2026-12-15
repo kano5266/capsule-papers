@@ -479,7 +479,7 @@ private struct ChatChoiceCard: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      Image(systemName: "text.bubble.badge.sparkles").font(.system(size: 40)).foregroundStyle((AppColour(rawValue: colour) ?? .blue).pen).frame(height: 64)
+      Image(systemName: Frame.chatSymbol).font(.system(size: 40)).foregroundStyle((AppColour(rawValue: colour) ?? .blue).pen).frame(height: 64)
       Text("Chat about your papers").font(.title2.weight(.semibold)).multilineTextAlignment(.center).padding(.top, 10)
       Text("Ask an agent about a paper, and it answers from the PDF and your library. It signs in with its own account, so the papers you chat about go to its provider.")
         .foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 8)

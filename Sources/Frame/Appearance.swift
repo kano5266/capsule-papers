@@ -115,6 +115,7 @@ struct LanguagePicker: View {
       for t in tabs {
         let h = NSHostingController(rootView: t.pane)
         h.sizingOptions = .preferredContentSize
+        h.title = String(localized: t.title)
         let item = NSTabViewItem(viewController: h)
         item.label = String(localized: t.title)
         item.image = NSImage(systemSymbolName: t.symbol, accessibilityDescription: nil)

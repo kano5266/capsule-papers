@@ -1,10 +1,9 @@
-/* apart from Frame.swift's card, so an app with no editor can compile the card alone */
+/* apart from Cards.swift's card, so an app with no editor can compile the card alone */
 import SwiftUI
 
 /* Keep Mine is the default, as what was typed is what is at risk; `blink`: a save asked under it is not made, the card
    cut away and back */
 struct ConflictMessage: View {
-  @Environment(\.cardGlass) private var glass
   let revert: () -> Void
   let keep: () -> Void
   var blink = false
@@ -15,19 +14,24 @@ struct ConflictMessage: View {
         VStack(alignment: .leading) {
           Text("The file changed on disk.").fontWeight(.semibold)
           Text("Your edits here are not saved. The version you do not keep goes to the Trash.")
-            .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
       }
       HStack(spacing: 8) {
         Spacer(minLength: 0)
-        Button("Revert", action: revert).buttonStyle(.glass)
-        Button("Keep Mine", action: keep).buttonStyle(.glassProminent)
+        if !Blur.drawn, #available(macOS 26, *) {
+          Button("Revert", action: revert).buttonStyle(.glass)
+          Button("Keep Mine", action: keep).buttonStyle(.glassProminent)
+        } else {
+          CardButton(title: "Revert", help: "Revert", size: .small, action: revert)
+          CardButton(title: "Keep Mine", help: "Keep Mine", size: .small, lit: true, action: keep)
+        }
       }
       .controlSize(.small)
     }
-    .font(.system(size: 12.5))
+    .font(.body)
     .padding(.horizontal, 12).padding(.vertical, 10)
-    .glassEffect(glass ?? .regular, in: RoundedRectangle(cornerRadius: 14))
+    .appGlass(in: RoundedRectangle(cornerRadius: 14))
     .opacity(blink ? 0 : 1)
   }
 }

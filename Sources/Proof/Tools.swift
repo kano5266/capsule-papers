@@ -89,11 +89,11 @@ struct ToolRail: View {
     @ObservedObject var model: SidebarModel
     @Namespace private var glass
     @State private var glassAt = 0   // the tool the chosen glass is under; kept, faded, while no tool is chosen
-    @Environment(\.chrome) private var chrome
+    @Environment(\.buttonSize) private var buttonSize
 
     var body: some View {
         let m = MarkBar.metrics
-        GlassEffectContainer(spacing: 8) {
+        GlassGroup(spacing: 8) {
             VStack(spacing: 0) {
                 piece("toggle") {
                     RailPart(help: model.railOpen ? "Hide Markup Tools (⇧⌘A)" : "Show Markup Tools (⇧⌘A)") { model.toggleRail() } label: {
@@ -111,8 +111,8 @@ struct ToolRail: View {
                         }
                         /* the chosen tool marked whether its settings' rail is beside it or not */
                         .background(alignment: .top) {
-                            ChosenGlass().frame(width: chrome.size - 4, height: chrome.size - 4).frame(width: chrome.size, height: chrome.size)
-                                .offset(y: CGFloat(glassAt) * chrome.size)
+                            ChosenGlass().frame(width: buttonSize.size - 4, height: buttonSize.size - 4).frame(width: buttonSize.size, height: buttonSize.size)
+                                .offset(y: CGFloat(glassAt) * buttonSize.size)
                                 .opacity(model.tool == nil ? 0 : 1)
                                 .animation(.easeOut(duration: 0.15 * MarkBar.slow), value: model.tool == nil)
                                 .allowsHitTesting(false)
@@ -126,10 +126,10 @@ struct ToolRail: View {
                     }
                     if let tool = model.tool {
                         /* the selection bar's line between its colours and its kinds, turned upright */
-                        piece("line") { Divider().frame(width: m.line).frame(width: chrome.size).padding(.top, 4).padding(.bottom, 6) }
+                        piece("line") { Divider().frame(width: m.line).frame(width: buttonSize.size).padding(.top, 4).padding(.bottom, 6) }
                         ForEach(tool.tones, id: \.self) { t in
                             piece("tone-" + t.rawValue) {
-                                RailPart(help: t.title, height: chrome.size - 6) { model.setStyle(tool) { $0.tone = t } } label: { ToneDot(tone: t, chosen: model.style(tool).tone == t, pen: tool != .note) }
+                                RailPart(help: t.title, height: buttonSize.size - 6) { model.setStyle(tool) { $0.tone = t } } label: { ToneDot(tone: t, chosen: model.style(tool).tone == t, pen: tool != .note) }
                             }
                         }
                     }
@@ -141,13 +141,15 @@ struct ToolRail: View {
                 if model.railOpen, let tool = model.tool, tool.hasSettings {
                     ToolSettings(model: model, tool: tool)
                         .clipShape(Capsule())   // what comes or goes covered by the glass's edge as it grows or closes, never outside it
-                        .glassEffect((cardGlass ?? .regular).interactive(), in: Capsule())
-                        .glassEffectID("settings", in: glass)
+                        .rimmedGlass((cardGlass ?? .regular).interactive(), in: Capsule())
+                        .environment(\.glassRimmed, true)   // a glass of its own beside the rail
+                        .glassID("settings", in: glass)
                         .alignmentGuide(.chosenTool) { $0[VerticalAlignment.center] }
-                        .offset(x: -(chrome.size + 10))   // an alignment guide on.leading is not honoured here: moved by its width
+                        .offset(x: -(buttonSize.size + 10))   // an alignment guide on.leading is not honoured here: moved by its width
                 }
             }
         }
+        .glassGroupRim()
     }
     @Environment(\.cardGlass) private var cardGlass
     private func icon(_ t: Tool) -> some View {
@@ -169,11 +171,10 @@ extension View {
 }
 private struct GlassPiece: ViewModifier {
     let id: String, group: String, namespace: Namespace.ID
-    @Environment(\.cardGlass) private var glass
     func body(content: Content) -> some View {
-        content.glassEffect((glass ?? .regular).interactive(), in: Capsule())
-            .glassEffectID(id, in: namespace)
-            .glassEffectUnion(id: group, namespace: namespace)
+        content.appGlass(in: Capsule(), interactive: true)
+            .glassID(id, in: namespace)
+            .glassUnion(id: group, namespace: namespace)
     }
 }
 
@@ -181,9 +182,9 @@ private struct GlassPiece: ViewModifier {
 struct RailSymbol: View {
     let name: String
     var weight: Font.Weight? = nil   // a tool's width shown on its icon
-    @Environment(\.chrome) private var chrome   // the window's 15 regular, as the Mac's toolbars; else the bar's 13 semibold
+    @Environment(\.buttonSize) private var buttonSize   // the window's 15 regular, as the Mac's toolbars; else the bar's 13 semibold
     var body: some View {
-        Image(systemName: name).font(chrome.symbol.map { .system(size: $0, weight: weight ?? .regular) } ?? .system(size: MarkBar.metrics.symbol, weight: weight ?? MarkBar.metrics.weight)).foregroundStyle(.primary)
+        Image(systemName: name).font(buttonSize.symbol.map { .system(size: $0, weight: weight ?? .regular) } ?? .system(size: MarkBar.metrics.symbol, weight: weight ?? MarkBar.metrics.weight)).foregroundStyle(.primary)
     }
 }
 
@@ -202,9 +203,9 @@ private struct ChosenGuide: ViewModifier {
 struct ToolSettings: View {
     @ObservedObject var model: SidebarModel
     let tool: Tool
-    @Environment(\.chrome) private var chrome
+    @Environment(\.buttonSize) private var buttonSize
     var body: some View {
-        let s = model.style(tool), h = chrome.size - 6
+        let s = model.style(tool), h = buttonSize.size - 6
         VStack(spacing: 0) {
             if tool == .area {
                 ForEach(ShapeKind.allCases) { k in
@@ -228,7 +229,7 @@ struct ToolSettings: View {
                 RailPart(help: LocalizedStringResource("No Fill", comment: "A shape's fill: its outline alone"), chosen: !s.fill, height: h) { model.setStyle(tool) { $0.fill = false } } label: { RailSymbol(name: s.shape.symbol) }
                 RailPart(help: LocalizedStringResource("Tinted", comment: "A shape's fill: its colour's tint inside"), chosen: s.fill, height: h) { model.setStyle(tool) { $0.fill = true } } label: {
                     ZStack {
-                        Image(systemName: s.shape.symbol + ".fill").font(.system(size: chrome.symbol ?? MarkBar.metrics.symbol)).foregroundStyle(Color(nsColor: s.tone.color).opacity(0.6))
+                        Image(systemName: s.shape.symbol + ".fill").font(.system(size: buttonSize.symbol ?? MarkBar.metrics.symbol)).foregroundStyle(Color(nsColor: s.tone.color).opacity(0.6))
                         RailSymbol(name: s.shape.symbol)
                     }
                 }
@@ -236,7 +237,7 @@ struct ToolSettings: View {
         }
         .padding(.vertical, 3)
     }
-    private var line: some View { Divider().frame(width: MarkBar.metrics.line).frame(width: chrome.size).padding(.vertical, 5) }
+    private var line: some View { Divider().frame(width: MarkBar.metrics.line).frame(width: buttonSize.size).padding(.vertical, 5) }
     static let widthTitle: [LocalizedStringResource] = [
         LocalizedStringResource("Thin", comment: "A line's width"), LocalizedStringResource("Medium", comment: "A line's width"), LocalizedStringResource("Thick", comment: "A line's width"),
     ]
@@ -246,14 +247,14 @@ struct ToolSettings: View {
 struct RailPart<Label: View>: View {
     let help: LocalizedStringResource
     var chosen = false
-    var height: CGFloat? = nil   // nil, the place's button size (Chrome)
+    var height: CGFloat? = nil   // nil, the place's button size (ButtonSize)
     var drawsChosen = true   // false where one chosen ground moves behind the parts (the tools)
     let action: () -> Void
     @ViewBuilder let label: () -> Label
     @State private var over = false
-    @Environment(\.chrome) private var chrome
+    @Environment(\.buttonSize) private var buttonSize
     var body: some View {
-        Button(action: action) { label().frame(width: chrome.size, height: height ?? chrome.size).contentShape(Rectangle()) }
+        Button(action: action) { label().frame(width: buttonSize.size, height: height ?? buttonSize.size).contentShape(Rectangle()) }
             .buttonStyle(BarFill(over: over, chosen: chosen && drawsChosen))
             .onHover { over = $0 }
             .help(Text(help))

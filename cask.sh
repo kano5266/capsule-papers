@@ -20,7 +20,7 @@ cask "capsule-papers" do
   homepage "https://github.com/$REPO"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :golden_gate"
+  depends_on macos: ">= :sequoia"
 
   app "Capsule Papers.app"
   binary "#{appdir}/Capsule Papers.app/Contents/MacOS/papers-cli", target: "papers"

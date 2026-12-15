@@ -21,8 +21,10 @@ protocol VimHost: AnyObject {
   /// nil leaves that axis where it is.
   func scrollTo(_ x: Double?, _ y: Double?)
   func scrollToOffset(_ offset: Int, _ margin: Double)
-  func undoChange()
-  func redoChange()
+  /// false when there was no step to undo.
+  func undoChange() -> Bool
+  /// false when there was no step to redo.
+  func redoChange() -> Bool
   /// The search's matches as [location, length] pairs.
   func highlight(_ flat: [Int])
   func openPrompt(prefix: String, value: String, description: String)
@@ -50,8 +52,8 @@ final class GoneHost: VimHost {
   func scrollInfo() -> [Double] { [0, 0, 0, 0, 0, 0] }
   func scrollTo(_ x: Double?, _ y: Double?) {}
   func scrollToOffset(_ offset: Int, _ margin: Double) {}
-  func undoChange() {}
-  func redoChange() {}
+  func undoChange() -> Bool { false }
+  func redoChange() -> Bool { false }
   func highlight(_ flat: [Int]) {}
   func openPrompt(prefix: String, value: String, description: String) {}
   func setPromptValue(_ value: String) {}
@@ -996,10 +998,11 @@ final class Editor {
   /* ---------- the constructor's statics ---------- */
 
   /* undo and redo are the view's; the cursor goes to where the change began, as vim's */
-  private func runHistory(_ undo: Bool) {
+  @discardableResult func runHistory(_ undo: Bool) -> Bool {
     curOp?.changeStart = nil
-    if undo { host.undoChange() } else { host.redoChange() }
+    let stepped = undo ? host.undoChange() : host.redoChange()
     if let start = curOp?.changeStart { setRanges([ORange(anchor: start, head: start)], 0) }
+    return stepped
   }
   private func lineIndentation(_ offset: Int) -> String {
     let pos = posFromIndex(offset)

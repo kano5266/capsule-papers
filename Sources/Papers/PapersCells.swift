@@ -12,7 +12,12 @@ final class TitleCellView: NSTableCellView {
   private let icon = NSImageView()
   private let name = NSTextField(labelWithString: "")
   private let doubt = NSImageView()
-  private let row = NSStackView()
+  /* the system's disclosure button where an outline view draws its own: 13 wide, the title after it, a file's row 16 in */
+  let arrow: NSButton = TitleCellView.outline.makeView(withIdentifier: NSOutlineView.disclosureButtonIdentifier, owner: nil) as? NSButton ?? NSButton()
+  /* an outline view's own disclosure button, the one it draws; it makes one for anyone who asks */
+  private static let outline = NSOutlineView()
+  private var lead: CGFloat = TitleCellView.room
+  private static let room: CGFloat = 13, indent: CGFloat = 16, gap: CGFloat = 5
   /* the dot and the bubble drawn again as Settings' Colour changes: they read the colour only when drawn */
   private static let cells = NSHashTable<TitleCellView>.weakObjects()
   private static var colourWatch: NSKeyValueObservation?
@@ -37,19 +42,40 @@ final class TitleCellView: NSTableCellView {
     chat.contentTintColor = Self.chatTint
     chat.toolTip = String(localized: "A reply in Chat you haven't seen")
     name.lineBreakMode = .byTruncatingTail
-    name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    for v in [dot, chat, retracted, icon, name, doubt] as [NSView] { row.addArrangedSubview(v) }
-    row.orientation = .horizontal
-    row.spacing = 5
-    row.alignment = .centerY
-    row.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(row)
+    for v in [dot, chat, retracted, icon, name, doubt] as [NSView] { addSubview(v) }
     textField = name
-    NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-                                 row.centerYAnchor.constraint(equalTo: centerYAnchor), dot.widthAnchor.constraint(equalToConstant: 7),
-                                 dot.heightAnchor.constraint(equalToConstant: 7)])
+    arrow.setAccessibilityRole(.disclosureTriangle)   /* outside an outline view the button says AXUnknown */
+    addSubview(arrow)
+  }
+
+  /* laid out by frames, with no stack and no constraints: a table's jump to a far row takes every row view out of the
+     window and puts reused ones back, and each view held by constraints is registered again with the layout engine */
+  override func layout() {
+    super.layout()
+    let mid = bounds.height / 2
+    let a = arrow.intrinsicContentSize.height
+    arrow.frame = backingAlignedRect(arrow.frame(forAlignmentRect: NSRect(x: 0, y: mid - a / 2 - 1, width: Self.room, height: a)), options: .alignAllEdgesNearest)
+    let shown = ([dot, chat, retracted, icon, name, doubt] as [NSView]).filter { !$0.isHidden }
+    func size(_ v: NSView) -> NSSize { v === dot ? NSSize(width: 7, height: 7) : v.intrinsicContentSize }
+    let others = shown.filter { $0 !== name }.reduce(0) { $0 + size($1).width } + Self.gap * CGFloat(max(shown.count - 1, 0))
+    var x = lead
+    for v in shown {
+      var s = size(v)
+      if v === name { s.width = max(0, min(s.width, bounds.width - lead - others)) }
+      /* by its alignment rectangle, as a stack places it: a text field's frame reaches past its text */
+      v.frame = backingAlignedRect(v.frame(forAlignmentRect: NSRect(x: x, y: mid - s.height / 2, width: s.width, height: s.height)), options: .alignAllEdgesNearest)
+      x += s.width + Self.gap
+    }
   }
   required init?(coder: NSCoder) { fatalError() }
+
+  func shape(file: Bool, opens: Bool, open: Bool) {
+    lead = Self.room + (file ? Self.indent : 0)
+    needsLayout = true
+    arrow.isHidden = !opens
+    arrow.state = open ? .on : .off
+    arrow.setAccessibilityValue(open ? 1 : 0)
+  }
 
   func show(_ r: Row, new: Bool, chat unseen: Bool = false, doubt d: LibraryInfo.Doubt?) {
     chat.isHidden = !unseen || r.file != nil
@@ -72,6 +98,7 @@ final class TitleCellView: NSTableCellView {
     name.toolTip = r.title
     doubt.isHidden = d == nil
     doubt.toolTip = d.map { String(localized: "Looks like “\($0.title ?? $0.id)” (\($0.id))") }
+    needsLayout = true
   }
 
   private final class DotView: NSView {

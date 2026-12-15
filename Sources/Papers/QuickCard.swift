@@ -126,13 +126,17 @@ import SwiftUI
 
   /* a page the live view shows: its index and where it lies in the view, from the top left */
   struct Piece: Sendable { let index: Int; let rect: CGRect }
+  /* found by where the pages round the current one lie: on macOS 26 visiblePages is empty until PDFKit has drawn (macOS
+     26.6) */
   private func pieces() -> [Piece] {
     let pdf = popup.pdf
-    guard let doc = pdf.document else { return [] }
-    return pdf.visiblePages.compactMap { page in
+    guard let doc = pdf.document, doc.pageCount > 0 else { return [] }
+    let from = max(0, (pdf.currentPage.map { doc.index(for: $0) } ?? 0) - 1)
+    return (from..<min(doc.pageCount, from + 4)).compactMap { i in
+      guard let page = doc.page(at: i) else { return nil }
       let r = pdf.convert(page.bounds(for: pdf.displayBox), from: page)
       guard r.intersects(pdf.bounds) else { return nil }
-      return Piece(index: doc.index(for: page), rect: CGRect(x: r.minX, y: pdf.isFlipped ? r.minY : pdf.bounds.height - r.maxY, width: r.width, height: r.height))
+      return Piece(index: i, rect: CGRect(x: r.minX, y: pdf.isFlipped ? r.minY : pdf.bounds.height - r.maxY, width: r.width, height: r.height))
     }
   }
 
@@ -181,11 +185,8 @@ import SwiftUI
     guard let page = pdf.document?.page(at: 0), let sv = pdf.subviews.lazy.compactMap({ $0 as? NSScrollView }).first, sv.magnification > 0 else { return }
     let r = pdf.convert(page.bounds(for: pdf.displayBox), from: page), off = (pdf.bounds.height - r.maxY) / sv.magnification
     guard abs(off) > 0.01 else { return }
-    let clip = sv.contentView
-    var o = clip.bounds.origin
-    o.y += clip.isFlipped ? off : -off
-    clip.scroll(to: o)
-    sv.reflectScrolledClipView(clip)
+    sv.contentView.scroll(to: sv.origin(x: sv.contentView.bounds.origin.x, topDepth: sv.topDepth + off))
+    sv.reflectScrolledClipView(sv.contentView)
   }
 
   /* the glass under the pages: PDFKit makes its scroll view a turn after the document is set (Reader.restyle) */
@@ -237,7 +238,7 @@ private struct QuickCardShown: View {
   @ObservedObject var model: QuickCard.Model
   let look: NSView
   var body: some View {
-    FloatingCard(shown: model.on, caption: Text(model.name), captionOnTop: true) {
+    FloatingCard(shown: model.on, caption: Text(model.name), captionPlace: .above) {
       ZStack(alignment: .top) {
         if model.pdf { Color.clear } else { QuickCardPage(view: look) }
         if let still = model.still { Image(nsImage: still).resizable() }

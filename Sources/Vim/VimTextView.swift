@@ -64,6 +64,13 @@ final class VimUndoManager: UndoManager {
     if canRedo { super.redo() }
     view?.breakUndoCoalescing()
   }
+  /// One undo or redo, as undo() and redo() take it; false when there was no step to take.
+  func step(undo: Bool) -> Bool {
+    cut()
+    let stepped = undo ? canUndo : canRedo
+    if undo { self.undo() } else { self.redo() }
+    return stepped
+  }
 }
 
 /// A plain-text NSTextView with vim's keys: `attachVim()` turns them on. It is its text storage's delegate and its own

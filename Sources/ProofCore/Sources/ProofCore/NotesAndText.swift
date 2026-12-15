@@ -141,21 +141,26 @@ extension PageText {
     public static func readStyles(_ doc: PDFDocument, data: Data) {
         readStyles(doc, file: { CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init) })
     }
+    /* the file's texts found first, and PDFKit's annotations read only on their pages: reading every page's held the
+       main thread as a paper opened in a tab */
     private static func readStyles(_ doc: PDFDocument, file parse: () -> CGPDFDocument?) {
-        let texts = (0..<doc.pageCount).map { doc.page(at: $0)?.annotations.compactMap { $0 as? PageText } ?? [] }
-        guard texts.contains(where: { !$0.isEmpty }), let file = parse() else { return }
-        for (i, mine) in texts.enumerated() where !mine.isEmpty {
+        guard let file = parse() else { return }
+        for i in 0..<min(doc.pageCount, file.numberOfPages) {
             var annots: CGPDFArrayRef?
             guard let page = file.page(at: i + 1)?.dictionary, CGPDFDictionaryGetArray(page, "Annots", &annots), let annots else { continue }
+            var styles: [(box: CGRect, font: NSFont, color: NSColor?)] = []
             for j in 0..<CGPDFArrayGetCount(annots) {
                 var d: CGPDFDictionaryRef?, sub: UnsafePointer<CChar>?, r: CGPDFArrayRef?
                 guard CGPDFArrayGetDictionary(annots, j, &d), let d, CGPDFDictionaryGetName(d, "Subtype", &sub), let sub, String(cString: sub) == "FreeText",
                       CGPDFDictionaryGetArray(d, "Rect", &r), let r, CGPDFArrayGetCount(r) == 4, let style = appearance(d) else { continue }
                 var n = [CGPDFReal](repeating: 0, count: 4)
                 for k in 0..<4 { CGPDFArrayGetNumber(r, k, &n[k]) }
-                let box = CGRect(x: min(n[0], n[2]), y: min(n[1], n[3]), width: abs(n[2] - n[0]), height: abs(n[3] - n[1]))
-                for a in mine where abs(a.bounds.minX - box.minX) < 0.01 && abs(a.bounds.minY - box.minY) < 0.01 && abs(a.bounds.width - box.width) < 0.01 {
-                    a.font = style.font; if let c = style.color { a.fontColor = c }
+                styles.append((CGRect(x: min(n[0], n[2]), y: min(n[1], n[3]), width: abs(n[2] - n[0]), height: abs(n[3] - n[1])), style.font, style.color))
+            }
+            guard !styles.isEmpty, let mine = doc.page(at: i)?.annotations.compactMap({ $0 as? PageText }), !mine.isEmpty else { continue }
+            for s in styles {
+                for a in mine where abs(a.bounds.minX - s.box.minX) < 0.01 && abs(a.bounds.minY - s.box.minY) < 0.01 && abs(a.bounds.width - s.box.width) < 0.01 {
+                    a.font = s.font; if let c = s.color { a.fontColor = c }
                 }
             }
         }

@@ -9,10 +9,9 @@ struct TabChip: View {
   let close: () -> Void
   /* a tab chosen, by a click or a key, in every app: lit in place, never sliding across the tabs between */
   static let choose = Animation.easeOut(duration: 0.15)
-  @Environment(\.colorScheme) private var scheme
   var body: some View {
     ZStack {
-      Text(title).font(.system(size: 12.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
+      Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
         .foregroundStyle(on || over ? .primary : .secondary)
         .padding(.horizontal, on || over ? Frame.tabInset : quietInset)
       HStack {
@@ -25,15 +24,7 @@ struct TabChip: View {
       .padding(.leading, Frame.tabCloseInset(height))
     }
     .frame(maxWidth: .infinity).frame(height: height)
-    .background {
-      if on {
-        Capsule().fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
-          .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
-          .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
-      } else if over {
-        Capsule().fill(Color.primary.opacity(scheme == .dark ? 0.08 : 0.06))
-      }
-    }
+    .tabGround(on: on, over: over)
     .overlay(alignment: .leading) { if ruled { Rectangle().fill(.separator).frame(width: 1, height: Frame.tabRule) } }
     .contentShape(Capsule())
     .zIndex(on ? 1 : 0)
@@ -205,6 +196,7 @@ private struct TabDragging<ID: Hashable>: ViewModifier {
           ended(id, drag.out && leaves ? NSEvent.mouseLocation : nil)
         })
       .allowsWindowActivationEvents()   // a tab in a window behind is dragged, as Safari's, not the window under it
+      .titleBarContent()
   }
 }
 extension View {
@@ -487,7 +479,6 @@ struct FileTabs<ID: Hashable>: View {
   let take: ([ID], ID?) -> Void
   @State private var hovered: ID?
   @StateObject private var drag = TabDrag<ID>()
-  @Environment(\.cardGlass) private var glass
 
   var body: some View {
     TabTrack(height: height) {
@@ -500,7 +491,7 @@ struct FileTabs<ID: Hashable>: View {
     }
     .onChange(of: drag.dragging) { _, on in if on { hovered = nil } }
     .padding(Frame.stripRim)
-    .background { Capsule().fill(.clear).glassEffect(glass ?? .regular, in: Capsule()) }
+    .tabTrackGround()
   }
 
   private func quiet(_ u: ID?) -> Bool { u != shown && u != hovered }
@@ -528,6 +519,33 @@ struct FileTabs<ID: Hashable>: View {
     guard !(inside && drag.dragging) else { return }
     withAnimation(.easeOut(duration: 0.1)) {
       if inside { hovered = u } else if hovered == u { hovered = nil }
+    }
+  }
+}
+
+extension View {
+  /// A tab's own ground: raised while it is shown, the pointer's fill while it is under it
+  func tabGround(on: Bool, over: Bool) -> some View { modifier(TabGround(on: on, over: over)) }
+  /// The capsule behind a window's tabs, every strip's: the app's glass
+  func tabTrackGround() -> some View { modifier(TabTrackGround()) }
+}
+private struct TabTrackGround: ViewModifier {
+  func body(content: Content) -> some View {
+    content.background { Capsule().fill(.clear).appGlass(in: Capsule()) }
+  }
+}
+private struct TabGround: ViewModifier {
+  let on: Bool, over: Bool
+  @Environment(\.colorScheme) private var scheme
+  func body(content: Content) -> some View {
+    content.background {
+      if on {
+        Capsule().fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
+          .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
+          .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
+      } else if over {
+        Capsule().fill(Color.primary.opacity(scheme == .dark ? 0.08 : 0.06))
+      }
     }
   }
 }

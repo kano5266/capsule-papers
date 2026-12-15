@@ -36,7 +36,7 @@ cd "$(dirname "$0")"
 command -v swiftc >/dev/null || { echo "swiftc is missing: xcode-select --install" >&2; exit 1; }
 case "$1" in ""|install|release) ;; *) echo "./build.sh [install | release]" >&2; exit 2 ;; esac
 VERSION=$(cat VERSION); BUILD=$(git rev-list --count HEAD 2>/dev/null || echo 1)
-APP=".build/Capsule Papers.app"; ID=io.github.kano5266.capsule-papers; TARGET=arm64-apple-macosx27.0
+APP=".build/Capsule Papers.app"; ID=io.github.kano5266.capsule-papers; TARGET=arm64-apple-macosx15.0
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/en.lproj"
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 # SwaTex's two modules, static libraries; SwaTexBundle.swift stands in for the resource bundle Swift Package Manager
@@ -59,7 +59,7 @@ cp Resources/sites.json Resources/vim.js Resources/adapter.js Resources/vim.LICE
 cp -R Resources/live Resources/Fonts "$R/"
 if xcrun --find actool >/dev/null 2>&1; then
   # whole paths: actool may answer from a service started in another folder, which reads a relative path against its own
-  xcrun actool "$PWD/Resources/Papers.icon" --compile "$PWD/$R" --platform macosx --minimum-deployment-target 27.0 \
+  xcrun actool "$PWD/Resources/Papers.icon" --compile "$PWD/$R" --platform macosx --minimum-deployment-target 15.0 \
     --app-icon Papers --output-partial-info-plist "$O/icon.plist" >/dev/null
 else
   [ "$1" = release ] && { echo "actool is missing (the full Xcode's): a release needs the icon" >&2; exit 1; }
@@ -86,7 +86,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconName</key><string>Papers</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
-  <key>LSMinimumSystemVersion</key><string>27.0</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
@@ -111,7 +111,7 @@ extension() {
   <key>CFBundlePackageType</key><string>XPC!</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
-  <key>LSMinimumSystemVersion</key><string>27.0</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSExtension</key><dict>
     <key>NSExtensionPointIdentifier</key><string>com.apple.Safari.web-extension</string>
     <key>NSExtensionPrincipalClass</key><string>PapersExtension.Handler</string>

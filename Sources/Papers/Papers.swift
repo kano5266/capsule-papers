@@ -16,7 +16,7 @@ import PapersCore
   var body: some Scene {
     Window(Text(verbatim: "Papers"), id: "papers") {   /* the app's name, never translated */
       Group {
-        if let shelf = libraries.shelf { LibraryWindow(tabs: shelf.tabs).dropLayer().environmentObject(shelf).id(ObjectIdentifier(shelf)) } else { Welcome() }
+        if let shelf = libraries.shelf { LibraryWindow(tabs: shelf.tabs).dropLayer().environment(shelf).id(ObjectIdentifier(shelf)) } else { Welcome() }
       }
         /* above the window's views, not on their bodies: a view reads the environment set over it, not on itself */
         .modifier(TintedGlassRoot())   /* every button on the app colour's glass, the reader's as the library's */
@@ -34,7 +34,7 @@ import PapersCore
 }
 
 struct LibraryCommands: Commands {
-  @ObservedObject var shelf: Shelf
+  var shelf: Shelf
   @ObservedObject var tabs: ReaderTabs   /* the reader's commands dimmed while the library is shown */
   @FocusedObject private var window: WindowActions?   /* nil unless the library window is in front */
   @ObservedObject private var chat = ChatSwitch.shared

@@ -479,12 +479,12 @@ extension Vim {
   }
   func action_undo(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     cm.operation {
-      repeatFn(cm, Editor.commands["undo"]!, actionArgs.repeat ?? 0)()
+      repeatFn(cm, { $0.runHistory(true) }, actionArgs.repeat ?? 0)()
       cm.setCursor(clipCursorToContent(cm, cm.getCursor("start")))
     }
   }
   func action_redo(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
-    repeatFn(cm, Editor.commands["redo"]!, actionArgs.repeat ?? 0)()
+    repeatFn(cm, { $0.runHistory(false) }, actionArgs.repeat ?? 0)()
   }
   func action_setRegister(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     vim.inputState.registerName = actionArgs.selectedCharacter

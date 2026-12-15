@@ -99,14 +99,16 @@ public enum People {
     return aa != ab ? aa > ab : a < b
   }
 
-  /// `progress`: the papers gone through and how many, told every five hundred.
-  public static func index(_ papers: [Paper], memos: [String] = [], starred: Set<String> = [], progress: ((Int, Int) -> Void)? = nil) -> [Person] {
-    var byID: [String: (spellings: [String: Name], keys: [String], years: [Int], tags: [String: Int], co: [String: Int])] = [:]
+  private typealias Gathered = (spellings: [String: Name], keys: [String], years: [Int], tags: [String: Int], co: [String: Int])
+
+  /* the papers newest first, as a person's papers are listed; `only`, the people to gather, else everyone */
+  private static func gather(_ papers: [Paper], only: Set<String>? = nil, progress: ((Int, Int) -> Void)? = nil) -> [String: Gathered] {
+    var byID: [String: Gathered] = [:]
     for (n, p) in papers.sorted(by: { ($0.year, $0.key) > ($1.year, $1.key) }).enumerated() {
       if let progress, n % 500 == 0 { progress(n, papers.count) }
       let authors = p.entry.names.compactMap(parse)
       let ids = Set(authors.map(\.id))
-      for a in authors {
+      for a in authors where only.map({ $0.contains(a.id) }) ?? true {
         var r = byID[a.id] ?? ([:], [], [], [:], [:])
         r.spellings[a.shown] = a
         if !r.keys.contains(p.key) {
@@ -118,22 +120,67 @@ public enum People {
         byID[a.id] = r
       }
     }
+    return byID
+  }
+  /// The people whose memo is not the same file in `a` and `b`.
+  public static func memoChanged(_ a: [String], _ b: [String]) -> Set<String> {
+    let x = memoFiles(a), y = memoFiles(b)
+    return Set(x.keys).union(y.keys).filter { x[$0] != y[$0] }
+  }
+  private static func memoFiles(_ memos: [String]) -> [String: String] {
     var memoOf: [String: String] = [:]
     for file in memos where file.lowercased().hasSuffix(".md") {
       if let id = parse(String(file.dropLast(3)))?.id { memoOf[id] = file }
     }
-    return byID.map { id, r in
-      let spellings = r.spellings.keys.sorted(by: fuller), fullest = spellings.first.flatMap { r.spellings[$0] }
-      return Person(id: id, name: spellings.first ?? id, family: fullest?.family ?? "", given: fullest?.given ?? [],
-                    written: fullest?.written ?? "", spellings: spellings, papers: r.keys,
-                    years: r.years.isEmpty ? nil : r.years.min()!...r.years.max()!,
-                    tags: r.tags.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { ($0.key, $0.value) },
-                    coauthors: r.co.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { ($0.key, $0.value) },
-                    memo: memoOf[id], starred: starred.contains(id))
+    return memoOf
+  }
+  private static func person(_ id: String, _ r: Gathered, memo: String?, starred: Bool) -> Person {
+    let spellings = r.spellings.keys.sorted(by: fuller), fullest = spellings.first.flatMap { r.spellings[$0] }
+    return Person(id: id, name: spellings.first ?? id, family: fullest?.family ?? "", given: fullest?.given ?? [],
+                  written: fullest?.written ?? "", spellings: spellings, papers: r.keys,
+                  years: r.years.isEmpty ? nil : r.years.min()!...r.years.max()!,
+                  tags: r.tags.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { ($0.key, $0.value) },
+                  coauthors: r.co.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { ($0.key, $0.value) },
+                  memo: memo, starred: starred)
+  }
+  /* the people's order: by surname, then name, then id */
+  private static func order(_ p: Person) -> (String, String, String) { (Search.fold(surname(p.name)), p.name, p.id) }
+  private static func before(_ a: (String, String, String), _ b: (String, String, String)) -> Bool { a < b }
+
+  /// `progress`: the papers gone through and how many, told every five hundred.
+  public static func index(_ papers: [Paper], memos: [String] = [], starred: Set<String> = [], progress: ((Int, Int) -> Void)? = nil) -> [Person] {
+    let memoOf = memoFiles(memos)
+    return gather(papers, progress: progress).map { id, r in person(id, r, memo: memoOf[id], starred: starred.contains(id)) }
+      .map { (order($0), $0) }
+      .sorted { before($0.0, $1.0) }
+      .map(\.1)
+  }
+
+  /// The people as `index` would make them after the papers `changed` became what `paper` gives (nil, gone), `was` what
+  /// they were: only the people those papers name, before or after, made again from their own papers. `also`: people to
+  /// make again though no paper of theirs changed (their star, their memo).
+  public static func updated(_ people: [Person], byID: [String: Person], changed: Set<String>, was: [String: Paper],
+                             paper: (String) -> Paper?, memos: [String], starred: Set<String>, also: Set<String> = []) -> (people: [Person], made: [Person], gone: Set<String>) {
+    func ids(_ p: Paper?) -> Set<String> { Set((p?.entry.names ?? []).compactMap(parse).map(\.id)) }
+    let now = Dictionary(uniqueKeysWithValues: changed.map { ($0, paper($0)) })
+    var touched = also
+    for k in changed { touched.formUnion(ids(was[k])); touched.formUnion(ids(now[k] ?? nil)) }
+    guard !touched.isEmpty else { return (people, [], []) }
+    var keys = Set<String>()
+    for id in touched { keys.formUnion(byID[id]?.papers ?? []) }
+    keys.subtract(changed)
+    let theirs = keys.compactMap(paper) + changed.compactMap { now[$0] ?? nil }
+    let memoOf = memoFiles(memos)
+    let made = gather(theirs, only: touched).map { id, r in person(id, r, memo: memoOf[id], starred: starred.contains(id)) }
+    let gone = touched.subtracting(made.map(\.id))
+    var list = people.filter { !touched.contains($0.id) }
+    for p in made {
+      let o = order(p)
+      var lo = 0, hi = list.count
+      while lo < hi { let mid = (lo + hi) / 2; if before(order(list[mid]), o) { lo = mid + 1 } else { hi = mid } }
+      list.insert(p, at: lo)
     }
-    .map { (Search.fold(surname($0.name)), $0) }
-    .sorted { ($0.0, $0.1.name) < ($1.0, $1.1.name) }
-    .map(\.1)
+    return (list, made, gone)
   }
 
   /* "von Kügelgen" sorts by K */

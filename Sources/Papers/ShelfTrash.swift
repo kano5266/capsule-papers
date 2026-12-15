@@ -3,54 +3,72 @@ import SwiftUI
 import PapersCore
 
 extension Shelf {
-  /* to the library's own Trash, so it can be put back whole on any device */
+  /* to the library's own Trash, so it can be put back whole on any device; made on the worker. Moving to the Trash and
+     restoring are each other's undo: each registers the other as it is asked, so the one run while an undo runs is the
+     undo manager's redo; what the other acts on is filled in once the worker has done this one. A file before its
+     paper: a paper's folder taken first would take with it a file restored along with it */
   func trash(_ key: String, _ file: String? = nil) { trash([(key, file)]) }
-  func trash(_ items: [(key: String, file: String?)]) {
-    var gone: [TrashItem] = []
-    for (key, file) in items {
-      do { gone.append(try library.trash(key, file: file)) } catch { notice = String(localized: "\(file ?? key) could not be moved to the Trash: \(error.localizedDescription)") }
+  func trash(_ items: [(key: String, file: String?)], folders: [String] = []) {
+    guard !(items.isEmpty && folders.isEmpty) else { return }
+    let gone = Handed(Box<[TrashItem]>([]))
+    named(items.count + folders.count == 1 ? String(localized: "Move to Trash") : inflected("Move ^[\(items.count + folders.count) Item](inflect: true) to Trash")) { s in
+      s.restore(gone.value.items)
     }
-    reload()
-    guard !gone.isEmpty, let um = undoManager else { return }
-    um.registerUndo(withTarget: self) { s in
-      /* redone, what came back goes again under the key it came back with: one taken since gives it another */
-      var back: [(key: String, file: String?)] = []
-      for t in gone.sorted(by: { ($0.kind == .paper ? 0 : 1) < ($1.kind == .paper ? 0 : 1) }) {
-        guard let under = try? s.library.restore(t) else { continue }
-        back.append((under, t.file.map { under == t.key ? $0 : $0.replacingOccurrences(of: t.key, with: under) }))
+    onWorker(Set(items.map(\.key) + folders), { library in
+      var moved: [TrashItem] = [], failed: [(what: String, why: String)] = []
+      for (key, file) in items.sorted(by: { ($0.file == nil ? 1 : 0) < ($1.file == nil ? 1 : 0) }) {
+        do { moved.append(try library.trash(key, file: file)) } catch { failed.append((file ?? key, error.localizedDescription)) }
       }
-      s.reload()
-      if let k = back.first?.key { s.select(k) }
-      s.trashAgain(back)
+      for name in folders {
+        do { moved.append(try library.trashFolder(name)) } catch { failed.append((name, error.localizedDescription)) }
+      }
+      return (moved, failed)
+    }) { [weak self] result in
+      guard let self, case .success(let (moved, failed)) = result else { return }
+      gone.value.items = moved
+      for f in failed { self.notice = String(localized: "\(f.what) could not be moved to the Trash: \(f.why)") }
     }
-    um.setActionName(gone.count == 1 ? String(localized: "Move to Trash") : inflected("Move ^[\(gone.count) Item](inflect: true) to Trash"))
   }
-  /* redo: registered while an undo runs, so the undo manager takes it as the redo */
-  func trashAgain(_ items: [(key: String, file: String?)]) {
+  /* a paper before its files, which come back into the key it came back under: one taken since gives it another. The
+     paper shown once it is back when Move to Trash is undone */
+  func restore(_ items: [TrashItem]) {
+    guard !items.isEmpty else { return }
+    let back = Handed(Box<(papers: [(key: String, file: String?)], folders: [String])>(([], [])))
+    let shows = undoManager?.isUndoing == true
+    named(String(localized: "Restore")) { s in s.trash(back.value.items.papers, folders: back.value.items.folders) }
+    onWorker(nil, { library in
+      var papers: [(key: String, file: String?)] = [], folders: [String] = [], failed: [TrashItem] = [], under: [String: String] = [:]
+      for t in items.sorted(by: { ($0.kind == .paper ? 0 : 1) < ($1.kind == .paper ? 0 : 1) }) {
+        do {
+          let k = try library.restore(t, into: t.kind == .file ? under[t.key] : nil)
+          switch t.kind {
+          case .paper: under[t.key] = k; papers.append((k, nil))
+          case .file: papers.append((k, t.file.map { k == t.key ? $0 : $0.replacingOccurrences(of: t.key, with: k) }))
+          case .folder: folders.append(k)
+          }
+        } catch { failed.append(t) }
+      }
+      return (papers, folders, failed)
+    }) { [weak self] result in
+      guard let self, case .success(let (papers, folders, failed)) = result else { return }
+      back.value.items = (papers, folders)
+      for t in failed { self.notice = t.kind == .file ? String(localized: "\(t.title) could not be restored: its paper is gone") : String(localized: "\(t.title) could not be restored.") }
+      if shows, let k = papers.first?.key { self.select(k) }
+    }
+  }
+  func restore(_ row: TrashRow, withFiles: Bool) { restore([row.item] + (withFiles ? (row.children ?? []).map(\.item) : [])) }
+  /* the action's name given only as it is first done: an undo or redo keeps the name of what it undoes */
+  private func named(_ name: String, _ undo: @escaping @MainActor (Shelf) -> Void) {
     guard let um = undoManager else { return }
-    um.registerUndo(withTarget: self) { s in s.trash(items) }
-  }
-  func restore(_ row: TrashRow, withFiles: Bool) {
-    guard let key = restore(row.item) else { return }
-    if withFiles { for f in row.children ?? [] { try? library.restore(f.item, into: key) } }
-    reload()
+    um.registerUndo(withTarget: self) { s in MainActor.assumeIsolated { undo(s) } }
+    if !um.isUndoing && !um.isRedoing { um.setActionName(name) }
   }
   func purge(_ row: TrashRow) {
-    for i in [row.item] + (row.children ?? []).map(\.item) { try? library.purge(i) }
-    reload()
+    let items = [row.item] + (row.children ?? []).map(\.item)
+    onWorker([], { library in for i in items { try? library.purge(i) } }) { _ in }
   }
-  @discardableResult func restore(_ item: TrashItem) -> String? {
-    defer { reload() }
-    do { return try library.restore(item) } catch {
-      notice = item.kind == .file ? String(localized: "\(item.title) could not be restored: its paper is gone") : String(localized: "\(item.title) could not be restored.")
-      return nil
-    }
-  }
-  func emptyTrash() { try? library.emptyTrash(); reload() }
-  func trashStray(_ name: String) {
-    try? library.trashFolder(name)
-    reload()
-  }
+  func emptyTrash() { onWorker([], { library in try? library.emptyTrash() }) { _ in } }
+  func trashStray(_ name: String) { trash([], folders: [name]) }
   /* ⌘⌫, as the Finder's; while a field is typed in, the keys are the field's (delete to the line's start) */
   func trashChosen() {
     if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable { editor.deleteToBeginningOfLine(nil); return }

@@ -39,7 +39,7 @@ Capsule Papers は Zotero の代わりとして、機能を削るところから
 
 ## 動作環境
 
-Apple シリコンを搭載した Mac と、macOS 27（Golden Gate）以降。
+Apple シリコンを搭載した Mac と、macOS 15（Sequoia）以降。
 
 ## インストール
 

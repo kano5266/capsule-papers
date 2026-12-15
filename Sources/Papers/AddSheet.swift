@@ -3,7 +3,7 @@ import SwiftUI
 import PapersCore
 
 struct AddSheet: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   @State var tags: [String]
   @State var files: [URL]
   let done: () -> Void
@@ -18,7 +18,7 @@ struct AddSheet: View {
     _tags = State(initialValue: tags); _files = State(initialValue: files); _text = State(initialValue: text); self.done = done
   }
 
-  /* a plain floating card (Frame.swift): its words 18 in, its buttons 8 from the edges, the field in a card's white */
+  /* a plain floating card (FloatingCard.swift): its words 18 in, its buttons 8 from the edges, the field in a card's white */
   var body: some View {
    VStack(alignment: .leading, spacing: 0) {
     VStack(alignment: .leading, spacing: 12) {

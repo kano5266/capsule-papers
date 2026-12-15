@@ -105,7 +105,7 @@ struct PagePillView: View {
     @Environment(\.cardGlass) private var glass
     @Environment(\.appColour) private var colour
     private var attention: Bool { model.kind == .attention }
-    private var fill: Glass {
+    private var fill: FrameGlass {
         switch model.kind {
         case .attention: model.strong ? TintedGlass.onGlass(colour) : TintedGlass.chosenGlass(colour)
         case .notice: .regular.tint(colour.tone.opacity(0.7))
@@ -127,21 +127,21 @@ struct PagePillView: View {
     private var symbolStyle: AnyShapeStyle { model.signalStrength == 2 ? AnyShapeStyle(signal) : words }
     private var symbol: String? { model.kind == .warning ? "exclamationmark.triangle.fill" : model.kind == .error ? "xmark.octagon.fill" : nil }
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
+        GlassGroup(spacing: 0) {
             ZStack(alignment: model.alignment) {
                 Color.clear
                 if !model.text.isEmpty {
                     HStack(spacing: 5) {
                         if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(symbolStyle) }
                         Text(model.text)
-                            .font(.system(size: 13, weight: .medium).monospacedDigit())
+                            .font(.body.weight(.semibold).monospacedDigit())
                             .contentTransition(model.rolls ? .numericText() : .opacity)
                             .lineLimit(1).fixedSize()
                     }
                         .foregroundStyle(words)
                         .padding(.horizontal, 14)
                         .frame(minWidth: model.minWidth, minHeight: PagePill.height, maxHeight: PagePill.height)
-                        .glassEffect(fill, in: Capsule())
+                        .rimmedGlass(fill, in: Capsule())
                 }
             }
             .padding(PagePill.margin)

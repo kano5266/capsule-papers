@@ -62,7 +62,7 @@ import PapersCore
 }
 
 struct InfoEditor: View {
-  @EnvironmentObject var shelf: Shelf
+  @Environment(Shelf.self) var shelf
   @ObservedObject var draft: InfoDraft
   @Environment(\.undoManager) private var undo
   @State private var showBib = false

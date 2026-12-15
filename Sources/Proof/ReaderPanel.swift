@@ -67,7 +67,7 @@ class ReaderPanel: NSObject {
         reader.onPane = { [weak self] p in self?.showPane(p) }
         reader.sidebarOpen = { [weak self] in self?.sidebarShown == true }
         reader.onSearchKey = { [weak self] in self?.askSearch() }
-        let pane = Pane(rawValue: UserDefaults.standard.integer(forKey: "pane")) ?? .contents
+        let pane = Pane.remembered
         reader.contents.show(pane)
         model.pane = pane
         model.choose = { [weak self] p in self?.choosePane(p) }
@@ -184,7 +184,7 @@ class ReaderPanel: NSObject {
         let b = ReaderPanel.asked
         if model.buttons != b { model.buttons = b }
         let can = reader.canMark
-        if !can, model.pane == .chat { choosePane(.contents) }
+        if !can, model.pane == .chat { choosePane(.first) }
         if model.canMark != can { model.canMark = can; if !can { reader.setTool(nil) } }
         file(marks: can)
         /* the inset only once the page is in its window at its size: Proof's window looks again a turn after it is made */
@@ -197,14 +197,9 @@ class ReaderPanel: NSObject {
         if let k = keep, abs(reader.barInset - was) > 0.5 { reader.keep(k) }
     }
     /// The scroll pocket, the band a toolbar gives the scroll view under it: AppKit sets it again as the page scrolls.
+    /// In a tab of Capsule Papers' it draws nothing (macOS 26.6 and 27.2).
     private var pocketWatched = false
     func pocketGone() {
-        guard let sv = reader.pdf.scroller else { return }
-        for v in sv.subviews where String(describing: type(of: v)) == "NSScrollPocket" && v.alphaValue != 0 { v.alphaValue = 0 }
-        guard !pocketWatched else { return }
-        pocketWatched = true
-        sv.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: sv.contentView, queue: .main) { [weak self] _ in self?.pocketGone() }
     }
    // ---------- search: /, Cmd+F, the header's search ----------
 
@@ -228,7 +223,7 @@ class ReaderPanel: NSObject {
         searching?.cancel(); searching = nil; searched = ""
         withAnimation(SidebarModel.glassMotion) { model.searching = false }; model.query = ""
         reader.endFind()
-        if model.pane == .results { choosePane(Pane(rawValue: UserDefaults.standard.integer(forKey: "pane")) ?? .contents) }
+        if model.pane == .results { choosePane(.remembered) }
         reader.backToPage()
     }
 

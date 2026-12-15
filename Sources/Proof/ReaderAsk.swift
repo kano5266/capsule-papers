@@ -4,6 +4,7 @@
 // pictures are kept and what Ask opens.
 import AppKit
 import PDFKit
+import ProofCore
 import SwiftUI
 
 enum ReaderAsk {
@@ -75,23 +76,22 @@ final class AskBar: NSView {
 
 struct AskGlassView: View {
     @ObservedObject var model: AskModel
-    @Environment(\.cardGlass) private var glass
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
+        GlassGroup(spacing: 0) {
             ZStack(alignment: .leading) {
                 Color.clear
                 if model.on {
                     Button { model.onAsk() } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "sparkle").font(.system(size: AskBar.size, weight: .semibold))
-                            Text("Ask").font(.system(size: AskBar.size, weight: .semibold))
+                            Text("Ask").font(.callout.weight(.semibold))
                         }
                         .padding(.horizontal, 8).frame(height: AskBar.height).contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Ask the Chat about the words selected"))
-                    .glassEffect((glass ?? .regular).interactive(), in: Capsule())
-                    .glassEffectTransition(.materialize)
+                    .appGlass(in: Capsule(), interactive: true)
+                    .glassTransition(.materialize)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -148,6 +148,34 @@ extension Reader {
 }
 
 /// The area's box: a dashed line in the app's colour on a faint wash of it, taking no click.
+extension Reader {
+    /// The words lit for a moment where they are, as the line \lv shows; false when they are not in the PDF.
+    @discardableResult func showCite(_ c: ChatCite) -> Bool {
+        if c.wholePage {
+            guard let doc = pdf.document, doc.pageCount > 0, let page = doc.page(at: min(max(c.page - 1, 0), doc.pageCount - 1)) else { NSSound.beep(); return false }
+            let left = pdf.shownPage?.0
+            pdf.markJump(); pdf.go(to: page)
+            if let left { linkJumped(from: left) }
+            return true
+        }
+        guard let doc = pdf.document, let sel = Quotes.find(c, in: doc).first, let page = sel.pages.first else { NSSound.beep(); return false }
+        let box = sel.bounds(for: page)
+        if !pdf.inView(box, on: page) {
+            let left = pdf.shownPage?.0
+            pdf.markJump(); pdf.reveal(box, on: page)
+            if let left { linkJumped(from: left) }
+        }
+        let marks = sel.selectionsByLine().compactMap { line -> PDFAnnotation? in
+            guard line.pages.first == page else { return nil }
+            let m = PDFAnnotation(bounds: line.bounds(for: page).insetBy(dx: -3, dy: -1), forType: .highlight, withProperties: nil)
+            m.color = Look.mark; m.userName = Marks.flash; return m
+        }
+        marks.forEach(page.addAnnotation)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { marks.forEach(page.removeAnnotation) }
+        return true
+    }
+}
+
 final class AreaBox: NSView {
     private let line = CAShapeLayer()
     init() {
