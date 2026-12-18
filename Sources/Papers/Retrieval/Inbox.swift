@@ -12,6 +12,15 @@ final class Inbox: @unchecked Sendable {   /* its state is touched on its own qu
   private var library: Library
   var onState: (State) -> Void = { _ in }
   var onSaved: (String) -> Void = { _ in }   /* a paper's key, once filed */
+  /// What the window is told of each save as it goes, on the inbox's queue: its start, each step (the paper's title
+  /// once the page is read), its end, with the popup's status, the page's host and what failed.
+  enum Told: Sendable {
+    case began(Int)
+    case step(Int, Saving.Step, title: String?)
+    case ended(Int, status: String, title: String?, page: String?, error: String?)
+  }
+  var onTold: @Sendable (Told) -> Void = { _ in }
+  private var saves = 0
   var services = Material.Services.live      /* replaced by the checks, which ask no service */
   private let queue = DispatchQueue(label: "capsule.papers.inbox")
   /* the save under way, as Saving tells it: its stage, its step, whether its PDF was asked for */
@@ -28,8 +37,8 @@ final class Inbox: @unchecked Sendable {   /* its state is touched on its own qu
     server.handle = { [weak self] req, reply in self?.handle(req, reply) }
   }
 
-  func use(_ library: Library, onSaved: @escaping (String) -> Void) {
-    queue.async { self.library = library; self.onSaved = onSaved }
+  func use(_ library: Library, onSaved: @escaping (String) -> Void, onTold: @escaping @Sendable (Told) -> Void = { _ in }) {
+    queue.async { self.library = library; self.onSaved = onSaved; self.onTold = onTold }
   }
   func start() { server.start() }
   func stop() { server.stop() }
@@ -67,13 +76,25 @@ final class Inbox: @unchecked Sendable {   /* its state is touched on its own qu
     case ("POST", "/save"):
       let m = Material(json: req.json as? [String: Any] ?? [:], ask: .given), s = told(services)   /* read here, on the queue */
       progress = ["stage": Saving.Stage.page.rawValue, "step": Saving.Step.readingPage.key, "pdf": false]
+      saves += 1
+      let id = saves, title = m.page(added: "")?.said.title
+      let page = ((req.json as? [String: Any])?["statements"] as? [[String: Any]])?.lazy.compactMap { ($0["on"] as? String).flatMap(URL.init(string:))?.host }.first
+      onTold(.began(id)); onTold(.step(id, .readingPage, title: nil))
       let tell: @Sendable (Saving.Stage?, Saving.Step) -> Void = { stage, step in
         self.queue.async {
           if let stage { self.progress["stage"] = stage.rawValue; if stage == .pdf { self.progress["pdf"] = true } }
           self.progress["step"] = step.key; self.progress["service"] = step.service
+          let read = (self.progress["stage"] as? Int ?? 0) > Saving.Stage.page.rawValue
+          self.onTold(.step(id, step, title: read ? title : nil))
         }
       }
-      Task { let done = await Saving.$tell.withValue(tell) { await self.save(m, s) }; self.queue.async { json(201, done) } }
+      Task {
+        let done = await Saving.$tell.withValue(tell) { await self.save(m, s) }
+        self.queue.async {
+          self.onTold(.ended(id, status: done["status"] as? String ?? "failed", title: done["title"] as? String, page: page, error: done["error"] as? String))
+          json(201, done.filter { $0.key != "error" })
+        }
+      }
     case ("POST", "/tags"):
       let body = req.json as? [String: Any] ?? [:]
       library.load()
@@ -104,12 +125,15 @@ final class Inbox: @unchecked Sendable {   /* its state is touched on its own qu
         self.library.load()
         guard let entry = taken.entry else { return c.resume(returning: ["status": "none"]) }
         self.progress["stage"] = Saving.Stage.saved.rawValue; self.progress["step"] = Saving.Step.saving.key; self.progress["service"] = nil
-        guard let a = try? self.library.add(entry, pdf: taken.pdf), let p = self.library.paper(a.key) else { return c.resume(returning: ["status": "failed"]) }
+        let a: Library.Added
+        do { a = try self.library.add(entry, pdf: taken.pdf) } catch { return c.resume(returning: ["status": "failed", "error": error.localizedDescription]) }
+        guard let p = self.library.paper(a.key) else { return c.resume(returning: ["status": "failed"]) }
         self.onSaved(p.key)
         let status: String
         switch a {
         case .new: status = taken.found ? "new" : "kept"
         case .updated: status = "updated"
+        case .unchanged: status = "unchanged"
         case .published: status = "published"
         }
         c.resume(returning: ["status": status, "key": p.key, "title": BibTeX.plain(p.title), "pdf": p.hasPDF, "tags": p.tags,

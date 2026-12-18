@@ -4,7 +4,7 @@ import AppKit
 
 /// vim's mode, its pending keys, its messages and its: and / prompt, as a line to put under the text.
 public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
-  weak var textView: VimTextView?
+  package weak var textView: VimTextView?
   /// `:w`.
   public var onSave: (() -> Void)?
   /// A line along the bar's top edge.
@@ -24,15 +24,15 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
   private let messageLabel = VimBar.label()
   private let prefixLabel = VimBar.label()
   private let noteLabel = VimBar.label()
-  let field = NSTextField()
+  package let field = NSTextField()
   private var messageTimer: Timer?
-  private(set) var isPromptOpen = false
+  package private(set) var isPromptOpen = false
   /// For the self-test.
-  private(set) var lastMessage = ""
+  package private(set) var lastMessage = ""
   /// For a footer drawn elsewhere, read when `onChange` is called.
-  private(set) var keys = "", message = "", prefix = "", note = ""
-  private(set) var noteColor: NSColor = .secondaryLabelColor
-  var onChange: (() -> Void)?
+  package private(set) var keys = "", message = "", prefix = "", note = ""
+  package private(set) var noteColor: NSColor = .secondaryLabelColor
+  package var onChange: (() -> Void)?
 
   public override init(frame: NSRect) {
     super.init(frame: frame)
@@ -100,7 +100,7 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
     modeLabel.font = bold
   }
 
-  func setNote(_ text: String, color: NSColor = .secondaryLabelColor) {
+  package func setNote(_ text: String, color: NSColor = .secondaryLabelColor) {
     noteLabel.stringValue = text
     noteLabel.textColor = color
     noteLabel.isHidden = text.isEmpty || isPromptOpen
@@ -111,7 +111,7 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
     let typing = mode == "insert" || mode == "replace"
     modeLabel.textColor = typing ? (insertColor ?? .labelColor) : .labelColor
   }
-  private(set) var mode = ""
+  package private(set) var mode = ""
 
   public override func draw(_ dirtyRect: NSRect) {
     guard drawsSeparator else { return }
@@ -122,7 +122,7 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
 
    // MARK: VimChrome
 
-  func vimStatus(mode: String, keys: String) {
+  package func vimStatus(mode: String, keys: String) {
     self.mode = mode
     modeLabel.stringValue = mode.isEmpty ? "" : "-- \(mode.uppercased()) --"
     keysLabel.stringValue = keys
@@ -130,7 +130,7 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
     self.keys = keys; onChange?()
   }
 
-  func vimMessage(_ text: String, duration: Double) {
+  package func vimMessage(_ text: String, duration: Double) {
     messageTimer?.invalidate()
     messageTimer = nil
     if !text.isEmpty { lastMessage = text }
@@ -148,7 +148,7 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
     }
   }
 
-  func vimOpenPrompt(prefix: String, value: String, description: String) {
+  package func vimOpenPrompt(prefix: String, value: String, description: String) {
     isPromptOpen = true
     prefixLabel.stringValue = prefix
     field.stringValue = value
@@ -162,12 +162,12 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
     field.currentEditor()?.selectedRange = NSRange(location: (value as NSString).length, length: 0)
   }
 
-  func vimSetPromptValue(_ value: String) {
+  package func vimSetPromptValue(_ value: String) {
     field.stringValue = value
     field.currentEditor()?.selectedRange = NSRange(location: (value as NSString).length, length: 0)
   }
 
-  func vimClosePrompt() {
+  package func vimClosePrompt() {
     isPromptOpen = false
     field.stringValue = ""
     field.isHidden = true
@@ -178,13 +178,13 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
     if let textView, let window, window.firstResponder !== textView { window.makeFirstResponder(textView) }
   }
 
-  func vimSave() { onSave?() }
+  package func vimSave() { onSave?() }
 
    // MARK: the command line's keys
 
   /// Gives vim every key's keydown before typing it, as a browser's input does, so that a prompt which takes keys
   /// itself (:s///c's y/n/a/q) can.
-  lazy var fieldEditor: PromptEditor = {
+  package lazy var fieldEditor: PromptEditor = {
     let editor = PromptEditor()
     editor.isFieldEditor = true
     editor.bar = self
@@ -238,15 +238,15 @@ public final class VimBar: NSView, VimChrome, NSTextFieldDelegate {
 }
 
 /// So that the field has the bar's own field editor in any window, whatever the window's delegate.
-final class PromptCell: NSTextFieldCell {
-  weak var bar: VimBar?
-  override func fieldEditor(for controlView: NSView) -> NSTextView? { bar?.fieldEditor ?? super.fieldEditor(for: controlView) }
+package final class PromptCell: NSTextFieldCell {
+  package weak var bar: VimBar?
+  package override func fieldEditor(for controlView: NSView) -> NSTextView? { bar?.fieldEditor ?? super.fieldEditor(for: controlView) }
 }
 
-final class PromptEditor: NSTextView {
-  weak var bar: VimBar?
+package final class PromptEditor: NSTextView {
+  package weak var bar: VimBar?
 
-  override func keyDown(with event: NSEvent) {
+  package override func keyDown(with event: NSEvent) {
     guard let bar, bar.isPromptOpen, !event.modifierFlags.contains(.command), !hasMarkedText() else {
       super.keyDown(with: event)
       return

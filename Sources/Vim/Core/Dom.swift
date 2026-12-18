@@ -2,38 +2,38 @@
    editor reads back for their words, as adapter.js does; nothing is drawn from them */
 import Foundation
 
-class Node {
-  init() {}
-  weak var parentNode: Elt?
-  var textContent: String { get { "" } set {} }
-  func remove() { parentNode?.removeChild(self) }
+package class Node {
+  package init() {}
+  package weak var parentNode: Elt?
+  package var textContent: String { get { "" } set {} }
+  package func remove() { parentNode?.removeChild(self) }
 }
 
-final class TextNode: Node {
-  var data: String
-  init(_ data: String) { self.data = data }
-  override var textContent: String { get { data } set { data = newValue } }
+package final class TextNode: Node {
+  package var data: String
+  package init(_ data: String) { self.data = data }
+  package override var textContent: String { get { data } set { data = newValue } }
 }
 
-final class Elt: Node {
-  let tagName: String
-  var childNodes: [Node] = []
-  var attributes: [String: String] = [:]
-  var style: [String: String] = [:]
-  var className = ""
-  var value = ""
-  var selectionStart = 0, selectionEnd = 0
+package final class Elt: Node {
+  package let tagName: String
+  package var childNodes: [Node] = []
+  package var attributes: [String: String] = [:]
+  package var style: [String: String] = [:]
+  package var className = ""
+  package var value = ""
+  package var selectionStart = 0, selectionEnd = 0
   /// Kept and never called: nothing is clicked here.
-  var handlers: [String: (Elt) -> Void] = [:]
-  var listeners: [String: [Listener]] = [:]
-  func on(_ type: String, _ l: Listener) { addListener(&listeners, type, l) }
-  func off(_ type: String, _ l: Listener) { removeListener(&listeners, type, l) }
-  func signal(_ type: String, _ args: Any?...) { listeners[type]?.forEach { $0.fn(args) } }
+  package var handlers: [String: (Elt) -> Void] = [:]
+  package var listeners: [String: [Listener]] = [:]
+  package func on(_ type: String, _ l: Listener) { addListener(&listeners, type, l) }
+  package func off(_ type: String, _ l: Listener) { removeListener(&listeners, type, l) }
+  package func signal(_ type: String, _ args: Any?...) { listeners[type]?.forEach { $0.fn(args) } }
 
-  init(_ tagName: String) { self.tagName = tagName.uppercased() }
+  package init(_ tagName: String) { self.tagName = tagName.uppercased() }
 
-  var children: [Elt] { childNodes.compactMap { $0 as? Elt } }
-  override var textContent: String {
+  package var children: [Elt] { childNodes.compactMap { $0 as? Elt } }
+  package override var textContent: String {
     get { childNodes.map(\.textContent).joined() }
     set {
       childNodes.forEach { $0.parentNode = nil }
@@ -41,28 +41,28 @@ final class Elt: Node {
       if !newValue.isEmpty { appendChild(TextNode(newValue)) }
     }
   }
-  var innerText: String { get { textContent } set { textContent = newValue } }
+  package var innerText: String { get { textContent } set { textContent = newValue } }
 
   @discardableResult
-  func appendChild(_ n: Node) -> Node {
+  package func appendChild(_ n: Node) -> Node {
     n.parentNode?.removeChild(n)
     n.parentNode = self
     childNodes.append(n)
     return n
   }
   @discardableResult
-  func removeChild(_ n: Node) -> Node {
+  package func removeChild(_ n: Node) -> Node {
     if let i = childNodes.firstIndex(where: { $0 === n }) { childNodes.remove(at: i); n.parentNode = nil }
     return n
   }
-  func setAttribute(_ k: String, _ v: String) { if k == "class" { className = v } else { attributes[k] = v } }
-  func getAttribute(_ k: String) -> String? { k == "class" ? className : attributes[k] }
-  func contains(_ n: Node?) -> Bool {
+  package func setAttribute(_ k: String, _ v: String) { if k == "class" { className = v } else { attributes[k] = v } }
+  package func getAttribute(_ k: String) -> String? { k == "class" ? className : attributes[k] }
+  package func contains(_ n: Node?) -> Bool {
     var x = n
     while let y = x { if y === self { return true }; x = y.parentNode }
     return false
   }
-  func getElementsByTagName(_ tag: String) -> [Elt] {
+  package func getElementsByTagName(_ tag: String) -> [Elt] {
     let want = tag.uppercased()
     var found: [Elt] = []
     func walk(_ e: Elt) { for c in e.children { if c.tagName == want { found.append(c) }; walk(c) } }
@@ -70,7 +70,7 @@ final class Elt: Node {
     return found
   }
   /// A tag name, or.class.
-  func querySelector(_ sel: String) -> Elt? {
+  package func querySelector(_ sel: String) -> Elt? {
     let byClass = sel.hasPrefix("."), name = byClass ? String(sel.dropFirst()) : sel.uppercased()
     func walk(_ e: Elt) -> Elt? {
       for c in e.children {
@@ -84,7 +84,7 @@ final class Elt: Node {
 }
 
 /// attrs: "class", a "$" key a style, any other an attribute.
-enum DomPart {
+package enum DomPart {
   case none
   case text(String)
   case node(Node)
@@ -94,10 +94,10 @@ enum DomPart {
 
 /// As vim.js's dom().
 @discardableResult
-func dom(_ n: Elt, _ parts: DomPart...) -> Elt { domParts(n, parts) }
+package func dom(_ n: Elt, _ parts: DomPart...) -> Elt { domParts(n, parts) }
 @discardableResult
-func dom(_ tag: String, _ parts: DomPart...) -> Elt { domParts(Elt(tag), parts) }
-func domParts(_ n: Elt, _ parts: [DomPart]) -> Elt {
+package func dom(_ tag: String, _ parts: DomPart...) -> Elt { domParts(Elt(tag), parts) }
+package func domParts(_ n: Elt, _ parts: [DomPart]) -> Elt {
   for a in parts {
     switch a {
     case .none: break
@@ -114,31 +114,31 @@ func domParts(_ n: Elt, _ parts: [DomPart]) -> Elt {
 }
 
 /// The KeyboardEvent the engine reads; keyCode (13 Enter, 27 Escape) and target are where a prompt's handlers look.
-final class KeyEvent {
-  var key: String
-  var code: String
-  var ctrlKey: Bool, altKey: Bool, metaKey: Bool, shiftKey: Bool
-  var keyCode = 0
-  var target: Elt?
-  var defaultPrevented = false
-  var propagationStopped = false
-  init(key: String, code: String = "", ctrlKey: Bool = false, altKey: Bool = false, metaKey: Bool = false, shiftKey: Bool = false) {
+package final class KeyEvent {
+  package var key: String
+  package var code: String
+  package var ctrlKey: Bool, altKey: Bool, metaKey: Bool, shiftKey: Bool
+  package var keyCode = 0
+  package var target: Elt?
+  package var defaultPrevented = false
+  package var propagationStopped = false
+  package init(key: String, code: String = "", ctrlKey: Bool = false, altKey: Bool = false, metaKey: Bool = false, shiftKey: Bool = false) {
     self.key = key; self.code = code
     self.ctrlKey = ctrlKey; self.altKey = altKey; self.metaKey = metaKey; self.shiftKey = shiftKey
   }
-  func preventDefault() { defaultPrevented = true }
-  func stopPropagation() { propagationStopped = true }
+  package func preventDefault() { defaultPrevented = true }
+  package func stopPropagation() { propagationStopped = true }
 }
 
 /// One object, so that off can take it off again, as JavaScript takes off the very function it put on.
-final class Listener {
-  let fn: ([Any?]) -> Void
-  init(_ fn: @escaping ([Any?]) -> Void) { self.fn = fn }
-  func call(_ args: Any?...) { fn(args) }
+package final class Listener {
+  package let fn: ([Any?]) -> Void
+  package init(_ fn: @escaping ([Any?]) -> Void) { self.fn = fn }
+  package func call(_ args: Any?...) { fn(args) }
 }
 
 /// CodeMirror.on and off.
-func addListener(_ map: inout [String: [Listener]], _ type: String, _ l: Listener) { map[type, default: []].append(l) }
-func removeListener(_ map: inout [String: [Listener]], _ type: String, _ l: Listener) {
+package func addListener(_ map: inout [String: [Listener]], _ type: String, _ l: Listener) { map[type, default: []].append(l) }
+package func removeListener(_ map: inout [String: [Listener]], _ type: String, _ l: Listener) {
   if let i = map[type]?.firstIndex(where: { $0 === l }) { map[type]!.remove(at: i) }
 }

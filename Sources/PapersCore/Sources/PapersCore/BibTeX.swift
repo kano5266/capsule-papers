@@ -34,12 +34,33 @@ public struct BibEntry: Equatable {
 }
 
 public enum BibTeX {
-  public static func parse(_ text: String) -> [BibEntry] {
-    var s = Scanner(Array(text.unicodeScalars))
+  public static func parse(_ text: String) -> [BibEntry] { spans(Array(text.unicodeScalars)).compactMap(\.entry) }
+
+  /// Text that may hold BibTeX among other lines (ids, titles), as its entries and what lies outside them, in order. An
+  /// entry's text carries the @string definitions before it, which its fields may use.
+  public enum Piece: Equatable { case entry(String), outside(String) }
+  public static func pieces(_ text: String) -> [Piece] {
+    let c = Array(text.unicodeScalars)
+    func t(_ r: Range<Int>) -> String { var s = ""; s.unicodeScalars.append(contentsOf: c[r]); return s }
+    var out: [Piece] = [], strings = "", at = 0
+    for span in spans(c) {
+      if span.from > at { out.append(.outside(t(at..<span.from))) }
+      at = span.to
+      if span.entry != nil { out.append(.entry(strings + t(span.from..<span.to))) }
+      else if span.string { strings += t(span.from..<span.to) + "\n" }
+    }
+    if at < c.count { out.append(.outside(t(at..<c.count))) }
+    return out
+  }
+
+  private struct Span { let from: Int, to: Int; var entry: BibEntry? = nil; var string = false }
+  private static func spans(_ c: [Unicode.Scalar]) -> [Span] {
+    var s = Scanner(c)
     var macros: [String: String] = ["jan": "January", "feb": "February", "mar": "March", "apr": "April", "may": "May", "jun": "June",
                                     "jul": "July", "aug": "August", "sep": "September", "oct": "October", "nov": "November", "dec": "December"]
-    var out: [BibEntry] = []
+    var out: [Span] = []
     while s.skip(to: "@") {
+      let from = s.i
       s.next()
       let type = s.word().lowercased()
       s.space()
@@ -49,10 +70,12 @@ public enum BibTeX {
       switch type {
       case "comment", "preamble":
         s.balanced(close)
+        out.append(Span(from: from, to: s.i))
       case "string":
         s.space(); let name = s.word().lowercased(); s.space()
         if s.peek == "=" { s.next(); macros[name] = s.value(macros) }
         s.balanced(close)
+        out.append(Span(from: from, to: s.i, string: true))
       default:
         s.space()
         let key = s.until([",", close]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -67,7 +90,7 @@ public enum BibTeX {
           s.next()
           fields.append(BibField(name: name, value: s.value(macros)))
         }
-        if !type.isEmpty, !key.isEmpty { out.append(BibEntry(type: type, key: key, fields: fields)) }
+        if !type.isEmpty, !key.isEmpty { out.append(Span(from: from, to: s.i, entry: BibEntry(type: type, key: key, fields: fields))) }
       }
     }
     return out

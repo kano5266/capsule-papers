@@ -60,7 +60,7 @@ extension Shelf {
         self.write(changed.compactMap { c in self.library.paper(c.key).map { var p = $0; p.entry["author"] = c.author; return p } })
         self.reload()
       }
-      if quietly { write() } else { undoable("Complete Author Names", changed.map(\.key), write); say(inflected("Names completed in ^[\(changed.count) paper](inflect: true)")) }
+      if quietly { write() } else { undoable("Complete Author Names", changed.map(\.key), write); notices.say(inflected("Names completed in ^[\(changed.count) paper](inflect: true)")) }
     }
   }
 }

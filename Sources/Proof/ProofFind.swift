@@ -1,61 +1,8 @@
-// Proof's search, as Capsule's editor finds, over PDFKit's own search. Esc in the field hands the keys to the page with
-// the field kept, so n, N, j and k work; Esc on the page or the close button ends the search.
+// The matches of Proof's search (PDFKit's own), listed in the column while a search is on; the field is PageSearch
+// (ProofFrame.swift).
 import AppKit
 import PDFKit
 import SwiftUI
-
-// ---------- the field ----------
-
-struct FindField: View {
-    @ObservedObject var model: SidebarModel
-    @Environment(\.cardGlass) private var glass   // Proof's floating glass (ProofFrame.swift, TintedGlass)
-    @Environment(\.buttonSize) private var buttonSize   // the header's size (ButtonSize.window)
-    /// The field's keys, the header's to give (PageSheets).
-    var focused: FocusState<Bool>.Binding
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).padding(.leading, 4)
-            TextField("Search", text: $model.query).textFieldStyle(.plain).focused(focused)
-                .onSubmit { model.step(1) }
-                .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.contains(.shift) else { return .ignored }
-                    model.step(-1); return .handled
-                }
-                .onExitCommand { model.leaveField() }
-            if !model.query.isEmpty, model.foundCount > 0 || !model.seeking {
-                (model.foundCount == 0 ? Text("No Results") : Text("\(model.foundAt + 1) of \(model.foundCount)", comment: "Search: the match shown of all found"))
-                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                FindPart(symbol: "chevron.up", help: "Previous (⇧Return, N)") { model.step(-1) }.disabled(model.foundCount == 0)
-                FindPart(symbol: "chevron.down", help: "Next (Return, n)") { model.step(1) }.disabled(model.foundCount == 0)
-            }
-        }
-        .padding(.leading, 10).padding(.trailing, 2)
-        .frame(width: 300 - buttonSize.size, height: buttonSize.size)   // with the button at its end, 300 in all
-        .contentShape(Capsule())
-        .onTapGesture { focused.wrappedValue = true }
-        /* the button's glass, joined to it (ProofFrame.swift): interactive as the button's, since joined glass is one
-           kind. Tinted interactive glass morphs growing beside a button that stays, not taking a button's place */
-        .appGlass(in: Capsule(), interactive: true)
-    }
-}
-
-/// Hover and press as the selection bar's parts (BarFill).
-struct FindPart: View {
-    let symbol: String, help: LocalizedStringResource
-    let action: () -> Void
-    @State private var over = false
-    @Environment(\.isEnabled) private var enabled
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 22, height: 22)
-                .foregroundStyle(enabled ? .primary : .tertiary)
-                .background(Circle().fill(Color.primary.opacity(over && enabled ? 0.09 : 0)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain).help(Text(help)).onHover { over = $0 }
-    }
-}
 
 // ---------- the results, in the column ----------
 

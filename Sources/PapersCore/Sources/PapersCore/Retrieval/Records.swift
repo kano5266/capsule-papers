@@ -3,8 +3,10 @@ import Foundation
 public enum Same {
   /* with fewer letters and digits, another paper's title may be the same */
   public static let least = 12
+  /// The least title told by its first author and year as well.
+  public static let leastNamed = 4
 
-  public static func titles(_ a: String, _ b: String) -> Bool { Titles.squeezed(a) == Titles.squeezed(b) && Titles.squeezed(a).count >= least }
+  public static func titles(_ a: String, _ b: String, least: Int = least) -> Bool { Titles.squeezed(a) == Titles.squeezed(b) && Titles.squeezed(a).count >= least }
 
   /* a title reworded for publication keeps its words, a cited paper of the same field seldom has so many of them; a
      page's title may carry its site's name after it */

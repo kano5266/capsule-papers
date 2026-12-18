@@ -76,6 +76,10 @@
     "message": "Updated",
     "description": "a paper already in the library, its record updated"
   },
+  "unchanged": {
+    "message": "Already in Library",
+    "description": "a paper already in the library, nothing in it changed"
+  },
   "published": {
     "message": "Updated to the published version",
     "description": "a preprint's record replaced by its published version's"

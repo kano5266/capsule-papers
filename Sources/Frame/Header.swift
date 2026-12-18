@@ -7,11 +7,11 @@ import SwiftUI
    last) but leaves out, with its spacing, an item that has no width at any size. With `end` it is a header's whole
    line, filling its width: the items marked headerEnd() at the line's end, at least `end` after the others where an
    HStack's Spacer(minLength:) stood; with none of those shown, the others reach the line's end. */
-struct HeaderRow: Layout {
-  var spacing: CGFloat
-  var end: CGFloat? = nil
+package struct HeaderRow: Layout {
+  package var spacing: CGFloat
+  package var end: CGFloat? = nil
 
-  struct AtEnd: LayoutValueKey { static let defaultValue = false }
+  package struct AtEnd: LayoutValueKey { package static let defaultValue = false }
 
   /* each place in the row in order, the others first and the end's after them; nil the room before the end's */
   private struct Places { var order: [Int?] = []; var shown: [Bool] = []; var widths: [CGFloat] = [] }
@@ -50,7 +50,7 @@ struct HeaderRow: Layout {
     return p
   }
 
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+  package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let p = places(proposal, subviews)
     let shown = p.order.indices.filter { p.shown[$0] }
     let used = shown.reduce(0) { $0 + p.widths[$1] } + spacing * CGFloat(max(0, shown.count - 1))
@@ -59,7 +59,7 @@ struct HeaderRow: Layout {
     return CGSize(width: fills ? proposal.width! : used, height: tallest)
   }
 
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+  package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let p = places(ProposedViewSize(width: bounds.width, height: proposal.height), subviews)
     var x = bounds.minX
     for (k, i) in p.order.enumerated() {
@@ -68,18 +68,19 @@ struct HeaderRow: Layout {
       if p.shown[k] { x += p.widths[k] + spacing }
     }
   }
+  package init(spacing: CGFloat, end: CGFloat? = nil) { self.spacing = spacing; self.end = end }
 }
 extension View {
   /// in a HeaderRow with an `end`, at the line's end
-  func headerEnd() -> some View { layoutValue(key: HeaderRow.AtEnd.self, value: true) }
+  package func headerEnd() -> some View { layoutValue(key: HeaderRow.AtEnd.self, value: true) }
 }
 
 /* a header line's ends, as the Gallery's "The header's row" has them: a title first 18 in, where the corner's curve
    ends; a button first 8 in; the last button 8 from the card's edge */
-enum HeaderStart { case title, button }
+package enum HeaderStart { case title, button }
 extension View {
   /// A card's header line, Frame.header tall, its ends where a title or a button first comes.
-  func headerLine(_ start: HeaderStart) -> some View {
+  package func headerLine(_ start: HeaderStart) -> some View {
     padding(.leading, start == .title ? Frame.titleInset : Frame.buttonInset).padding(.trailing, Frame.buttonInset).cardHeader()
   }
 }
@@ -88,12 +89,12 @@ extension View {
    window server counts a view SwiftUI hit-tests (a text among them) as content and moves the window only from the rest,
    so a plain title or date is marked headerTitle() and takes no press; a control keeps its press. */
 extension View {
-  func cardHeader(height: CGFloat = Frame.header) -> some View { frame(height: height).background(TitleBand()) }
-  func headerTitle() -> some View { modifier(HeaderTitle()) }
+  package func cardHeader(height: CGFloat = Frame.header) -> some View { frame(height: height).background(TitleBand()) }
+  package func headerTitle() -> some View { modifier(HeaderTitle()) }
 }
-struct HeaderTitle: ViewModifier {
+package struct HeaderTitle: ViewModifier {
   @State private var id = UUID()
-  func body(content: Content) -> some View {
+  package func body(content: Content) -> some View {
     if HeaderTitle.recording {
       content.allowsHitTesting(false)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { HeaderTitle.frames[id] = $0 }
@@ -103,46 +104,47 @@ struct HeaderTitle: ViewModifier {
     }
   }
   /// each title's frame from its window's top left, kept only for a trial (HeaderDrag)
-  @MainActor static var frames: [UUID: CGRect] = [:]
-  static let recording = ProcessInfo.processInfo.environment["CAPSULE_HEADERS"] == "1"
+  @MainActor package static var frames: [UUID: CGRect] = [:]
+  package static let recording = ProcessInfo.processInfo.environment["CAPSULE_HEADERS"] == "1"
 }
 
 /* not SwiftUI's WindowDragGesture: SwiftUI counts its own gesture views as content in the title bar's drag region, and
    macOS 27.2 refuses most moves an app asks for (FB25207761, FB25841043). The window server moves the window; a
    double-click there reaches the band, and the window server does nothing with it */
-struct TitleBand: NSViewRepresentable {
-  func makeNSView(context: Context) -> Band { Band() }
-  func updateNSView(_ v: Band, context: Context) {}
-  final class Band: NSView {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with e: NSEvent) {
+package struct TitleBand: NSViewRepresentable {
+  package func makeNSView(context: Context) -> Band { Band() }
+  package func updateNSView(_ v: Band, context: Context) {}
+  package final class Band: NSView {
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    package override func mouseDown(with e: NSEvent) {
       if e.clickCount == 2 { TitleBar.doubleClick(window) } else { super.mouseDown(with: e) }
     }
   }
+  package init() {}
 }
 
 /* a control lying over the title bar's height, content to the window server: AppKit builds the title bar's drag region
    from the controls under it, and SwiftUI 27 reports its own, SwiftUI 26 none. An empty NSControl behind it, which
    draws nothing and passes every hit on, is one on every macOS */
-struct TitleBarContent: NSViewRepresentable {
-  func makeNSView(context: Context) -> Mark { Mark() }
-  func updateNSView(_ v: Mark, context: Context) {}
-  final class Mark: NSControl {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+package struct TitleBarContent: NSViewRepresentable {
+  package func makeNSView(context: Context) -> Mark { Mark() }
+  package func updateNSView(_ v: Mark, context: Context) {}
+  package final class Mark: NSControl {
+    package override func hitTest(_ point: NSPoint) -> NSView? { nil }
   }
 }
 extension View {
   /// A control in a header: the window does not move from a press on it.
-  func titleBarContent() -> some View { background(TitleBarContent()) }
+  package func titleBarContent() -> some View { background(TitleBarContent()) }
 }
 
 /* ---------- a header's title going away as the page scrolls down, and back ---------- Only a scroll by hand counts (a
    trackpad's, a mouse's, the keys'), not a jump. */
-struct TitleLift {
+package struct TitleLift {
   private var way: CGFloat = 0, run: CGFloat = 0
   /// What the title should do after a scroll of `dy` (down positive), `down` from the top: away (true), back (false),
   /// or nothing (nil).
-  mutating func scrolled(_ dy: CGFloat, down: CGFloat, hand: Bool, header: CGFloat) -> Bool? {
+  package mutating func scrolled(_ dy: CGFloat, down: CGFloat, hand: Bool, header: CGFloat) -> Bool? {
     if down <= 0.5 { return false }
     guard hand, dy != 0 else { return nil }
     let k: CGFloat = dy > 0 ? 1 : -1
@@ -152,15 +154,16 @@ struct TitleLift {
     if k < 0, run >= 40 { return false }
     return nil
   }
+  package init() {}
 }
 
 /* ---------- what lies under a card's header blurred ---------- Not macOS's own scroll edge effect, which draws its
    blurs in one capture group the window's scroll views share: Papers' sampled another view's content. */
-@MainActor enum HeaderFrost {
+@MainActor package enum HeaderFrost {
   private static let bandID = NSUserInterfaceItemIdentifier("capsule.frost.band"), ruleID = NSUserInterfaceItemIdentifier("capsule.frost.rule")
   private final class Rule: NSView { override func draw(_ r: NSRect) { NSColor.separatorColor.setFill(); bounds.fill() } }
   /// The band and its line, made once for `sv`, laid over its content.
-  static func parts(_ sv: NSScrollView) -> (band: NSView, rule: NSView) {
+  package static func parts(_ sv: NSScrollView) -> (band: NSView, rule: NSView) {
     let b = sv.subviews.first { $0.identifier == bandID } ?? {
       let v = NSView(); v.identifier = bandID
       v.wantsLayer = true; v.layerUsesCoreImageFilters = true
@@ -177,17 +180,17 @@ struct TitleLift {
     return (b, r)
   }
   /// Where they lie: over the scroll view's top `height`; lifted, just above its top edge.
-  static func frames(_ sv: NSScrollView, height: CGFloat, lifted: Bool) -> (NSRect, NSRect) {
+  package static func frames(_ sv: NSScrollView, height: CGFloat, lifted: Bool) -> (NSRect, NSRect) {
     let lift: CGFloat = lifted ? height + 1 : 0, w = sv.bounds.width
     let y = sv.isFlipped ? -lift : sv.bounds.height - height + lift
     return (NSRect(x: 0, y: y, width: w, height: height), NSRect(x: 0, y: sv.isFlipped ? y + height - 1 : y, width: w, height: 1))
   }
   /// Something lies under the header: the content scrolled past its top (a few points' slack: a view may rest a margin
   /// short of its inset).
-  static func covered(_ sv: NSScrollView, height: CGFloat) -> Bool { sv.contentView.bounds.minY > -height + 8 }
+  package static func covered(_ sv: NSScrollView, height: CGFloat) -> Bool { sv.contentView.bounds.minY > -height + 8 }
   /// Shown or not, placed; `slide` (seconds) moves a change of place; `keepPlace` leaves the place as it is (a slide
   /// under way).
-  static func show(_ sv: NSScrollView, height: CGFloat, on: Bool, lifted: Bool = false, slide: TimeInterval = 0, keepPlace: Bool = false) {
+  package static func show(_ sv: NSScrollView, height: CGFloat, on: Bool, lifted: Bool = false, slide: TimeInterval = 0, keepPlace: Bool = false) {
     let (b, r) = parts(sv)
     /* the scroll bar over the blur: AppKit adds its scrollers after the band at times */
     if let s = sv.verticalScroller, let i = sv.subviews.firstIndex(of: s), let j = sv.subviews.firstIndex(of: b), i < j {

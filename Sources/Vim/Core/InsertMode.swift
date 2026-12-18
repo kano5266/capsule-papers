@@ -3,12 +3,12 @@
 import Foundation
 
 extension Vim {
-  func setUpInsertMode() {
+  package func setUpInsertMode() {
     // milliseconds, for a two-key Esc mapping
     defineOption("insertModeEscKeysTimeout", .number(200), "number")
   }
 
-  func exitInsertMode(_ cm: Editor, _ keepCursor: Bool? = nil) {
+  package func exitInsertMode(_ cm: Editor, _ keepCursor: Bool? = nil) {
     let vim = cm.state.vim!
     let macroModeState = vimGlobalState.macroModeState
     let insertModeChangeRegister = vimGlobalState.registerController.getRegister(".")
@@ -63,12 +63,12 @@ extension Vim {
     return text
   }
 
-  func _mapCommand(_ command: KeyCommand) {
+  package func _mapCommand(_ command: KeyCommand) {
     defaultKeymap.insert(command, at: 0)
     if !command.keys.isEmpty { addUsedKeys(command.keys) }
   }
 
-  func addUsedKeys(_ keys: String) {
+  package func addUsedKeys(_ keys: String) {
     keys.split(RegExp(lit: #"(<(?:[CSMA]-)*\w+>|.)"#, "i")).forEach { part in
       if !part.isEmpty {
         if usedKeys[part] == nil || usedKeys[part] == 0 { usedKeys[part] = 0 }
@@ -77,7 +77,7 @@ extension Vim {
     }
   }
 
-  func removeUsedKeys(_ keys: String) {
+  package func removeUsedKeys(_ keys: String) {
     keys.split(RegExp(lit: #"(<(?:[CSMA]-)*\w+>|.)"#, "i")).forEach { part in
       if let n = usedKeys[part], n != 0 {
         usedKeys[part] = n - 1
@@ -85,7 +85,7 @@ extension Vim {
     }
   }
 
-  func mapCommand(_ keys: String, _ type: String, _ name: String, _ args: Args?, _ extra: ((KeyCommand) -> Void)? = nil) {
+  package func mapCommand(_ keys: String, _ type: String, _ name: String, _ args: Args?, _ extra: ((KeyCommand) -> Void)? = nil) {
     let command = KeyCommand(keys: keys, type: type)
     switch type {
     case "motion": command.motion = name; command.motionArgs = args
@@ -99,7 +99,7 @@ extension Vim {
     _mapCommand(command)
   }
 
-  func executeMacroRegister(_ cm: Editor, _ vim: VimState, _ macroModeState: MacroModeState, _ registerName: String) {
+  package func executeMacroRegister(_ cm: Editor, _ vim: VimState, _ macroModeState: MacroModeState, _ registerName: String) {
     let register = vimGlobalState.registerController.getRegister(registerName)
     if registerName == ":" {
       // the last Ex command
@@ -148,28 +148,28 @@ extension Vim {
     macroModeState.isPlaying = false
   }
 
-  func logKey(_ macroModeState: MacroModeState, _ key: String) {
+  package func logKey(_ macroModeState: MacroModeState, _ key: String) {
     if macroModeState.isPlaying { return }
     let registerName = macroModeState.latestRegister
     let register = vimGlobalState.registerController.getRegister(registerName)
     register.pushText(key)
   }
 
-  func logInsertModeChange(_ macroModeState: MacroModeState) {
+  package func logInsertModeChange(_ macroModeState: MacroModeState) {
     if macroModeState.isPlaying { return }
     let registerName = macroModeState.latestRegister
     let register = vimGlobalState.registerController.getRegister(registerName)
     register.pushInsertModeChanges(macroModeState.lastInsertModeChanges)
   }
 
-  func logSearchQuery(_ macroModeState: MacroModeState, _ query: String) {
+  package func logSearchQuery(_ macroModeState: MacroModeState, _ query: String) {
     if macroModeState.isPlaying { return }
     let registerName = macroModeState.latestRegister
     let register = vimGlobalState.registerController.getRegister(registerName)
     register.pushSearchQuery(query)
   }
 
-  func onChange(_ cm: Editor, _ changeObj: Change) {
+  package func onChange(_ cm: Editor, _ changeObj: Change) {
     let macroModeState = vimGlobalState.macroModeState
     let lastChange = macroModeState.lastInsertModeChanges
     if !macroModeState.isPlaying {
@@ -214,7 +214,7 @@ extension Vim {
     }
   }
 
-  func onCursorActivity(_ cm: Editor) {
+  package func onCursorActivity(_ cm: Editor) {
     let vim = cm.state.vim!
     if vim.insertMode {
       let macroModeState = vimGlobalState.macroModeState
@@ -232,7 +232,7 @@ extension Vim {
     }
   }
 
-  func handleExternalSelection(_ cm: Editor, _ vim: VimState) {
+  package func handleExternalSelection(_ cm: Editor, _ vim: VimState) {
     var anchor = cm.getCursor("anchor")
     var head = cm.getCursor("head")
     if vim.visualMode && !cm.somethingSelected() {
@@ -258,7 +258,7 @@ extension Vim {
     }
   }
 
-  func onKeyEventTargetKeyDown(_ e: KeyEvent) {
+  package func onKeyEventTargetKeyDown(_ e: KeyEvent) {
     let macroModeState = vimGlobalState.macroModeState
     let lastChange = macroModeState.lastInsertModeChanges
     let keyName = e.key
@@ -274,7 +274,7 @@ extension Vim {
   }
 
   /// repeatForInsert: called by exitInsertMode, to repeat an insert made with a count.
-  func repeatLastEdit(_ cm: Editor, _ vim: VimState, _ repeat: Int, _ repeatForInsert: Bool) {
+  package func repeatLastEdit(_ cm: Editor, _ vim: VimState, _ repeat: Int, _ repeatForInsert: Bool) {
     let macroModeState = vimGlobalState.macroModeState
     macroModeState.isPlaying = true
     let lastAction = vim.lastEditActionCommand
@@ -316,13 +316,13 @@ extension Vim {
     macroModeState.isPlaying = false
   }
 
-  func sendCmKey(_ cm: Editor, _ key: String) {
+  package func sendCmKey(_ cm: Editor, _ key: String) {
     Editor.lookupKey(key) { binding in
       binding(cm)
     }
   }
 
-  func repeatInsertModeChanges(_ cm: Editor, _ changes: InsertChanges, _ repeat: Int) {
+  package func repeatInsertModeChanges(_ cm: Editor, _ changes: InsertChanges, _ repeat: Int) {
     var `repeat` = `repeat`
     let head = cm.getCursor("head")
     let visualBlock = vimGlobalState.macroModeState.lastInsertModeChanges.visualBlock ?? 0
@@ -358,7 +358,7 @@ extension Vim {
   }
 
   // multiselect support
-  func cloneVimState(_ state: VimState) -> VimState {
+  package func cloneVimState(_ state: VimState) -> VimState {
     let n = VimState()
     n.onPasteFn = state.onPasteFn
     n.insertModeReturn = state.insertModeReturn
@@ -421,7 +421,7 @@ extension Vim {
     return n
   }
 
-  func multiSelectHandleKey(_ cm: Editor, _ key: String, _ origin: String? = nil) -> Bool? {
+  package func multiSelectHandleKey(_ cm: Editor, _ key: String, _ origin: String? = nil) -> Bool? {
     var isHandled: Bool? = false
     let vim = maybeInitVimState(cm)
     let visualBlock = vim.visualBlock || vim.wasInVisualBlock == true

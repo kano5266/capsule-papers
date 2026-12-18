@@ -2,30 +2,6 @@ import AppKit
 import SwiftUI
 import PapersCore
 
-struct BibliographyMenu: View {
-  @Environment(Shelf.self) var shelf
-  let tag: String?
-  var body: some View {
-    if let e = shelf.info.export(for: tag) {
-      Text("Bibliography kept in \(e.path)")
-      Button("Show Bibliography in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Library.expand(e.path)]) }
-      Button("Keep It Somewhere Else…") { choose() }
-      Button("Stop Keeping a Bibliography") { shelf.stopKeeping(tag) }
-    } else {
-      Button("Keep a Bibliography In…") { choose() }
-    }
-  }
-  private func choose() {
-    let panel = NSSavePanel()
-    panel.title = tag.map { String(localized: "Keep a bibliography of the papers tagged \($0)") } ?? String(localized: "Keep a bibliography of every paper")
-    panel.message = String(localized: "Papers keeps this file up to date.")
-    panel.nameFieldStringValue = "refs.bib"
-    panel.allowedContentTypes = [.init(filenameExtension: "bib") ?? .plainText]
-    panel.canCreateDirectories = true
-    if panel.runModal() == .OK, let url = panel.url { shelf.keepBibliography(tag, at: url) }
-  }
-}
-
 /* a tag's phrases, from which it is suggested: Apple's model's, or the reader's own once edited, which the model never
    writes over; suggesting is off for a project's or a state's tag, which no text tells */
 struct PhrasesSheet: View {

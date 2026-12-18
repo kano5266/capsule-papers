@@ -3,9 +3,9 @@
 import AppKit
 import SwiftUI
 
-enum GlassRow {
-  static let pill = NSUserInterfaceItemIdentifier("capsule.chosen")
-  static var tint: NSColor { AppColour.chosen().toneNS.withAlphaComponent(0.4) }
+package enum GlassRow {
+  package static let pill = NSUserInterfaceItemIdentifier("capsule.chosen")
+  package static var tint: NSColor { AppColour.chosen().toneNS.withAlphaComponent(0.4) }
 
   /* every pill made, so a change of colour re-tints the chosen rows at once */
   nonisolated(unsafe) private static let pills = NSHashTable<NSView>.weakObjects()
@@ -17,7 +17,7 @@ enum GlassRow {
       for p in pills.allObjects where !p.isHidden && tint(of: p) != nil { set(p, tint: t) }   /* none: a row not emphasized, or one a drag left behind */
     }
   }
-  static func tint(of p: NSView) -> NSColor? {
+  package static func tint(of p: NSView) -> NSColor? {
     if #available(macOS 26, *), let g = p as? NSGlassEffectView { return g.tintColor }
     return (p as? BlurPill)?.tint
   }
@@ -26,7 +26,7 @@ enum GlassRow {
   }
 
   /* for Proof's `check pills` */
-  static var shownTints: [String] {
+  package static var shownTints: [String] {
     pills.allObjects.filter { !$0.isHidden }.map { p in
       guard let c = tint(of: p)?.usingColorSpace(.sRGB) else { return "none" }
       return String(format: "#%02X%02X%02X@%.2f", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255), c.alphaComponent)
@@ -34,9 +34,9 @@ enum GlassRow {
   }
 
   /* washed only while emphasized (AppKit sets it on each row view as its table or window gains or loses the keys),
-     clear glass or the blur's grey otherwise, as the system's own selection turns grey; `tint` nil for a row a drag has
-     left behind */
-  static func show(_ row: NSTableRowView, tint: NSColor?) {
+     clear glass or the blur's shade otherwise, as the system's own selection turns grey; `tint` nil for a row a drag
+     has left behind */
+  package static func show(_ row: NSTableRowView, tint: NSColor?) {
     let made = row.subviews.first { $0.identifier == pill }
     if #unavailable(macOS 27) { ink(row) }
     guard row.isSelected else { made?.isHidden = true; return }
@@ -58,7 +58,7 @@ enum GlassRow {
      (measured in a 26.6 VM, a cell's text field linked as its textField); a row left with textColor stayed white there
      until something drew it again. A colour of the frame's own it leaves as it is. Only text in labelColor is changed,
      and changed back when the row is no longer chosen. */
-  static let ink = NSColor(name: "capsule.chosenText") { a in
+  package static let ink = NSColor(name: "capsule.chosenText") { a in
     a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .black
   }
   private static func ink(_ row: NSTableRowView) {
@@ -71,31 +71,40 @@ enum GlassRow {
 }
 
 /* for a table whose rows the app makes itself; the table's own highlight is to be off (selectionHighlightStyle .none) */
-final class GlassRowView: NSTableRowView {
-  override var isSelected: Bool { didSet { GlassRow.show(self, tint: GlassRow.tint) } }
-  override var isEmphasized: Bool { didSet { GlassRow.show(self, tint: GlassRow.tint) } }
-  override func layout() { super.layout(); GlassRow.show(self, tint: GlassRow.tint) }
+package final class GlassRowView: NSTableRowView {
+  package override var isSelected: Bool { didSet { GlassRow.show(self, tint: GlassRow.tint) } }
+  package override var isEmphasized: Bool { didSet { GlassRow.show(self, tint: GlassRow.tint) } }
+  package override func layout() { super.layout(); GlassRow.show(self, tint: GlassRow.tint) }
 }
 
-/* the buttons' blur (BlurFace) for a chosen row: the app colour at the chosen strength while its list has the keys, the
-   system's grey for a selection whose list has not */
-final class BlurPill: NSHostingView<AnyView> {
-  var tint: NSColor? { didSet { if tint != oldValue { draw() } } }
+/* the buttons' blur (BlurFace) for a chosen row: the app colour at the chosen strength while its list has the keys;
+   while it has not, a shade of ink over what lies under it, keeping the card's colour as macOS 27's clear glass does
+   (the system's grey for a selection not in use is neutral, and reads warm on the tinted card) */
+package final class BlurPill: NSHostingView<AnyView> {
+  package var tint: NSColor? { didSet { if tint != oldValue { draw() } } }
   private var radius: CGFloat = 8
-  init(radius: CGFloat = 8) { self.radius = radius; super.init(rootView: AnyView(EmptyView())); draw() }
-  required init(rootView: AnyView) { super.init(rootView: rootView) }
-  required init?(coder: NSCoder) { fatalError() }
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  package init(radius: CGFloat = 8) { self.radius = radius; super.init(rootView: AnyView(EmptyView())); draw() }
+  package required init(rootView: AnyView) { super.init(rootView: rootView) }
+  package required init?(coder: NSCoder) { fatalError() }
+  package override func hitTest(_ point: NSPoint) -> NSView? { nil }
   private func draw() { rootView = AnyView(BlurPillFace(tinted: tint != nil, radius: radius).environment(\.appColour, AppColour.chosen()).environment(\.appColourSet, true)) }
 }
 private struct BlurPillFace: View {
   let tinted: Bool, radius: CGFloat
   @AppSetting(\.appColour, "GlassRow's pill") private var colour
+  @Environment(\.colorScheme) private var scheme
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-    ZStack {
-      BlurFace(shape: shape, glass: tinted ? TintedGlass.chosenGlass(colour) : .regular)
-      if !tinted { shape.inset(by: 0.5).fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor)) }
+    let night = scheme == .dark
+    if tinted {
+      BlurFace(shape: shape, glass: TintedGlass.chosenGlass(colour))
+    } else {
+      /* 6 % by day and 10 % at night measure within a few levels of macOS 27's row not emphasized */
+      ZStack {
+        shape.fill(Color.primary.opacity(night ? 0.1 : 0.06))
+        shape.strokeBorder(Color.primary.opacity(night ? 0.2 : 0.14), lineWidth: 0.5)
+      }
+      .allowsHitTesting(false)
     }
   }
 }

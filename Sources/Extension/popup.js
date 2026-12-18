@@ -88,7 +88,7 @@ const track = {
 };
 
 /* Papers' answer, as a message's key */
-const said = { new: "added", updated: "updated", published: "published", kept: "kept", none: "none", failed: "failed" };
+const said = { new: "added", updated: "updated", unchanged: "unchanged", published: "published", kept: "kept", none: "none", failed: "failed" };
 
 /* the paper's tags, and those Papers offers it, chosen here as it is saved, drawn as Papers' Info draws them: a click
    puts one on or takes it off at once, so a popup closed loses nothing, and a tag taken off stays, faint, to be put

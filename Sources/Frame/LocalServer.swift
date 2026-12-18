@@ -1,31 +1,31 @@
 import Foundation
 import Network
 
-final class LocalServer: @unchecked Sendable {   /* its state is touched on its queue only */
-  enum State: Equatable { case starting, listening, taken, failed(String), off }
-  struct Request {
-    var method = "", path = "", query: [String: String] = [:], headers: [String: String] = [:], body = Data()
-    var json: Any? { try? JSONSerialization.jsonObject(with: body) }
+package final class LocalServer: @unchecked Sendable {   /* its state is touched on its queue only */
+  package enum State: Equatable { case starting, listening, taken, failed(String), off }
+  package struct Request {
+    package var method = "", path = "", query: [String: String] = [:], headers: [String: String] = [:], body = Data()
+    package var json: Any? { try? JSONSerialization.jsonObject(with: body) }
   }
-  typealias Reply = (_ code: Int, _ type: String?, _ body: Data) -> Void
+  package typealias Reply = (_ code: Int, _ type: String?, _ body: Data) -> Void
 
-  let port: UInt16
+  package let port: UInt16
   private let queue: DispatchQueue
   private let headers: (Request) -> String   /* sent with each answer: a button's page its leave to read the answer */
-  var onState: (State) -> Void = { _ in }
+  package var onState: (State) -> Void = { _ in }
   /* the answer is given on the queue, now or later */
-  var handle: (Request, @escaping Reply) -> Void = { _, reply in reply(501, nil, Data()) }
+  package var handle: (Request, @escaping Reply) -> Void = { _, reply in reply(501, nil, Data()) }
   private var listener: NWListener?
   private var stopped = false
 
-  init(port: UInt16, queue: DispatchQueue, headers: @escaping (Request) -> String = { _ in "" }) {
+  package init(port: UInt16, queue: DispatchQueue, headers: @escaping (Request) -> String = { _ in "" }) {
     self.port = port; self.queue = queue; self.headers = headers
   }
 
-  func start() {
+  package func start() {
     queue.async { self.stopped = false; if self.listener == nil { self.onState(.starting); self.listen() } }
   }
-  func stop() {
+  package func stop() {
     queue.async { self.stopped = true; self.listener?.cancel(); self.listener = nil; self.onState(.off) }
   }
 
@@ -105,12 +105,12 @@ final class LocalServer: @unchecked Sendable {   /* its state is touched on its 
                                405: "Method Not Allowed", 409: "Conflict", 500: "Internal Server Error", 501: "Not Implemented"]
 
   /* a page whose address was made to point here (DNS rebinding) still names its own host */
-  static func fromLoopback(_ r: Request) -> Bool {
+  package static func fromLoopback(_ r: Request) -> Bool {
     r.headers["host"].map { $0.wholeMatch(of: #/(?i)(127\.0\.0\.1|\[::1\]|localhost)(:[0-9]+)?/#) != nil } ?? false
   }
   /* a request with no Origin is no page's (an agent, curl); an Origin must name the loopback whole, as anyone can
      register a site named http://127.0.0.1.example */
-  static func fromNoStrangerPage(_ r: Request) -> Bool {
+  package static func fromNoStrangerPage(_ r: Request) -> Bool {
     r.headers["origin"].map { $0.wholeMatch(of: #/(?i)http://(127\.0\.0\.1|\[::1\]|localhost)(:[0-9]+)?/#) != nil } ?? true
   }
 }

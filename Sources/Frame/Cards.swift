@@ -2,15 +2,15 @@ import SwiftUI
 
 /* `faint` for what lies beside the text read: a sidebar, a list */
 
-struct Card: ViewModifier {
-  var faint = false
+package struct Card: ViewModifier {
+  package var faint = false
   @Environment(\.colorScheme) private var scheme
   /* the ground white by day and 0.11 white at night, at `amount`; the edge white; the light along the top white, fading
      to nothing halfway down; the shadow black (the Gallery lists these) */
-  static let amount = (normal: 0.80, faint: 0.30), nightGround = 0.11
-  static let edge = (day: 0.7, night: 0.14, width: 0.75), topLight = (day: 0.9, night: 0.22)
-  static let shadow = (day: 0.10, night: 0.30, radius: 16.0, y: 6.0)
-  func body(content: Content) -> some View {
+  package static let amount = (normal: 0.80, faint: 0.30), nightGround = 0.11
+  package static let edge = (day: 0.7, night: 0.14, width: 0.75), topLight = (day: 0.9, night: 0.22)
+  package static let shadow = (day: 0.10, night: 0.30, radius: 16.0, y: 6.0)
+  package func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: Frame.radius, style: .continuous)
     let day = scheme == .light, amount = faint ? Self.amount.faint : Self.amount.normal
     let ground = day ? Color.white.opacity(amount) : Color(white: Self.nightGround).opacity(amount)
@@ -27,4 +27,5 @@ struct Card: ViewModifier {
          card changes size (about 30 ms a frame on a 5K display); a filled gradient and a mask are the GPU's */
       .overlay(top.mask(shape.strokeBorder(lineWidth: 1)).allowsHitTesting(false))
   }
+  package init(faint: Bool = false) { self.faint = faint }
 }

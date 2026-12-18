@@ -9,20 +9,22 @@ extension Lookup {
     return rows.map { $0.compactMapValues { ($0 as? [String: Any])?["value"] as? String } }
   }
 
-  /* DBLP ends a title with a full stop, and writes some in sentence case (JMLR's "Dropout: a simple way to prevent
-     neural networks from overfitting"); CoRR is arXiv's */
-  static func dblpRecords(title: String) async -> [String] {
-    let bare = title.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ".")))
-    guard bare.count >= 10 else { return [] }
-    func literal(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
-    let sentence = String(bare.prefix(1)) + bare.dropFirst().lowercased()
-    let titles = (sentence == bare ? [bare] : [bare, sentence]).flatMap { [literal($0 + "."), literal($0)] }.joined(separator: " ")
+  /* by the endpoint's word index (QLever's ql:contains-word), whose words are lowercase and keep their accents: DBLP's
+     titles keep their authors' case ("Calibrated Structured Prediction."), a reference's seldom do. A title's words of
+     three letters or more and not small ("with" alone held a search 3 s), and none a soft hyphen leaves uncertain
+     (Lookup.unbroken). Shortest first, so a title famous enough that longer ones reuse its words comes before them; the
+     same title kept. CoRR is arXiv's */
+  static func dblpRecords(title: String, least: Int = Same.least) async -> [String] {
+    let words = title.lowercased().replacingOccurrences(of: "\\S*\u{AD}\\S*", with: " ", options: .regularExpression)
+      .components(separatedBy: CharacterSet.alphanumerics.inverted)
+      .filter { $0.count >= 3 && !Titles.small.contains($0) }
+    guard Titles.squeezed(title).count >= least, !words.isEmpty else { return [] }
     let rows = await sparql("""
-      PREFIX dblp: <https://dblp.org/rdf/schema#>
-      SELECT DISTINCT ?r WHERE { VALUES ?t { \(titles) } ?r dblp:title ?t .
-      FILTER NOT EXISTS { ?r a dblp:Informal } FILTER NOT EXISTS { ?r dblp:publishedIn "CoRR" } } LIMIT 10
+      PREFIX dblp: <https://dblp.org/rdf/schema#> PREFIX ql: <http://qlever.cs.uni-freiburg.de/builtin-functions/>
+      SELECT DISTINCT ?r ?t WHERE { ?text ql:contains-word "\(words.joined(separator: " "))" . ?text ql:contains-entity ?t . ?r dblp:title ?t .
+      FILTER NOT EXISTS { ?r a dblp:Informal } FILTER NOT EXISTS { ?r dblp:publishedIn "CoRR" } } ORDER BY STRLEN(?t) LIMIT 10
       """)
-    return rows.compactMap { $0["r"] }
+    return rows.filter { Same.titles($0["t"] ?? "", title, least: least) }.compactMap { $0["r"] }
   }
 
   static func dblpRecord(_ record: String) async -> [[String: String]] {

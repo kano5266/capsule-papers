@@ -2,26 +2,26 @@
 import Foundation
 
 extension Vim {
-  func setUpSearch() {
+  package func setUpSearch() {
     defineOption("pcre", .bool(true), "boolean")
   }
-  func getSearchState(_ cm: Editor) -> SearchState {
+  package func getSearchState(_ cm: Editor) -> SearchState {
     let vim = cm.state.vim!
     if let s = vim.searchState_ { return s }
     let s = SearchState(self)
     vim.searchState_ = s
     return s
   }
-  func splitBySlash(_ argString: String) -> [String] {
+  package func splitBySlash(_ argString: String) -> [String] {
     return splitBySeparator(argString, "/")
   }
 
-  func findUnescapedSlashes(_ argString: String) -> [Int] {
+  package func findUnescapedSlashes(_ argString: String) -> [Int] {
     return findUnescapedSeparators(argString, "/")
   }
 
   /// [] stands for vim.js's undefined too, which every caller reads alike.
-  func splitBySeparator(_ argString: String, _ separator: String) -> [String] {
+  package func splitBySeparator(_ argString: String, _ separator: String) -> [String] {
     let slashes = findUnescapedSeparators(argString, separator)
     if slashes.isEmpty { return [] }
     var tokens: [String] = []
@@ -32,7 +32,7 @@ extension Vim {
     return tokens
   }
 
-  func findUnescapedSeparators(_ str: String, _ separator: String) -> [Int] {
+  package func findUnescapedSeparators(_ str: String, _ separator: String) -> [Int] {
     let separator = separator.isEmpty ? "/" : separator
     var escapeNextChar = false
     var slashes: [Int] = []
@@ -47,7 +47,7 @@ extension Vim {
   }
 
   /// vim's regular expression syntax to JavaScript's.
-  func translateRegex(_ str: String) -> String {
+  package func translateRegex(_ str: String) -> String {
     let modes: [String: String] = [
       "V": "|(){+?*.[$^",   // verynomagic
       "M": "|(){+?*.[",   // nomagic
@@ -95,7 +95,7 @@ extension Vim {
   }
 
   /// As translateRegex, with \0–\9 as $0–$9 and other rules for escaping $.
-  func translateRegexReplace(_ str: String) -> String {
+  package func translateRegexReplace(_ str: String) -> String {
     let charUnescapes: [String: String] = ["\\n": "\n", "\\r": "\r", "\\t": "\t"]
     var escapeNextChar = false
     var out: [String] = []
@@ -133,7 +133,7 @@ extension Vim {
   }
 
   /// For pcre mode.
-  func unescapeRegexReplace(_ str: String) -> String {
+  package func unescapeRegexReplace(_ str: String) -> String {
     let unescapes: [(String, String)] = [("\\/", "/"), ("\\\\", "\\"), ("\\n", "\n"), ("\\r", "\r"), ("\\t", "\t"), ("\\&", "&")]
     let stream = StringStream(str)
     var output: [String] = []
@@ -157,10 +157,10 @@ extension Vim {
   }
 
   /// nil for a blank query, or for one that does not parse, where vim.js throws.
-  func parseQuery(_ query: String, _ ignoreCase: Bool, _ smartCase: Bool) -> RegExp? {
+  package func parseQuery(_ query: String, _ ignoreCase: Bool, _ smartCase: Bool) -> RegExp? {
     return try? parseQueryOrThrow(query, ignoreCase, smartCase)
   }
-  func parseQueryOrThrow(_ query: String, _ ignoreCase: Bool, _ smartCase: Bool) throws -> RegExp? {
+  package func parseQueryOrThrow(_ query: String, _ ignoreCase: Bool, _ smartCase: Bool) throws -> RegExp? {
     var ignoreCase = ignoreCase
     let lastSearchRegister = vimGlobalState.registerController.getRegister("/")
     lastSearchRegister.setText(query)
@@ -187,7 +187,7 @@ extension Vim {
     return regexp
   }
 
-  func showConfirm(_ cm: Editor, _ template: DomPart, _ long: Bool? = nil, _ duration: Double? = nil) {
+  package func showConfirm(_ cm: Editor, _ template: DomPart, _ long: Bool? = nil, _ duration: Double? = nil) {
     var pre = dom("div", .attrs(["$color": "red", "$whiteSpace": "pre", "class": "cm-vim-message"]), template)
     if long == true {
       pre = dom("div", .attrs([:]), .node(pre), .node(dom("div", .attrs([:]), .text("Press ENTER or type command to continue"))))
@@ -199,7 +199,7 @@ extension Vim {
       _ = cm.openNotification(pre, bottom: true, duration: (duration ?? 0) != 0 ? duration! : 15000)
     }
   }
-  func makePrompt(_ prefix: DomPart, _ desc: DomPart? = nil) -> Elt {
+  package func makePrompt(_ prefix: DomPart, _ desc: DomPart? = nil) -> Elt {
     var descPart = DomPart.none
     switch desc {
     case nil, .none?: break
@@ -213,7 +213,7 @@ extension Vim {
                                                     "autocapitalize": "off", "spellcheck": "false", "$flex": "1"]))))),
                descPart)
   }
-  func showPrompt(_ cm: Editor, _ options: PromptOptions) {
+  package func showPrompt(_ cm: Editor, _ options: PromptOptions) {
     if !keyToKeyStack.isEmpty {
       if options.value == nil || options.value!.isEmpty { options.value = "" }
       virtualPrompt = options
@@ -225,18 +225,18 @@ extension Vim {
       bottom: true, selectValueOnOpen: false, value: options.value))
   }
 
-  func regexEqual(_ r1: RegExp?, _ r2: RegExp?) -> Bool {
+  package func regexEqual(_ r1: RegExp?, _ r2: RegExp?) -> Bool {
     if let r1, let r2 {
       return r1.flags == r2.flags && searchRegexSource(r1) == searchRegexSource(r2)
     }
     return false
   }
   @discardableResult
-  func updateSearchQuery(_ cm: Editor, _ rawQuery: String, _ ignoreCase: Bool? = nil, _ smartCase: Bool? = nil) -> RegExp? {
+  package func updateSearchQuery(_ cm: Editor, _ rawQuery: String, _ ignoreCase: Bool? = nil, _ smartCase: Bool? = nil) -> RegExp? {
     return try? updateSearchQueryOrThrow(cm, rawQuery, ignoreCase, smartCase)
   }
   @discardableResult
-  func updateSearchQueryOrThrow(_ cm: Editor, _ rawQuery: String, _ ignoreCase: Bool? = nil, _ smartCase: Bool? = nil) throws -> RegExp? {
+  package func updateSearchQueryOrThrow(_ cm: Editor, _ rawQuery: String, _ ignoreCase: Bool? = nil, _ smartCase: Bool? = nil) throws -> RegExp? {
     if rawQuery.isEmpty {
       return nil
     }
@@ -251,10 +251,10 @@ extension Vim {
     state.setQuery(query)
     return query
   }
-  func searchOverlay(_ query: RegExp) -> SearchOverlay {
+  package func searchOverlay(_ query: RegExp) -> SearchOverlay {
     return SearchOverlay(query)
   }
-  func highlightSearchMatches(_ cm: Editor, _ query: RegExp) {
+  package func highlightSearchMatches(_ cm: Editor, _ query: RegExp) {
     clearTimeout(highlightTimeout)
     let searchState = getSearchState(cm)
     searchState.highlightTimeout = highlightTimeout
@@ -276,7 +276,7 @@ extension Vim {
   /// `step(i)` for i in 0..<count; false from a step stops it all. A search wraps round the text, so its steps come
   /// back to where the first left `at()`: the whole turns of that cycle are skipped, which lands where taking them
   /// would, where vim.js and Vim take each one (a count of 2^53 never ends).
-  func searchSteps(_ count: Int, _ at: () -> (Pos, Pos)?, _ step: (Int) -> Bool) -> Bool {
+  package func searchSteps(_ count: Int, _ at: () -> (Pos, Pos)?, _ step: (Int) -> Bool) -> Bool {
     var first: (Pos, Pos)?
     var i = 0
     while i < count {
@@ -289,7 +289,7 @@ extension Vim {
     }
     return true
   }
-  func findNext(_ cm: Editor, _ prev: Bool, _ query: RegExp, _ repeat: Int? = nil) -> Pos? {
+  package func findNext(_ cm: Editor, _ prev: Bool, _ query: RegExp, _ repeat: Int? = nil) -> Pos? {
     return cm.operation { () -> Pos? in
       let `repeat` = `repeat` ?? 1
       let pos = cm.getCursor()
@@ -317,7 +317,7 @@ extension Vim {
     }
   }
   /// As findNext, but from the match before, so that a match under the cursor is kept, and a range.
-  func findNextFromAndToInclusive(_ cm: Editor, _ prev: Bool, _ query: RegExp, _ repeat: Int?, _ vim: VimState) -> (Pos, Pos)? {
+  package func findNextFromAndToInclusive(_ cm: Editor, _ prev: Bool, _ query: RegExp, _ repeat: Int?, _ vim: VimState) -> (Pos, Pos)? {
     return cm.operation { () -> (Pos, Pos)? in
       let `repeat` = `repeat` ?? 1
       let pos = cm.getCursor()
@@ -343,7 +343,7 @@ extension Vim {
       return (from, to)
     }
   }
-  func clearSearchHighlight(_ cm: Editor) {
+  package func clearSearchHighlight(_ cm: Editor) {
     let state = getSearchState(cm)
     if let t = state.highlightTimeout, t != 0 {
       clearTimeout(t)
@@ -353,17 +353,17 @@ extension Vim {
     state.setOverlay(nil)
   }
   /// Inclusive.
-  func isInRange(_ pos: Int, _ start: Int, _ end: Int?) -> Bool {
+  package func isInRange(_ pos: Int, _ start: Int, _ end: Int?) -> Bool {
     if let end {
       return pos >= start && pos <= end
     } else {
       return pos == start
     }
   }
-  func isInRange(_ pos: Int, _ start: [Int]) -> Bool {
+  package func isInRange(_ pos: Int, _ start: [Int]) -> Bool {
     return start.contains(pos)
   }
-  func getUserVisibleLines(_ cm: Editor) -> (top: Int, bottom: Int) {
+  package func getUserVisibleLines(_ cm: Editor) -> (top: Int, bottom: Int) {
     let scrollInfo = cm.getScrollInfo()
     let occludeToleranceTop = 6.0
     let occludeToleranceBottom = 10.0
@@ -373,7 +373,7 @@ extension Vim {
     return (top: from.line, bottom: to.line)
   }
 
-  func getMarkPos(_ cm: Editor, _ vim: VimState, _ markName: String) -> Pos? {
+  package func getMarkPos(_ cm: Editor, _ vim: VimState, _ markName: String) -> Pos? {
     if markName == "'" || markName == "`" {
       return vimGlobalState.jumpList.find(cm, -1) ?? Pos(0, 0)
     } else if markName == "." {
@@ -384,12 +384,12 @@ extension Vim {
     return mark?.find()
   }
 
-  func getLastEditPos(_ cm: Editor) -> Pos? {
+  package func getLastEditPos(_ cm: Editor) -> Pos? {
     return cm.getLastEditEnd()
   }
 
   /// RegExp.prototype.source, as JavaScript gives it.
-  func searchRegexSource(_ r: RegExp) -> String {
+  package func searchRegexSource(_ r: RegExp) -> String {
     let src = Array(r.source.utf16)
     if src.isEmpty { return "(?:)" }
     var out: [UInt16] = []
@@ -421,7 +421,7 @@ extension Vim {
     }
     return String(utf16CodeUnits: out, count: out.count)
   }
-  func searchRegexString(_ r: RegExp) -> String {
+  package func searchRegexString(_ r: RegExp) -> String {
     return "/" + searchRegexSource(r) + "/" + r.flags
   }
 }

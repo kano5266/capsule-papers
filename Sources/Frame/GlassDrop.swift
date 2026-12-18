@@ -9,37 +9,37 @@ import SwiftUI
    cards, under the controls: a click anywhere else closes the card and does nothing more, as outside a menu; Esc too A
    button joined to other glass by glassEffectUnion is a plain button on our glass, never the system's glass button,
    which took no click once the other glass was out. */
-enum GlassDrop {
-  static let morph = Animation.smooth(duration: 0.25)
+package enum GlassDrop {
+  package static let morph = Animation.smooth(duration: 0.25)
   /// `settled` once the morph has ended: a field given the keys during it keeps its text 2.5 points too high until it
   /// is laid out again (keysOnceSettled)
-  static func set(_ open: Binding<Bool>, _ on: Bool, settled: (() -> Void)? = nil) {
+  package static func set(_ open: Binding<Bool>, _ on: Bool, settled: (() -> Void)? = nil) {
     withAnimation(morph, completionCriteria: .removed) { open.wrappedValue = on } completion: { settled?() }
   }
 }
 extension EnvironmentValues {
   /// in a card a glass button grew into: whether the morph has ended; nil elsewhere
-  @Entry var dropSettled: Bool? = nil
+  @Entry package var dropSettled: Bool? = nil
 }
 extension View {
   /// The field takes the keys as its card opens, once the card has stopped growing (GlassDrop.set's settled, handed
   /// down as \.dropSettled); elsewhere as it appears.
-  func keysOnceSettled() -> some View { modifier(KeysOnceSettled()) }
+  package func keysOnceSettled() -> some View { modifier(KeysOnceSettled()) }
 }
-struct KeysOnceSettled: ViewModifier {
+package struct KeysOnceSettled: ViewModifier {
   @FocusState private var focused: Bool
   @Environment(\.dropSettled) private var settled
-  func body(content: Content) -> some View {
+  package func body(content: Content) -> some View {
     content.focused($focused).onChange(of: settled, initial: true) { if settled != false { focused = true } }
   }
 }
-struct GlassDropContainer<Content: View>: View {
-  let open: Bool
-  var spacing: CGFloat = 12
-  var settle: Double = 0.4   /* the morph back's end */
-  @ViewBuilder let content: () -> Content
+package struct GlassDropContainer<Content: View>: View {
+  package let open: Bool
+  package var spacing: CGFloat = 12
+  package var settle: Double = 0.4   /* the morph back's end */
+  @ViewBuilder package let content: () -> Content
   @State private var epoch = 0
-  var body: some View {
+  package var body: some View {
     GlassGroup(spacing: spacing) { content() }
       .id(epoch)
       .onChange(of: open) { _, on in
@@ -48,18 +48,24 @@ struct GlassDropContainer<Content: View>: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + settle) { if epoch == e && !open { epoch += 1 } }
       }
   }
+  package init(open: Bool, spacing: CGFloat = 12, settle: Double = 0.4, @ViewBuilder content: @escaping () -> Content) {
+    self.open = open
+    self.spacing = spacing
+    self.settle = settle
+    self.content = content
+  }
 }
 
 extension View {
-  func glassDropCard(_ open: Bool) -> some View { allowsHitTesting(open) }
+  package func glassDropCard(_ open: Bool) -> some View { allowsHitTesting(open) }
   /// a card drawn with rimmedGlass coming from its button: under the blur it grows from the button's corner as it fades
-  func blurDropGrows(from corner: UnitPoint) -> some View { modifier(BlurDropGrows(corner: corner)) }
+  package func blurDropGrows(from corner: UnitPoint) -> some View { modifier(BlurDropGrows(corner: corner)) }
 }
 /* the blur has no glass to morph: SwiftUI would only fade the card in at its full size over what lies below */
-struct BlurDropGrows: ViewModifier {
-  let corner: UnitPoint
+package struct BlurDropGrows: ViewModifier {
+  package let corner: UnitPoint
   @Environment(\.drawsBlur) private var blur
-  func body(content: Content) -> some View {
+  package func body(content: Content) -> some View {
     content.transition(blur ? .scale(scale: 0.08, anchor: corner).combined(with: .opacity) : .opacity)
   }
 }
@@ -70,22 +76,21 @@ struct BlurDropGrows: ViewModifier {
    button at a card's foot, the card grows upward, its bottom edge on the button's. In a window with a drop layer
    (dropLayer()) the button and its card are drawn there, over every card, since a card clips what it holds; elsewhere
    in place */
-struct HeaderDrop<Button: View, Card: View>: View {
-  @Binding var open: Bool
-  var kind: FloatingKind = .plain
+package struct HeaderDrop<Button: View, Card: View>: View {
+  @Binding package var open: Bool
+  package var kind: FloatingKind = .plain
   /// a click anywhere else in the window closes the card, as outside a menu, and Esc (in a window with a drop layer)
-  var closesOutside = true
-  var above = false
-  @ViewBuilder let button: () -> Button
-  @ViewBuilder let card: () -> Card
+  package var closesOutside = true
+  package var above = false
+  @ViewBuilder package let button: () -> Button
+  @ViewBuilder package let card: () -> Card
   @State private var shown = false
   @State private var settled = false
   @State private var cardWidth: CGFloat = 0
   @State private var id = UUID()
   @Namespace private var drop
   @Environment(\.dropLayer) private var layered
-  @Environment(\.self) private var env
-  var body: some View {
+  package var body: some View {
     /* without the window's layer the card is drawn in place, clipped by the card it lies in: a debug build stops */
     let _ = assert(layered, "HeaderDrop with no dropLayer() above it")
     Group {
@@ -94,12 +99,11 @@ struct HeaderDrop<Button: View, Card: View>: View {
           .anchorPreference(key: DropLayerKey.self, value: .bounds) { a in
             [DropLayerItem(id: id, anchor: a) { r, size in
               let left = r.maxX > size.width - r.minX
-              /* SwiftUI draws the item with the layer's environment, not the button's */
               return AnyView(ZStack(alignment: .topLeading) {
                 if shown && closesOutside { GlassDropBackdrop(open: $open).frame(width: size.width, height: size.height) }
                 drawn(left: left, shift: shift(r, size, left: left)).offset(x: r.minX, y: r.minY)
               }
-              .environment(\.self, env).environment(\.dropLayer, false))
+              .environment(\.dropLayer, false))
             }]
           }
       } else {
@@ -142,21 +146,38 @@ struct HeaderDrop<Button: View, Card: View>: View {
     }
     .frame(width: Frame.button, height: Frame.button, alignment: from)
   }
+  package init(open: Binding<Bool>, kind: FloatingKind = .plain, closesOutside: Bool = true, above: Bool = false, @ViewBuilder button: @escaping () -> Button, @ViewBuilder card: @escaping () -> Card) {
+    self._open = open
+    self.kind = kind
+    self.closesOutside = closesOutside
+    self.above = above
+    self.button = button
+    self.card = card
+  }
 }
 /* the window's layer over every card, where each HeaderDrop in it draws its button and card at its button's place */
-struct DropLayerItem {
-  let id: UUID
-  let anchor: Anchor<CGRect>
-  let draw: (CGRect, CGSize) -> AnyView
+package struct DropLayerItem {
+  package let id: UUID
+  package let anchor: Anchor<CGRect>
+  package let draw: (CGRect, CGSize) -> AnyView
+  package init(id: UUID, anchor: Anchor<CGRect>, draw: @escaping (CGRect, CGSize) -> AnyView) {
+    self.id = id
+    self.anchor = anchor
+    self.draw = draw
+  }
 }
-struct DropLayerKey: PreferenceKey {
-  static let defaultValue: [DropLayerItem] = []
-  static func reduce(value: inout [DropLayerItem], nextValue: () -> [DropLayerItem]) { value += nextValue() }
+package struct DropLayerKey: PreferenceKey {
+  package static let defaultValue: [DropLayerItem] = []
+  package static func reduce(value: inout [DropLayerItem], nextValue: () -> [DropLayerItem]) { value += nextValue() }
 }
-extension EnvironmentValues { @Entry var dropLayer = false }
+extension EnvironmentValues { @Entry package var dropLayer = false }
 extension View {
-  /// At a window's root. Each button and card is drawn there with its button's environment.
-  func dropLayer() -> some View {
+  /// At a window's root. Each button and card is drawn there, with the layer's environment: what a card needs is set
+  /// above this, or handed to it by the code that makes it.
+  /* never a copy of the environment where the card comes from: SwiftUI redraws a view for the values its body reads,
+     and a copy made for a card is read only as the layer draws it, so it keeps the window's state (key or not, the
+     appearance) from when it was made */
+  package func dropLayer() -> some View {
     environment(\.dropLayer, true)
       .overlayPreferenceValue(DropLayerKey.self, alignment: .topLeading) { items in
         GeometryReader { g in
@@ -167,12 +188,13 @@ extension View {
       }
   }
 }
-struct GlassDropBackdrop: View {
-  @Binding var open: Bool
-  var body: some View {
+package struct GlassDropBackdrop: View {
+  @Binding package var open: Bool
+  package var body: some View {
     if open {
       Color.clear.contentShape(Rectangle()).onTapGesture { GlassDrop.set($open, false) }
         .background { Button("") { GlassDrop.set($open, false) }.keyboardShortcut(.cancelAction).hidden() }
     }
   }
+  package init(open: Binding<Bool>) { self._open = open }
 }

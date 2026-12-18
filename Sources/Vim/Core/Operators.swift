@@ -2,7 +2,7 @@
 import Foundation
 
 extension Vim {
-  func setUpOperators() {
+  package func setUpOperators() {
     operators["change"] = { [unowned self] in self.operator_change($0, $1, $2, $3, $4) }
     operators["delete"] = { [unowned self] in self.operator_delete($0, $1, $2, $3, $4) }
     operators["indent"] = { [unowned self] in self.operator_indent($0, $1, $2, $3, $4) }
@@ -14,7 +14,7 @@ extension Vim {
     operators["rot13"] = { [unowned self] in self.operator_rot13($0, $1, $2, $3, $4) }
   }
 
-  func operator_change(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_change(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     let finalHead: Pos
     var text: String
     let vim = cm.state.vim!
@@ -57,7 +57,7 @@ extension Vim {
     actions["enterInsertMode"]!(cm, Args(head: finalHead), cm.state.vim!)
     return nil
   }
-  func operator_delete(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_delete(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     var finalHead: Pos
     let text: String
     let vim = cm.state.vim!
@@ -91,7 +91,7 @@ extension Vim {
       args.linewise, vim.visualBlock)
     return clipCursorToContent(cm, finalHead)
   }
-  func operator_indent(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_indent(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     let vim = cm.state.vim!
     // as Vim: in visual mode n> shifts the selection n times
     let `repeat` = vim.visualMode ? ((args.repeat ?? 0) != 0 ? args.repeat! : 1) : 1
@@ -152,11 +152,11 @@ extension Vim {
     }
     return motions_firstNonWhiteSpace(cm, ranges[0].anchor)
   }
-  func operator_indentAuto(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_indentAuto(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     cm.execCommand("indentAuto")
     return motions_firstNonWhiteSpace(cm, ranges[0].anchor)
   }
-  func operator_hardWrap(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_hardWrap(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     let operatorArgs = args
     let from = ranges[0].anchor.line
     var to = ranges[0].head.line
@@ -165,11 +165,11 @@ extension Vim {
     if endRow > from && operatorArgs.linewise == true { endRow -= 1 }
     return operatorArgs.keepCursor == true ? oldAnchor : Pos(endRow, 0)
   }
-  func operator_toggleComment(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_toggleComment(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     cm.execCommand("toggleLineComment")
     return newHead
   }
-  func operator_changeCase(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_changeCase(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     let selections = cm.getSelections()
     var swapped: [String] = []
     let toLower = args.toLower
@@ -201,7 +201,7 @@ extension Vim {
       return cursorMin(ranges[0].anchor, ranges[0].head)
     }
   }
-  func operator_yank(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_yank(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     let vim = cm.state.vim!
     let text = cm.getSelection()
     let endPos = vim.visualMode
@@ -217,7 +217,7 @@ extension Vim {
     showConfirm(cm, .text(String(lineCount) + " lines yanked" + (!registerName.isEmpty ? " into \"" + registerName : "")), false, 1500)
     return endPos
   }
-  func operator_rot13(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
+  package func operator_rot13(_ cm: Editor, _ args: Args, _ ranges: [CMRange], _ oldAnchor: Pos, _ newHead: Pos?) -> Pos? {
     let selections = cm.getSelections()
     var swapped: [String] = []
     for selection in selections {

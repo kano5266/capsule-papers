@@ -5,17 +5,15 @@ import PapersCore
 struct AddSheet: View {
   @Environment(Shelf.self) var shelf
   @State var tags: [String]
-  @State var files: [URL]
+  @State private var files: [URL] = []
   let done: () -> Void
-  @State private var text = ""
+  /* the window's own text, never a copy: the card is made in the window's drop layer, outside the window's body, so a
+     value handed in as it is made is the one of the window's last body, not the one just set (a failure's Edit) */
+  @Binding var text: String
   @AppStorage("arxivPDF") private var pdfOnAdd = true
-  @State private var working = false
-  @State private var lookup: Task<Void, Never>?
-  @State private var step: (done: Int, total: Int) = (0, 0)
-  @State private var results: [Shelf.AddResult] = []
 
-  init(tags: [String], files: [URL], text: String = "", done: @escaping () -> Void) {
-    _tags = State(initialValue: tags); _files = State(initialValue: files); _text = State(initialValue: text); self.done = done
+  init(tags: [String], text: Binding<String>, done: @escaping () -> Void) {
+    _tags = State(initialValue: tags); _text = text; self.done = done
   }
 
   /* a plain floating card (FloatingCard.swift): its words 18 in, its buttons 8 from the edges, the field in a card's white */
@@ -42,7 +40,7 @@ struct AddSheet: View {
               Image(systemName: u.pathExtension.lowercased() == "bib" ? "books.vertical" : "doc").foregroundStyle(.secondary)
               Text(u.lastPathComponent).font(.callout).lineLimit(1).truncationMode(.middle)
               Spacer()
-              if !working && results.isEmpty { Button { files.removeAll { $0 == u } } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Remove \(u.lastPathComponent)") }
+              Button { files.removeAll { $0 == u } } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Remove \(u.lastPathComponent)")
             }
           }
         }
@@ -61,31 +59,17 @@ struct AddSheet: View {
         }
       }
       Toggle("Find the PDF", isOn: $pdfOnAdd).font(.callout)
-      if !results.isEmpty {
-        VStack(alignment: .leading, spacing: 4) {
-          ForEach(results) { r in
-            Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-              .font(.callout).foregroundStyle(r.ok ? AnyShapeStyle(.primary) : AnyShapeStyle(.orange))
-          }
-        }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-      }
     }
+      /* closed at once on Add: the window's capsule says how the adding goes and what came of it */
       HStack(spacing: Frame.buttonGap) {
-        if working {
-          ProgressView().controlSize(.small)
-          Text(step.total > 1 ? "Looking up… \(min(step.done + 1, step.total)) of \(step.total)" : "Looking up…").font(.callout).foregroundStyle(.secondary)
-        }
         Spacer()
-        if results.isEmpty {
-          CardButton(title: "Cancel", help: "Cancel") { if working { lookup?.cancel() } else { done() } }.keyboardShortcut(.cancelAction)
-          CardButton(title: "Add", help: "Add", lit: true) { run() }.keyboardShortcut(.defaultAction)
-            .disabled(working || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty))
-        } else {
-          CardButton(title: "Add More", help: "Add More") { results = []; text = ""; files = [] }
-          CardButton(title: "Done", help: "Done", lit: true) { done() }.keyboardShortcut(.defaultAction)
+        CardButton(title: "Cancel", help: "Cancel") { done() }.keyboardShortcut(.cancelAction)
+        CardButton(title: "Add", help: "Add", lit: true) {
+          shelf.add(Shelf.Adding(text: text, files: files, tags: tags, pdfOnAdd: pdfOnAdd))
+          done()
         }
+          .keyboardShortcut(.defaultAction)
+          .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty)
       }
       .floatingButtons()
    }
@@ -95,17 +79,5 @@ struct AddSheet: View {
       files += usable
       return !usable.isEmpty
     }
-    .onAppear { if !files.isEmpty || !text.isEmpty { run() } }   /* pasted on the list: added at once */
-  }
-
-  private func run() {
-    working = true
-    lookup = Task {
-      let out = await shelf.add(text: text, files: files, tags: tags, pdfOnAdd: pdfOnAdd) { d, t in step = (d, t) }
-      results = out.isEmpty && Task.isCancelled ? [Shelf.AddResult(text: String(localized: "Stopped before anything was added"), ok: false)] : out
-      working = false
-      lookup = nil
-    }
   }
 }
-

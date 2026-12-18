@@ -15,15 +15,20 @@ final class SidebarModel: ObservableObject {
     @Published var fullScreen = false   // the window's buttons then come down with the menu bar, on a pill (FullScreenForm), no room kept for them
     @Published var pane: Pane = .first
     @Published var buttons = Buttons()
-    @Published var searching = false
+    /// the page's search, open while a search is on (PageSearch)
+    let searchFold: SearchFold = MainActor.assumeIsolated { let f = SearchFold(); f.motion = SidebarModel.glassMotion; return f }
+    var searching: Bool {
+        get { MainActor.assumeIsolated { searchFold.open } }
+        set { MainActor.assumeIsolated { searchFold.open = newValue } }
+    }
     @Published var query = ""
     /// dragged at its edge, as Notes' list
     @Published var columnWidth: CGFloat = UserDefaults.standard.object(forKey: "columnWidth") as? CGFloat ?? Frame.sidebar {
         didSet { UserDefaults.standard.set(Double(columnWidth), forKey: "columnWidth") }
     }
     @Published var windowWidth: CGFloat = 900
-    var widestColumn: CGFloat { max(Frame.columnLeast, min(Frame.columnMost, windowWidth - 2 * Frame.inset - 400)) }
-    var column: CGFloat { min(max(columnWidth, Frame.columnLeast), widestColumn) }
+    var widestColumn: CGFloat { ColumnEdge.widest(windowWidth - 2 * Frame.inset - 400) }
+    var column: CGFloat { ColumnEdge.fitted(columnWidth, widest: widestColumn) }
     @Published var railOpen = UserDefaults.standard.bool(forKey: "markupOpen") { didSet { UserDefaults.standard.set(railOpen, forKey: "markupOpen") } }
     @Published var tool: Tool?
     /// kept by the tool and mirrored here for the rail to show
@@ -60,7 +65,6 @@ final class SidebarModel: ObservableObject {
     func toggleRail() { withAnimation(Self.glassMotion) { if railOpen { chooseTool(nil) }; railOpen.toggle() } }
     /// as Capsule Slides' GlassDrop.morph, so glass morphs alike across the apps
     static var glassMotion: Animation { .smooth(duration: 0.25 * MarkBar.slow) }
-    var focusSearch: (() -> Void)?
     var choose: (Pane) -> Void = { _ in }
     var toggle: () -> Void = {}
     var zoom: (Bool) -> Void = { _ in }
@@ -69,12 +73,9 @@ final class SidebarModel: ObservableObject {
     @Published var foundCount = 0
     @Published var seeking = false   // the search still finding: the field says nothing yet rather than "No Results"
     var step: (Int) -> Void = { _ in }
-    var leaveField: () -> Void = {}
     /// searched a moment after the last key
     var typed: (String) -> Void = { _ in }
     var endSearch: () -> Void = {}
-    /// by its button, as / and ⌘F open it (ReaderWindow.askSearch)
-    var openSearch: () -> Void = {}
 }
 
 struct ProofFrame: View {
@@ -97,19 +98,10 @@ struct ProofFrame: View {
                     Color.clear.frame(width: (model.column + 2 * Frame.inset) * model.reveal)
                     RoomProbe(report: { [model] L in room(L, model.column + 2 * Frame.inset) })
                 }
-                /* always there, parked past the window's left edge while away, as Notes' list */
-                ColumnCard(model: model, lists: lists).frame(width: model.column)
-                    .background {   /* always over the pages' view: the system's thinnest material, as Notes' list on its note,
-                                       whole from the first step (faded in with the slide, the page under it stays sharp) */
-                        RoundedRectangle(cornerRadius: Frame.radius, style: .continuous).fill(.ultraThinMaterial)
-                    }
-                    .modifier(Card(faint: true))
-                    .overlay(alignment: .trailing) {   /* the gap after it: its width dragged, the pages taking the rest */
-                        ColumnEdge(side: .trailing, width: model.column, least: Frame.columnLeast, most: model.widestColumn,
-                                   standard: Frame.sidebar, set: { model.columnWidth = $0 })
-                            .allowsHitTesting(model.reveal == 1)
-                    }
-                    .offset(x: -(model.column + Frame.inset + 24) * (1 - model.reveal))
+                /* over the pages' view, so its material is whole from the first step: faded in with the slide, the page
+                   under it stays sharp */
+                SideColumn(width: model.column, most: model.widestColumn, parked: model.reveal, material: 1,
+                           edgeLive: model.reveal == 1, set: { model.columnWidth = $0 }) { ColumnCard(model: model, lists: lists) }
                     .padding(Frame.inset)
                     .allowsHitTesting(model.reveal > 0.5)
             }
@@ -189,41 +181,20 @@ struct PageSheets: View {
     }
 }
 
-/// a page's search, its button and its field one glass, in the page's header or, hosted, in Papers' card header
+/// a page's search, the frame's FoldingSearch with the count and the steps, in the page's header or, hosted, in Papers'
+/// card header; it stays open until Esc or its close (ReaderPanel.endSearch)
 struct PageSearch: View {
     @ObservedObject var model: SidebarModel
-    @Namespace private var glass
-    /* the search field's keys, held here, where the header stays, and asked for a turn after the search opens, as
-       Capsule Slides' Ask asks for its field's: asked in the field's own onAppear, the asking is sometimes dropped, the
-       field being made inside the glass's morph, its AppKit view taken out and put back */
-    @FocusState private var fieldKeys: Bool
     var body: some View {
-        /* the search's button and its field one glass, so opening morphs the button into the field's close and the zoom
-           buttons glide aside, in withAnimation on the rail's motion (SidebarModel.glassMotion) */
         /* made afresh after each close's morph (GlassDrop.swift, GlassDropContainer): two quick opens and closes,
            clicks 0.15 and 0.3 s apart, leave the closed field's glass over the button, taking its clicks */
         GlassDropContainer(open: model.searching, spacing: 8, settle: 0.4 * MarkBar.slow) {
-            HStack(spacing: 0) {
-                if model.searching {   /* opened by its button, / or ⌘F; it stays until Esc on the page or its close (ProofFind.swift) */
-                    FindField(model: model, focused: $fieldKeys)
-                        .onChange(of: model.query) { _, q in model.typed(q) }
-                        .glassID("field", in: glass).glassUnion(id: "search", namespace: glass)
-                }
-                if model.searching || model.buttons.search {
-                    /* in Papers, the field's clear while it holds words, as its library's search */
-                    let clears = model.hosted && model.searching && !model.query.isEmpty
-                    CardButton(symbol: clears ? "xmark.circle.fill" : model.searching ? "xmark" : "magnifyingglass",
-                               help: clears ? "Clear the search" : model.searching ? "Done (Esc)" : model.hosted ? "Search (⌘F)" : "Search (/)",
-                               tint: clears ? .secondary : nil, inField: model.searching, mark: clears) {
-                        if clears { model.query = ""; fieldKeys = true } else if model.searching { model.endSearch() } else { model.openSearch() }
-                    }
-                    .glassID("button", in: glass).glassUnion(id: "search", namespace: glass)
-                }
-            }
+            FoldingSearch(text: $model.query, fold: model.searchFold, prompt: "Search", keepsButton: model.buttons.search, width: 300,
+                          steps: FindSteps(count: model.foundCount, at: model.foundAt, seeking: model.seeking,
+                                           previousHelp: "Previous (⇧Return, N)", nextHelp: "Next (Return, n)", step: model.step),
+                          folded: model.endSearch)
         }
-        .glassGroupRim()
-        .onChange(of: model.searching) { _, on in if on { DispatchQueue.main.async { fieldKeys = true } } }
-        .onAppear { model.focusSearch = { fieldKeys = true } }
+        .onChange(of: model.query) { _, q in if model.searching { model.typed(q) } }
     }
 }
 

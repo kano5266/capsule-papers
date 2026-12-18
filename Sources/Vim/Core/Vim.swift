@@ -4,43 +4,43 @@
    method prefixed with its table: motion_moveToEol is motions.moveToEol, where moveToEol is the helper of that name. */
 import Foundation
 
-final class Vim {
+package final class Vim {
   /// As every editor on a page shares one vim: the registers, the histories, a macro recorded in one and played in another.
-  static let shared = Vim()
+  package static let shared = Vim()
 
   /* the keymap: the user's mappings first, then the defaults (defaultKeymapLength of them) */
-  var defaultKeymap: [KeyCommand] = []
-  var defaultKeymapLength = 0
-  var defaultExCommandMap: [ExCommandDefinition] = []
+  package var defaultKeymap: [KeyCommand] = []
+  package var defaultKeymapLength = 0
+  package var defaultExCommandMap: [ExCommandDefinition] = []
   /// How many mappings use each key: a key no mapping uses is read by its place on the keyboard when it is not ASCII.
-  var usedKeys: [String: Int] = [:]
-  var langmap = Langmap(string: "", keymap: [:], remapCtrl: nil)
-  var options: [String: VimOption] = [:]
-  var vimGlobalState: VimGlobalState!
-  var validRegisters = ["-", "\"", ".", ":", "_", "/", "+"]
-  var suppressErrorLogging = false
-  var lastInsertModeKeyTimer: Int?
-  var keyToKeyStack: [AnyObject] = []
-  var noremap = false
-  var virtualPrompt: PromptOptions?
-  var highlightTimeout = 0
-  var keyDepth = 0, unwindingKeys = false
-  static var maxKeyDepth = 1000
+  package var usedKeys: [String: Int] = [:]
+  package var langmap = Langmap(string: "", keymap: [:], remapCtrl: nil)
+  package var options: [String: VimOption] = [:]
+  package var vimGlobalState: VimGlobalState!
+  package var validRegisters = ["-", "\"", ".", ":", "_", "/", "+"]
+  package var suppressErrorLogging = false
+  package var lastInsertModeKeyTimer: Int?
+  package var keyToKeyStack: [AnyObject] = []
+  package var noremap = false
+  package var virtualPrompt: PromptOptions?
+  package var highlightTimeout = 0
+  package var keyDepth = 0, unwindingKeys = false
+  package static var maxKeyDepth = 1000
   /// True keeps vim.js's way where the port does as Vim (DEVIATIONS.md), for comparing the two engines key by key.
-  static var likeVimJS = false
+  package static var likeVimJS = false
 
-  var motions: [String: MotionFn] = [:]
-  var operators: [String: OperatorFn] = [:]
-  var actions: [String: ActionFn] = [:]
-  var exCommands: [String: ExFn] = [:]
-  lazy var exCommandDispatcher = ExCommandDispatcher(self)
+  package var motions: [String: MotionFn] = [:]
+  package var operators: [String: OperatorFn] = [:]
+  package var actions: [String: ActionFn] = [:]
+  package var exCommands: [String: ExFn] = [:]
+  package lazy var exCommandDispatcher = ExCommandDispatcher(self)
 
   /* one object each, as vim.js passes one function to on and off */
-  lazy var onCursorActivityListener = Listener { [unowned self] args in self.onCursorActivity(args[0] as! Editor) }
-  lazy var onChangeListener = Listener { [unowned self] args in self.onChange(args[0] as! Editor, args[1] as! Change) }
-  lazy var onKeyEventTargetKeyDownListener = Listener { [unowned self] args in self.onKeyEventTargetKeyDown(args[0] as! KeyEvent) }
+  package lazy var onCursorActivityListener = Listener { [unowned self] args in self.onCursorActivity(args[0] as! Editor) }
+  package lazy var onChangeListener = Listener { [unowned self] args in self.onChange(args[0] as! Editor, args[1] as! Change) }
+  package lazy var onKeyEventTargetKeyDownListener = Listener { [unowned self] args in self.onKeyEventTargetKeyDown(args[0] as! KeyEvent) }
 
-  init() {
+  package init() {
     setUpKeymap()
     setUpOptions()
     setUpMotions()

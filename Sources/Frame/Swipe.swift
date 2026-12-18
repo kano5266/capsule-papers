@@ -5,10 +5,10 @@
 import AppKit
 import SwiftUI
 
-enum Swipe {
+package enum Swipe {
   /* `e` the gesture's first move across; `from` the stop it began at; `set` given each value with the transaction to
      set it in (none while the fingers are down, the spring after the lift) */
-  static func follow(_ e: NSEvent, from: CGFloat, least: CGFloat, most: CGFloat, set: @escaping (CGFloat, Transaction) -> Void) {
+  package static func follow(_ e: NSEvent, from: CGFloat, least: CGFloat, most: CGFloat, set: @escaping (CGFloat, Transaction) -> Void) {
     /* the way from the event itself; the amount's size from the system, which locks the direction */
     let way: CGFloat = (e.isDirectionInvertedFromDevice ? e.scrollingDeltaX : -e.scrollingDeltaX) > 0 ? 1 : -1
     var lifted: CGFloat? = nil

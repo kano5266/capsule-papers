@@ -8,18 +8,18 @@ import AppKit
 import QuartzCore
 
 /* a click's slide by default; a swipe's finish shorter */
-struct StepSeconds: TransactionKey { static let defaultValue: Double = 0.32 }
+package struct StepSeconds: TransactionKey { package static let defaultValue: Double = 0.32 }
 extension Transaction {
-  var stepSeconds: Double {
+  package var stepSeconds: Double {
     get { self[StepSeconds.self] }
     set { self[StepSeconds.self] = newValue }
   }
 }
 
-struct StepBack<Content: View>: NSViewRepresentable {
-  var scale: CGFloat
-  @ViewBuilder let content: () -> Content
-  func makeNSView(context: Context) -> StepBackHost {
+package struct StepBack<Content: View>: NSViewRepresentable {
+  package var scale: CGFloat
+  @ViewBuilder package let content: () -> Content
+  package func makeNSView(context: Context) -> StepBackHost {
     let v = StepBackHost()
     let h = NSHostingView(rootView: content())
     h.sizingOptions = []
@@ -27,18 +27,22 @@ struct StepBack<Content: View>: NSViewRepresentable {
     v.addSubview(h)
     return v
   }
-  func updateNSView(_ v: StepBackHost, context: Context) {
+  package func updateNSView(_ v: StepBackHost, context: Context) {
     v.step(to: scale, seconds: context.transaction.animation == nil ? nil : context.transaction.stepSeconds)
+  }
+  package init(scale: CGFloat, @ViewBuilder content: @escaping () -> Content) {
+    self.scale = scale
+    self.content = content
   }
 }
 
-final class StepBackHost: NSView {
+package final class StepBackHost: NSView {
   /* along: 0 the note at its size, 1 stepped back whole */
-  static let back: CGFloat = 0.97
+  package static let back: CGFloat = 0.97
   private func along(_ s: CGFloat) -> Double { Double(max(0, min(1, (1 - s) / (1 - Self.back)))) }
 
-  override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
-  required init?(coder: NSCoder) { fatalError("made in code") }
+  package override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
+  package required init?(coder: NSCoder) { fatalError("made in code") }
 
   private var scale: CGFloat = 1
   private var following = false         /* a swipe's fingers followed: the step held paused at their place */
@@ -50,13 +54,13 @@ final class StepBackHost: NSView {
   private func put(_ t: CATransform3D) {
     CATransaction.begin(); CATransaction.setDisableActions(true); layer?.sublayerTransform = t; CATransaction.commit()
   }
-  override func layout() {
+  package override func layout() {
     super.layout()
     if layer?.animationKeys()?.isEmpty ?? true { put(transform(following ? Self.back : scale)) }
   }
 
   /* `seconds` nil: at once, or, between the ends or during a swipe, held paused at that place */
-  func step(to s: CGFloat, seconds: Double?) {
+  package func step(to s: CGFloat, seconds: Double?) {
     guard let l = layer else { scale = s; return }
     if let seconds {
       guard s != scale || following else { return }

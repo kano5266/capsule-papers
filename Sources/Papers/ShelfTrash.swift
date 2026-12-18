@@ -75,6 +75,5 @@ extension Shelf {
     trash(chosenItems)
   }
 
-  struct AddResult: Identifiable { let id = UUID(); let text: String; let ok: Bool; var published = false }
 
 }

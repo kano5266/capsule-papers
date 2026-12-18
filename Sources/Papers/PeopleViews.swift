@@ -295,7 +295,7 @@ struct PersonView: View {
 
   private func open(_ key: String) {
     if !inPopover, let url = shelf.opened(key), FileManager.default.fileExists(atPath: url.path) { QuickLook.shared.look([url]) }
-    else { shelf.show(.paper(key)) }
+    else { shelf.show(.papers([key])) }
   }
 
   private var summary: String {

@@ -10,22 +10,23 @@ import SwiftUI
    viewer that takes the clicks over it: an invisible point one 36 wide after the window's buttons, a flexible space one
    across the whole title bar on macOS 26 (FB18201935). So one item, hidden. Its bar has no ground of its own in full
    screen, where a ground lies as a solid bar over the cards' headers */
-struct FrameTitleBar: ViewModifier {
-  @ViewBuilder func body(content: Content) -> some View {
+package struct FrameTitleBar: ViewModifier {
+  @ViewBuilder package func body(content: Content) -> some View {
     if #available(macOS 26, *) {
       content.windowToolbarFullScreenVisibility(.onHover).toolbarBackgroundVisibility(.hidden, for: .windowToolbar).toolbar { ToolbarItem { Color.clear.frame(width: 0, height: 0) }.hidden() }
     } else {
       content.background(EmptyToolbar())
     }
   }
+  package init() {}
 }
 /* below macOS 26 an empty AppKit toolbar, only for the title bar's height, as Notes' and Text's windows have: SwiftUI's
    item, hidden, took every click over the headers there (macOS 15.7) */
-struct EmptyToolbar: NSViewRepresentable {
-  func makeNSView(context: Context) -> Holder { Holder() }
-  func updateNSView(_ v: Holder, context: Context) {}
-  final class Holder: NSView {
-    override func viewDidMoveToWindow() {
+package struct EmptyToolbar: NSViewRepresentable {
+  package func makeNSView(context: Context) -> Holder { Holder() }
+  package func updateNSView(_ v: Holder, context: Context) {}
+  package final class Holder: NSView {
+    package override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       guard let w = window, w.toolbar == nil else { return }
       w.toolbar = NSToolbar(identifier: "frame")
@@ -37,8 +38,8 @@ struct EmptyToolbar: NSViewRepresentable {
 /* macOS 15's toolbar view, empty or not, takes every click over the title bar's height, the headers' controls under it
    too (macOS 15.7, the header trial): a view over it, under the window's buttons, hands each hit to the content, as
    TitleStrip.Through does for the strip on 26 and 27. The window's move is the window server's and is not changed */
-@MainActor enum TitleBarThrough {
-  static func install(_ w: NSWindow) {
+@MainActor package enum TitleBarThrough {
+  package static func install(_ w: NSWindow) {
     if #available(macOS 26, *) { return }
     guard let close = w.standardWindowButton(.closeButton), let bar = close.superview, !bar.subviews.contains(where: { $0 is Over }) else { return }
     let over = Over(frame: bar.bounds)
@@ -46,8 +47,8 @@ struct EmptyToolbar: NSViewRepresentable {
     bar.addSubview(over, positioned: .below, relativeTo: close)
   }
   /* AppKit adds the toolbar's view after the toolbar is set, over what lies there: kept right under the buttons */
-  final class Over: TitleStrip.Through {
-    override func layout() {
+  package final class Over: TitleStrip.Through {
+    package override func layout() {
       super.layout()
       guard let bar = superview, let close = window?.standardWindowButton(.closeButton), close.superview === bar,
             let at = bar.subviews.firstIndex(of: self), let buttons = bar.subviews.firstIndex(of: close), at + 1 != buttons else { return }
@@ -59,10 +60,10 @@ struct EmptyToolbar: NSViewRepresentable {
   }
 }
 
-@MainActor enum TitleBar {
+@MainActor package enum TitleBar {
   /* Desktop & Dock, "Double-click a window's title bar to": left unset, AppKit's registered default reads Maximize
      (macOS 26.6 and 27.2). Fill has no public call: it zooms, as an Electron app's does */
-  static func doubleClick(_ w: NSWindow?) {
+  package static func doubleClick(_ w: NSWindow?) {
     guard let w else { return }
     switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize" {
     case "Minimize": w.performMiniaturize(nil)
@@ -75,15 +76,15 @@ struct EmptyToolbar: NSViewRepresentable {
 /* the title bar made `height` tall, from the window's top: an empty accessory under the toolbar. Changed from inside
    SwiftUI's update the window grew by the accessory's height at each layout pass until the screen stopped it (macOS
    27.2, 14 passes); changed after the update, the window keeps its frame. */
-struct TitleStrip: NSViewRepresentable {
-  var height: CGFloat
-  func makeNSView(context: Context) -> Holder { Holder() }
-  func updateNSView(_ v: Holder, context: Context) { v.height = height }
-  final class Holder: NSView {
-    var height: CGFloat = 0 { didSet { if height != oldValue { placeLater() } } }
+package struct TitleStrip: NSViewRepresentable {
+  package var height: CGFloat
+  package func makeNSView(context: Context) -> Holder { Holder() }
+  package func updateNSView(_ v: Holder, context: Context) { v.height = height }
+  package final class Holder: NSView {
+    package var height: CGFloat = 0 { didSet { if height != oldValue { placeLater() } } }
     private var accessory: NSTitlebarAccessoryViewController?
     private var placing = false
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); placeLater() }
+    package override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); placeLater() }
     private func placeLater() {
       guard !placing else { return }
       placing = true
@@ -113,12 +114,13 @@ struct TitleStrip: NSViewRepresentable {
   /* AppKit's accessory container keeps every click in its area, even one its subview refuses (macOS 27.2); handing the
      hit to the content's view makes the controls under the strip take their clicks. The window's move is the window
      server's, from the title-bar area, and is not changed by this. */
-  class Through: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? {
+  package class Through: NSView {
+    package override func hitTest(_ point: NSPoint) -> NSView? {
       /* in full screen macOS 15 puts the title bar in a window of its own, whose content holds this view: asked there,
          it would ask itself again until the stack ran out (macOS 15.7, the full-screen trial) */
       guard let s = superview, let c = window?.contentView, let cs = c.superview, !isDescendant(of: c) else { return nil }
       return c.hitTest(cs.convert(s.convert(point, to: nil), from: nil))
     }
   }
+  package init(height: CGFloat) { self.height = height }
 }

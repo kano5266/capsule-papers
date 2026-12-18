@@ -4,19 +4,23 @@ import AppKit
 import PDFKit
 import SwiftUI
 import PapersCore
+import ProofCore
 
 enum LibraryButton { case open(String), add, adding }
 
 /// A first page's author: their fullest name, how many other papers the library has of theirs, the newest three.
 struct AuthorCard {
-  struct Paper: Identifiable { let id: String; let title: String; let venue: String; let tags: [String?] }
+  struct Paper: Identifiable { let id: String; let title: String; let venue: String; let year: String }
   let name: String
   let count: Int
   let papers: [Paper]
-  static let width: CGFloat = 340, head: CGFloat = 36, row: CGFloat = 46, more: CGFloat = 32
-  var height: CGFloat {
-    let pieces = 1 + papers.count + (count > papers.count ? 1 : 0)
-    return AuthorCard.head + CGFloat(papers.count) * AuthorCard.row + (count > papers.count ? AuthorCard.more : 0) + CGFloat(pieces - 1) * Frame.captionGap
+  static let width: CGFloat = 392
+  /// The years' column, the person's symbol above it; the name, the titles and "N more" start after it.
+  static let years: CGFloat = 42
+  /// The card's size as its list lays out, a title taking one line or two.
+  @MainActor var size: CGSize {
+    let chip = NSHostingView(rootView: AuthorList(card: self, open: { _ in })).fittingSize
+    return CGSize(width: AuthorCard.width, height: chip.height + 2 * Frame.floatingInset)
   }
 }
 
@@ -113,29 +117,17 @@ struct AuthorCard {
     if let pdf = p.mainDocument.flatMap({ Documents.isPDF($0) ? $0 : nil }) ?? p.files.first(where: Documents.isPDF) { shelf.open(key, pdf) }
     else { shelf.tabs.show(nil); shelf.select(key) }
   }
-  /// The paper found by the reference's text, then added through the adding a paste or a drop takes, by the record's
-  /// DOI or arXiv id, else its title, so its PDF and its published version come as they do for any paper.
+  /// Added through the window's one adding, the reference looked up first: its record's DOI or arXiv id, else its
+  /// title, so its PDF and its published version come as they do for any paper.
   private func add() {
     guard let shelf, let text = reader?.cite.referenceText, adding.insert(text).inserted else { return }
     refresh(text)
     let from = url
-    Task { [weak self] in
-      let f = await Lookup.reference(text, added: "")
-      guard let self, let shelf = self.shelf else { return }
-      guard let f else {
-        self.adding.remove(text)
-        shelf.notice = String(localized: "Couldn’t find this paper.")
-        self.refresh(text)
-        return
-      }
-      if self.url == from { self.found[text] = f }
-      let e = f.entry
-      let given = e.publishedDOI ?? e.arXiv.map { "arXiv:\($0)" } ?? BibTeX.plain(e["title"] ?? "")
-      shelf.addDropped(files: [], links: [given]) { [weak self] in
-        self?.adding.remove(text)
-        self?.refresh(text)
-      }
-    }
+    shelf.add(Shelf.Adding(reference: text, found: { [weak self] f in if self?.url == from { self?.found[text] = f } },
+                           then: { [weak self] _ in
+                             self?.adding.remove(text)
+                             self?.refresh(text)
+                           }))
   }
   /// The button of the reference shown again, if it is still that reference's card.
   private func refresh(_ text: String) {
@@ -175,15 +167,14 @@ struct AuthorCard {
       let papers = keys.compactMap { shelf.paper($0) }.sorted { ($0.year, $0.added, $0.key) > ($1.year, $1.added, $1.key) }
       let fullest = people.map(\.name).sorted(by: People.fuller).first ?? name.shown
       let rows = papers.prefix(3).map { q in
-        AuthorCard.Paper(id: q.key, title: q.title, venue: [q.venueShown(own: shelf.venueNames), q.year].filter { !$0.isEmpty }.joined(separator: " "),
-                         tags: q.tags.prefix(5).map { shelf.info.color(of: $0) })
+        AuthorCard.Paper(id: q.key, title: q.title, venue: q.venueShown(own: shelf.venueNames), year: q.year)
       }
       named.append((name, AuthorCard(name: fullest, count: keys.count, papers: Array(rows))))
     }
     guard !named.isEmpty else { setAuthors([]); return }
     let names = named.map(\.0)
     Self.queue.async {
-      let rects = PDFDocument(url: url)?.page(at: 0).map { Self.places(of: names, on: $0) } ?? []
+      let rects = SpaceWidths.document(at: url)?.page(at: 0).map { Self.places(of: names, on: $0) } ?? []
       DispatchQueue.main.async { [weak self] in
         guard let self, self.finding == n, self.url == url else { return }
         self.setAuthors(zip(rects, named).compactMap { r, a in r.isEmpty ? nil : Author(rects: r, card: a.1) })
@@ -201,7 +192,12 @@ struct AuthorCard {
   nonisolated static func places(of names: [People.Name], on page: PDFPage) -> [[CGRect]] {
     guard let s = page.string as NSString? else { return names.map { _ in [] } }
     let abstract = s.range(of: "abstract", options: .caseInsensitive)
-    let head = NSRange(location: 0, length: abstract.location == NSNotFound ? min(s.length, 4000) : abstract.location)
+    /* above the heading on the page, not before it in the text: PDFKit reads a column whole before the next, so the
+       right column of ACM's grid of authors comes after the heading, and after the names its Reference Format repeats
+       under the abstract */
+    let top = abstract.location == NSNotFound ? nil : page.selection(for: abstract)?.bounds(for: page).maxY
+    let head = NSRange(location: 0, length: top == nil ? min(s.length, 4000) : s.length)
+    func above(_ sel: PDFSelection) -> Bool { top.map { sel.bounds(for: page).midY > $0 } ?? true }
     let options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
     func letter(_ i: Int) -> Bool { i >= 0 && i < s.length && CharacterSet.letters.contains(UnicodeScalar(s.character(at: i)) ?? " ") }
     func line(_ r: NSRange) -> Bool { !s.substring(with: r).contains { $0.isNewline } }
@@ -228,7 +224,7 @@ struct AuthorCard {
           if a.location != NSNotFound, !letter(a.location - 1), g.hasSuffix(".") || !letter(NSMaxRange(a)),
              line(NSRange(location: f.location, length: NSMaxRange(a) - f.location)) { whole = NSRange(location: f.location, length: NSMaxRange(a) - f.location) }
         }
-        if let whole, let sel = page.selection(for: whole) {
+        if let whole, let sel = page.selection(for: whole), above(sel) {
           return sel.selectionsByLine().map { $0.bounds(for: page) }.filter { !$0.isEmpty }
         }
       }
@@ -269,7 +265,7 @@ extension Reader {
       self.cite.waiting = nil
       let from = lines.dropFirst().reduce(first) { $0.union($1) }
       let card = library.authors[k].card
-      let placed = FloatingCard<EmptyView>.place(CGSize(width: AuthorCard.width, height: card.height), by: from, in: self.cardRoom)
+      let placed = FloatingCard<EmptyView>.place(card.size, by: from, in: self.cardRoom)
       self.cite.frame = placed.frame.insetBy(dx: -CitePopup.margin, dy: -CitePopup.margin)
       self.cite.shownAt = self.pdf.scroller?.contentView.bounds.origin
       self.cite.from = from
@@ -361,67 +357,73 @@ struct LibraryCaptionButton: View {
   }
 }
 
-/// A first-page author's card: their name and how many more papers the library has, then the newest three, then how
-/// many more; a paper opened by a click.
+/// A first-page author's card: one floating card, its list on the chip: the name and how many papers the library has,
+/// then the newest three as a list of publications (the year, the title on up to two lines, the venue), then how many
+/// more; a paper opened by a click.
 struct AuthorCards: View {
   @ObservedObject var model: CiteModel
   var body: some View {
     GlassGroup(spacing: 0) {
-      VStack(alignment: .leading, spacing: Frame.captionGap) {
+      VStack(alignment: .leading, spacing: 0) {
         if model.on, let c = model.person {
-          piece(height: AuthorCard.head) {
-            HStack(spacing: 8) {
-              Image(systemName: "person").foregroundStyle(.secondary)
-              (Text(c.name).fontWeight(.semibold) + Text(" · ").foregroundStyle(.secondary)
-                + (c.count == 1 ? Text("1 more paper in Library") : Text("\(c.count) more papers in Library")).foregroundStyle(.secondary))
-                .lineLimit(1)
-            }
-          }
-          ForEach(c.papers) { p in AuthorPaperRow(paper: p) { model.openPaper(p.id) } }
-          if c.count > c.papers.count {
-            piece(height: AuthorCard.more) { Text("\(c.count - c.papers.count) more").foregroundStyle(.secondary) }
-          }
+          AuthorList(card: c) { model.openPaper($0) }
+            .floatingGlass(.chip)
+            .glassTransition(.materialize)
         }
       }
-      .font(.body)
       .padding(CitePopup.margin)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
     .allowsHitTesting(model.on && model.person != nil)
     .ignoresSafeArea()
   }
-  private func piece<C: View>(height: CGFloat, @ViewBuilder _ c: () -> C) -> some View { AuthorPiece(height: height, content: c()) }
 }
 
-struct AuthorPiece<C: View>: View {
-  let height: CGFloat
-  let content: C
+/// The chip: what AuthorCard.size measures.
+struct AuthorList: View {
+  let card: AuthorCard
+  let open: (String) -> Void
+  @State private var over: Int?
   var body: some View {
-    content.padding(.horizontal, Frame.floatingInset + 4).frame(width: AuthorCard.width, height: height, alignment: .leading)
-      .appGlass(in: RoundedRectangle(cornerRadius: min(height / 2, Frame.radius), style: .continuous), floating: true)
-      .glassTransition(.materialize)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 0) {
+        Image(systemName: "person").foregroundStyle(.secondary).frame(width: AuthorCard.years - 4, alignment: .leading).padding(.leading, 4)
+        (Text(card.name).fontWeight(.semibold) + Text(" · ").foregroundStyle(.secondary)
+          + (card.count == 1 ? Text("1 more paper in Library") : Text("\(card.count) more papers in Library")).foregroundStyle(.secondary))
+          .lineLimit(1)
+      }
+      .padding(EdgeInsets(top: 6, leading: 8, bottom: 8, trailing: 8))
+      ForEach(Array(card.papers.enumerated()), id: \.element.id) { i, p in
+        row(p)
+          .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(over == i ? 0.07 : 0)))
+          .overlay(alignment: .top) {
+            if i > 0, over != i, over != i - 1 { Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1).padding(.leading, 8 + AuthorCard.years).padding(.trailing, 8) }
+          }
+          .contentShape(Rectangle())
+          .onTapGesture { open(p.id) }
+          .onHover { over = $0 ? i : (over == i ? nil : over) }
+          .accessibilityAddTraits(.isButton)
+      }
+      if card.count > card.papers.count {
+        Text("\(card.count - card.papers.count) more").font(.subheadline).foregroundStyle(.secondary)
+          .padding(EdgeInsets(top: 7, leading: 8 + AuthorCard.years, bottom: 5, trailing: 8))
+      }
+    }
+    .font(.body)
+    .padding(6)
+    .frame(width: AuthorCard.width - 2 * Frame.floatingInset, alignment: .leading)
+    .background(Color(nsColor: .textBackgroundColor))
+    .clipShape(FloatingCard<EmptyView>.inner)
   }
-}
-
-struct AuthorPaperRow: View {
-  let paper: AuthorCard.Paper
-  let open: () -> Void
-  @State private var over = false
-  var body: some View {
-    AuthorPiece(height: AuthorCard.row, content:
+  private func row(_ p: AuthorCard.Paper) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
+      Text(p.year).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).frame(width: AuthorCard.years - 4, alignment: .leading).padding(.leading, 4)
       VStack(alignment: .leading, spacing: 2) {
-        Text(paper.title).lineLimit(1).truncationMode(.tail)
-        HStack(spacing: 4) {
-          Text(paper.venue).foregroundStyle(.secondary).font(.subheadline)
-          ForEach(paper.tags.indices, id: \.self) { i in TagDot(color: paper.tags[i]).frame(width: 7, height: 7) }
-        }
+        Text(p.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        if !p.venue.isEmpty { Text(p.venue).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(over ? 0.06 : 0)).padding(-4))
-    )
-    .contentShape(Rectangle())
-    .onTapGesture(perform: open)
-    .onHover { over = $0 }
-    .accessibilityAddTraits(.isButton)
+    }
+    .padding(EdgeInsets(top: 7, leading: 8, bottom: 7, trailing: 8))
   }
 }

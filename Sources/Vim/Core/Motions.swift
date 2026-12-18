@@ -2,7 +2,7 @@
 import Foundation
 
 extension Vim {
-  func setUpMotions() {
+  package func setUpMotions() {
     motions_add("moveToTopLine") { $0.motion_moveToTopLine($1, $2, $3, $4, $5) }
     motions_add("moveToMiddleLine") { $0.motion_moveToMiddleLine($1, $2, $3, $4, $5) }
     motions_add("moveToBottomLine") { $0.motion_moveToBottomLine($1, $2, $3, $4, $5) }
@@ -44,36 +44,36 @@ extension Vim {
     return names.contains(name)
   }
   /* the place JavaScript takes a motion's result for */
-  func motions_pos(_ result: MotionResult?) -> Pos? {
+  package func motions_pos(_ result: MotionResult?) -> Pos? {
     switch result {
     case .pos(let p)?: return p
     case .range(let a, _)?: return a
     case nil: return nil
     }
   }
-  func motions_firstNonWhiteSpace(_ cm: Editor, _ head: Pos) -> Pos {
+  package func motions_firstNonWhiteSpace(_ cm: Editor, _ head: Pos) -> Pos {
     motions_pos(motions["moveToFirstNonWhiteSpaceCharacter"]!(cm, head, Args(), cm.state.vim!, nil)) ?? head
   }
 
-  func motion_moveToTopLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToTopLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let line = getUserVisibleLines(cm).top + (motionArgs.repeat ?? 1) - 1
     return .pos(Pos(line, findFirstNonWhiteSpaceCharacter(cm.getLine(line))))
   }
-  func motion_moveToMiddleLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToMiddleLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let range = getUserVisibleLines(cm)
     let line = Int((Double(range.top + range.bottom) * 0.5).rounded(.down))
     return .pos(Pos(line, findFirstNonWhiteSpaceCharacter(cm.getLine(line))))
   }
-  func motion_moveToBottomLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToBottomLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let line = getUserVisibleLines(cm).bottom - (motionArgs.repeat ?? 1) + 1
     return .pos(Pos(line, findFirstNonWhiteSpaceCharacter(cm.getLine(line))))
   }
-  func motion_expandToLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_expandToLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     // forward only
     let cur = head
     return .pos(Pos(cur.line + (motionArgs.repeat ?? 1) - 1, Int.max / 2))
   }
-  func motion_findNext(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_findNext(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let state = getSearchState(cm)
     guard let query = state.getQuery() else { return nil }
     var prev = motionArgs.forward != true
@@ -87,7 +87,7 @@ extension Vim {
     return result.map { .pos($0) }
   }
   /// As findNext, but a range, the match under the cursor if there is one, and visual mode on when there is no operator.
-  func motion_findAndSelectNextInclusive(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_findAndSelectNextInclusive(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let prevInputState = inputState
     let state = getSearchState(cm)
     guard let query = state.getQuery() else { return nil }
@@ -133,13 +133,13 @@ extension Vim {
 
     return prev ? .range(to, from) : .range(from, to)
   }
-  func motion_goToMark(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_goToMark(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     if let pos = getMarkPos(cm, vim, motionArgs.selectedCharacter ?? "") {
       return .pos(motionArgs.linewise == true ? Pos(pos.line, findFirstNonWhiteSpaceCharacter(cm.getLine(pos.line))) : pos)
     }
     return nil
   }
-  func motion_moveToOtherHighlightedEnd(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToOtherHighlightedEnd(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let sel = vim.sel
     if vim.visualBlock && motionArgs.sameLine == true {
       return .range(
@@ -150,7 +150,7 @@ extension Vim {
       return .range(sel.head, sel.anchor)
     }
   }
-  func motion_jumpToMark(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_jumpToMark(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     var best = head
     let keys = vim.marks.keys
     for _ in 0..<max(0, motionArgs.repeat ?? 0) {
@@ -188,13 +188,13 @@ extension Vim {
     }
     return .pos(best)
   }
-  func motion_moveByCharacters(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveByCharacters(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let cur = head
     let `repeat` = motionArgs.repeat ?? 1
     let ch = motionArgs.forward == true ? cur.ch + `repeat` : cur.ch - `repeat`
     return .pos(Pos(cur.line, ch))
   }
-  func motion_moveByLines(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveByLines(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let cur = head
     var endCh = cur.ch
     if motions_lastMotionIs(vim, ["moveByLines", "moveByDisplayLines", "moveByScroll", "moveToColumn", "moveToEol"]) {
@@ -225,7 +225,7 @@ extension Vim {
     vim.lastHSPos = cm.charCoords(Pos(line, endCh), "div").left
     return .pos(Pos(line, endCh))
   }
-  func motion_moveByDisplayLines(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveByDisplayLines(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     var cur = head
     if !motions_lastMotionIs(vim, ["moveByDisplayLines", "moveByScroll", "moveByLines", "moveToColumn", "moveToEol"]) {
       vim.lastHSPos = cm.charCoords(cur, "div").left
@@ -242,20 +242,20 @@ extension Vim {
     }
     return .pos(cur)
   }
-  func motion_moveByPage(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveByPage(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let curStart = head
     let `repeat` = motionArgs.repeat ?? 1
     return .pos(cm.findPosV(curStart, motionArgs.forward == true ? `repeat` : -`repeat`, "page"))
   }
-  func motion_moveByParagraph(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveByParagraph(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let dir = motionArgs.forward == true ? 1 : -1
     return .pos(findParagraph(cm, head, motionArgs.repeat ?? 1, dir).start)
   }
-  func motion_moveBySentence(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveBySentence(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let dir = motionArgs.forward == true ? 1 : -1
     return .pos(findSentence(cm, head, motionArgs.repeat ?? 1, dir))
   }
-  func motion_moveByScroll(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveByScroll(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let scrollbox = cm.getScrollInfo()
     var `repeat` = Double(motionArgs.repeat ?? 0)
     if `repeat` == 0 {
@@ -271,11 +271,11 @@ extension Vim {
     cm.scrollTo(nil, scrollbox.top + dest.top - orig.top)
     return curEnd
   }
-  func motion_moveByWords(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveByWords(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     moveToWord(cm, head, motionArgs.repeat ?? 1, motionArgs.forward == true,
                motionArgs.wordEnd == true, motionArgs.bigWord == true).map { .pos($0) }
   }
-  func motion_moveTillCharacter(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveTillCharacter(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let `repeat` = motionArgs.repeat ?? 1
     let curEnd = moveToCharacter(cm, `repeat`, motionArgs.forward,
                                  motionArgs.selectedCharacter, head)
@@ -285,34 +285,34 @@ extension Vim {
     curEnd.ch += increment
     return .pos(curEnd)
   }
-  func motion_moveToCharacter(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToCharacter(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let `repeat` = motionArgs.repeat ?? 1
     recordLastCharacterSearch(0, motionArgs)
     return .pos(moveToCharacter(cm, `repeat`, motionArgs.forward,
                                 motionArgs.selectedCharacter, head) ?? head)
   }
-  func motion_moveToSymbol(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToSymbol(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let `repeat` = motionArgs.repeat ?? 1
     if let selectedCharacter = motionArgs.selectedCharacter, !selectedCharacter.isEmpty {
       return .pos(findSymbol(cm, `repeat`, motionArgs.forward, selectedCharacter))
     }
     return .pos(head)
   }
-  func motion_moveToColumn(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToColumn(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let `repeat` = motionArgs.repeat ?? 1
     vim.lastHPos = `repeat` - 1
     vim.lastHSPos = cm.charCoords(head, "div").left
     return .pos(moveToColumn(cm, `repeat`))
   }
-  func motion_moveToEol(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToEol(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     .pos(moveToEol(cm, head, motionArgs, vim, false))
   }
-  func motion_moveToFirstNonWhiteSpaceCharacter(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToFirstNonWhiteSpaceCharacter(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let cursor = head
     return .pos(Pos(cursor.line,
                     findFirstNonWhiteSpaceCharacter(cm.getLine(cursor.line))))
   }
-  func motion_moveToMatchedSymbol(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToMatchedSymbol(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let cursor = head
     let line = cursor.line
     var ch = cursor.ch
@@ -336,10 +336,10 @@ extension Vim {
       return .pos(cursor)
     }
   }
-  func motion_moveToStartOfLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToStartOfLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     .pos(Pos(head.line, 0))
   }
-  func motion_moveToLineOrEdgeOfDocument(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToLineOrEdgeOfDocument(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     var lineNum = motionArgs.forward == true ? cm.lastLine() : cm.firstLine()
     if motionArgs.repeatIsExplicit == true {
       lineNum = (motionArgs.repeat ?? 1) - (cm.getOption("firstLineNumber")?.int ?? 1)
@@ -347,17 +347,17 @@ extension Vim {
     return .pos(Pos(lineNum,
                     findFirstNonWhiteSpaceCharacter(cm.getLine(lineNum))))
   }
-  func motion_moveToStartOfDisplayLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToStartOfDisplayLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     cm.execCommand("goLineLeft")
     return .pos(cm.getCursor())
   }
-  func motion_moveToEndOfDisplayLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_moveToEndOfDisplayLine(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     cm.execCommand("goLineRight")
     let head = cm.getCursor()
     if head.sticky == "before" { head.ch -= 1 }
     return .pos(head)
   }
-  func motion_textObjectManipulation(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_textObjectManipulation(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let mirroredPairs: [String: String] = ["(": ")", ")": "(",
                                            "{": "}", "}": "{",
                                            "[": "]", "]": "[",
@@ -441,7 +441,7 @@ extension Vim {
       return .range(r.0, r.1)
     }
   }
-  func motion_repeatLastCharacterSearch(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
+  package func motion_repeatLastCharacterSearch(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ inputState: InputState?) -> MotionResult? {
     let lastSearch = vimGlobalState.lastCharacterSearch
     let `repeat` = motionArgs.repeat ?? 1
     let forward = motionArgs.forward == lastSearch.forward
@@ -453,7 +453,7 @@ extension Vim {
     curEnd.ch += increment
     return .pos(curEnd)
   }
-  func fillArray(_ val: String, _ times: Int) -> [String] {
+  package func fillArray(_ val: String, _ times: Int) -> [String] {
     var arr: [String] = []
     var i = 0
     while i < times {

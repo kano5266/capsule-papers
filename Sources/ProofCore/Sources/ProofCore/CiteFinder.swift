@@ -12,6 +12,30 @@ public enum CiteFinder {
         public init(pieces: [(page: PDFPage, rect: CGRect)], text: String, mark: CGPoint? = nil) { self.pieces = pieces; self.text = text; self.mark = mark }
     }
 
+    /// A numbered entry's text up to another entry's label: where PDFKit's text is not where it is drawn or a line is
+    /// read across both columns, the lines taken run on into the next entries, whose titles would be found instead.
+    public static func alone(_ text: String) -> String {
+        guard let own = text.range(of: "^\\[[0-9]{1,4}\\]", options: .regularExpression),
+              let next = text.range(of: "\\s\\[[0-9]{1,4}\\]\\s", options: .regularExpression, range: own.upperBound..<text.endIndex) else { return text }
+        return String(text[..<next.lowerBound])
+    }
+
+    /// An entry's lines as one text. A hyphen ending a line between two letters becomes a soft hyphen (U+00AD) with no
+    /// space: a compound's own hyphen ("Model-agnostic") cannot be told from a word's broken there ("expla-nations"),
+    /// and the lookup tries both (Lookup.searchable). An en dash ending a line (a page range) takes no space either.
+    public static func joined<S: StringProtocol>(_ lines: [S]) -> String {
+        var out = ""
+        for line in lines {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            guard !t.isEmpty else { continue }
+            if let last = out.last, "-\u{2010}\u{AD}".contains(last), out.dropLast().last?.isLetter == true, t.first?.isLetter == true {
+                out = String(out.dropLast()) + "\u{AD}" + t
+            } else if out.last == "\u{2013}" || out.isEmpty { out += t }
+            else { out += " " + t }
+        }
+        return out
+    }
+
     public final class Anchors {
         private var byPage: [ObjectIdentifier: [CGPoint]] = [:]
         /// natbib's \citet links the names apart from the year ("Liu et al. (2018)"): either is a citation when any
@@ -199,7 +223,7 @@ public enum CiteFinder {
                 }
             }
         }
-        return Entry(pieces: pieces, text: words.joined(separator: " "))
+        return Entry(pieces: pieces, text: alone(joined(words)))
     }
 
     /// A line's box is its selection's, taller than the pitch where lines are set close (Nature's references): half the

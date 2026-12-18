@@ -4,10 +4,10 @@ import SwiftUI
 
 /* computed in OKLCH at one lightness and chroma so they read as one family: by day L 0.925, chosen 0.875; at night L
    0.385, chosen 0.455; brown at half the chroma; the mark L 0.70. The text on every one is the system's */
-struct TagTint {
+package struct TagTint {
   /* the colours in the order a menu offers them */
-  static let names = ["red", "orange", "yellow", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink", "brown"]
-  static func title(_ c: String) -> String {
+  package static let names = ["red", "orange", "yellow", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink", "brown"]
+  package static func title(_ c: String) -> String {
     switch c {
     case "none": String(localized: "None", comment: "a tag's colour")
     case "red": String(localized: "Red"); case "orange": String(localized: "Orange"); case "yellow": String(localized: "Yellow")
@@ -17,7 +17,7 @@ struct TagTint {
     default: c.capitalized
     }
   }
-  let plain: Color, chosen: Color, mark: Color
+  package let plain: Color, chosen: Color, mark: Color
   private static let table: [String: (String, String, String, String, String)] = [
     "red": ("ffd9d4", "ffc1ba", "66322f", "843f3b", "ed756e"), "orange": ("ffddc4", "ffc8a0", "623818", "7e461b", "e48233"),
     "yellow": ("f1e7bd", "e7d695", "504307", "675500", "bc9c00"), "green": ("d0f1d0", "b3e5b4", "284e29", "316434", "5bb661"),
@@ -26,15 +26,15 @@ struct TagTint {
     "indigo": ("dee3ff", "cad0ff", "3c3e6b", "4d4f8a", "8d92f9"), "purple": ("f2ddff", "e7c7ff", "503861", "67467e", "bb82e3"),
     "pink": ("ffd8eb", "ffbfde", "613249", "7d3f5e", "e274ab"), "brown": ("f6e2d3", "edd0b9", "543f2e", "6c503a", "bf9572"),
   ]
-  static func of(_ name: String) -> TagTint {
+  package static func of(_ name: String) -> TagTint {
     let t = table[name] ?? ("e5e5e5", "d4d4d4", "3a3a3c", "48484a", "8e8e93")
     return TagTint(plain: dynamic(t.0, t.2), chosen: dynamic(t.1, t.3), mark: hex(t.4))
   }
   /* #rrggbb, for a dot a web page draws */
-  static func hex(of name: String) -> String { "#" + (table[name]?.4 ?? "8e8e93") }
+  package static func hex(of name: String) -> String { "#" + (table[name]?.4 ?? "8e8e93") }
   /* a menu draws every symbol in its text's colour, so the dot is a picture, as Mail's flags are in its Flag menu; 13,
      the menu text's size */
-  static func menuDot(_ name: String?) -> NSImage {
+  package static func menuDot(_ name: String?) -> NSImage {
     let mark = table[name ?? ""].map { ns($0.4) }
     let image = NSImage(size: NSSize(width: 13, height: 13), flipped: false) { r in
       let dot = r.insetBy(dx: 2, dy: 2)
@@ -60,24 +60,25 @@ struct TagTint {
 }
 
 /* sized where it is used */
-struct TagDot: View {
-  let color: String?
-  var body: some View {
+package struct TagDot: View {
+  package let color: String?
+  package var body: some View {
     if let color { Circle().fill(TagTint.of(color).mark) } else { Circle().strokeBorder(.secondary, lineWidth: 1.2) }
   }
+  package init(color: String?) { self.color = color }
 }
 
 /* a tag none of the things shown carries is dimmed, not disabled, so its right-click menu still works */
-struct TagChip: View {
-  let name: String
-  let color: String?
-  let on: Bool
-  let usable: Bool
-  let nested: Bool
-  var small = false
-  var none: LocalizedStringResource = "No papers shown"   /* said to VoiceOver when the tag would show nothing */
-  let toggle: () -> Void
-  var body: some View {
+package struct TagChip: View {
+  package let name: String
+  package let color: String?
+  package let on: Bool
+  package let usable: Bool
+  package let nested: Bool
+  package var small = false
+  package var none: LocalizedStringResource = "No papers shown"   /* said to VoiceOver when the tag would show nothing */
+  package let toggle: () -> Void
+  package var body: some View {
     Button(action: toggle) {
       HStack(spacing: 4) {
         Text(name).lineLimit(1)
@@ -94,21 +95,31 @@ struct TagChip: View {
     .accessibilityValue([usable ? "" : String(localized: none), nested ? (on ? String(localized: "Nested tags shown") : String(localized: "Has nested tags")) : ""]
       .filter { !$0.isEmpty }.joined(separator: ", "))
   }
+  package init(name: String, color: String?, on: Bool, usable: Bool, nested: Bool, small: Bool = false, none: LocalizedStringResource = "No papers shown", toggle: @escaping () -> Void) {
+    self.name = name
+    self.color = color
+    self.on = on
+    self.usable = usable
+    self.nested = nested
+    self.small = small
+    self.none = none
+    self.toggle = toggle
+  }
 }
 
 /* the mark at its front is the dot a list's tags show, so a dot there is read from the chips */
-struct TagFill: ViewModifier {
-  let color: String?
-  let on: Bool
+package struct TagFill: ViewModifier {
+  package let color: String?
+  package let on: Bool
   @AppSetting(\.appColour, "TagFill") private var colour
   /* a ✕ in the mark's place, as Safari's tab puts its close where the site's icon is; given only while the pointer is
      over the chip */
-  var remove: (() -> Void)? = nil
-  var removeName: LocalizedStringResource = "Remove"
+  package var remove: (() -> Void)? = nil
+  package var removeName: LocalizedStringResource = "Remove"
   /* a tag offered, not the paper's */
-  enum Offered { case grey, lit }
-  var offered: Offered? = nil
-  func body(content: Content) -> some View {
+  package enum Offered { case grey, lit }
+  package var offered: Offered? = nil
+  package func body(content: Content) -> some View {
     let tint: AnyShapeStyle = offered.map { AnyShapeStyle(.quaternary.opacity($0 == .lit ? 1 : 0.5)) } ?? color.map { on ? AnyShapeStyle(TagTint.of($0).chosen) : AnyShapeStyle(TagTint.of($0).plain) }
       ?? AnyShapeStyle(on ? .tertiary : .quaternary)
     HStack(spacing: 0) {
@@ -128,14 +139,21 @@ struct TagFill: ViewModifier {
       .background(tint, in: Capsule())
       .overlay(Capsule().strokeBorder(colour.pen, lineWidth: on ? 2 : 0))
   }
+  package init(color: String?, on: Bool, remove: (() -> Void)? = nil, removeName: LocalizedStringResource = "Remove", offered: Offered? = nil) {
+    self.color = color
+    self.on = on
+    self.remove = remove
+    self.removeName = removeName
+    self.offered = offered
+  }
 }
 
 /* `kept`: "none" for a colour taken off, nil for none given (a nested tag then shows its parent's); `set` is handed a
    colour's name or "none". Title and icon, as macOS 27 hides a menu item's image unless asked to show it */
-struct TagColorMenu: View {
-  let kept: String?
-  let set: (String) -> Void
-  var body: some View {
+package struct TagColorMenu: View {
+  package let kept: String?
+  package let set: (String) -> Void
+  package var body: some View {
     Menu("Color") {
       item("none")
       Divider()
@@ -147,4 +165,5 @@ struct TagColorMenu: View {
       Label { Text(TagTint.title(c)) } icon: { Image(nsImage: TagTint.menuDot(c == "none" ? nil : c)) }.labelStyle(.titleAndIcon)
     }
   }
+  package init(kept: String?, set: @escaping (String) -> Void) { self.kept = kept; self.set = set }
 }

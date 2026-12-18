@@ -345,7 +345,7 @@ final class Agent {
       if let a = r.agent { return a }
       if let a = lines(own(r.conversation)).last(where: { $0["type"] as? String == "question" })?["agent"] as? String { return a }
     }
-    return (setup["agent"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "claude"
+    return (setup["agent"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? agentIDs.first { agentProgram($0) != nil } ?? ""
   }
   func choices(_ agent: String) -> [String: String] {
     var c = (setup["defaults"] as? [String: [String: String]])?[agent] ?? [:]
@@ -360,6 +360,7 @@ final class Agent {
     if chosen == "claude" { l = ClaudeLink(agent: self) }
     else if chosen == "codex" { l = CodexLink(agent: self) }
     else if let spec = acpAgents.first(where: { $0.id == chosen }) { l = ACPLink(agent: self, spec: spec) }
+    else if chosen.isEmpty { return "Chat needs an agent on this Mac, such as Claude Code or Codex. Install one, then ask again." }
     else { return "Chat doesn't know this agent." }
     if let why = l.start() { return why }
     link = l; started = Set(servers.keys)
@@ -681,10 +682,10 @@ final class Service {
 
 func serve() -> Never {
   try? FileManager.default.createDirectory(at: capsule, withIntermediateDirectories: true)
-  if let fd = AgentsSocket.connect(socketPath) { close(fd); say("another copy is running"); exit(0) }
+  if let fd = AgentsSocket.connect() { close(fd); say("another copy is running"); exit(0) }
   unlink(socketPath)   /* a copy that ended without tidying */
   let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-  var a = AgentsSocket.address(socketPath)
+  var a = AgentsSocket.address
   let bound = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
   guard bound == 0, listen(fd, 16) == 0 else {
     /* bound by another copy between the look and the bind: that copy serves */
@@ -716,7 +717,7 @@ func serve() -> Never {
 }
 
 func request(_ m: [String: Any]) -> Never {
-  guard let fd = AgentsSocket.connect(socketPath) else { print("capsule-agents is not running"); exit(1) }
+  guard let fd = AgentsSocket.connect() else { print("capsule-agents is not running"); exit(1) }
   _ = AgentsSocket.write(fd, AgentsSocket.line(["op": "hello", "app": "capsule-agents"]))
   _ = AgentsSocket.write(fd, AgentsSocket.line(m))
   var got = Data(), chunk = [UInt8](repeating: 0, count: 65536)

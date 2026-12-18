@@ -3,16 +3,16 @@ import SwiftUI
 /* Not a segmented control: outside a real toolbar, which a card's header is not, it is flat, its chosen segment solid
    blue. No lens dragged along it as the toolbar's has: a header lies in the title bar's band, where a drag moves the
    window. */
-struct GlassSwitch<Choice: Hashable>: View {
-  @Binding var chosen: Choice
-  let choices: [(Choice, String, String)]   /* the choice, its word, its help */
+package struct GlassSwitch<Choice: Hashable>: View {
+  @Binding package var chosen: Choice
+  package let choices: [(Choice, String, String)]   /* the choice, its word, its help */
   /* each choice's word an SF Symbol's name, named for VoiceOver by its help without the shortcut */
-  var symbols = false
-  var dotted: Set<Choice> = []
+  package var symbols = false
+  package var dotted: Set<Choice> = []
   @State private var frames: [Choice: CGRect] = [:]
   @Environment(\.accessibilityReduceMotion) private var still
   @AppSetting(\.appColour, "GlassSwitch") private var colour
-  var body: some View {
+  package var body: some View {
     HStack(spacing: Frame.switchRim) {
       ForEach(choices, id: \.0) { c in
         Button { chosen = c.0 } label: {
@@ -48,5 +48,11 @@ struct GlassSwitch<Choice: Hashable>: View {
     #if os(macOS)
     .titleBarContent()
     #endif
+  }
+  package init(chosen: Binding<Choice>, choices: [(Choice, String, String)], symbols: Bool = false, dotted: Set<Choice> = []) {
+    self._chosen = chosen
+    self.choices = choices
+    self.symbols = symbols
+    self.dotted = dotted
   }
 }

@@ -3,15 +3,15 @@
    other's document */
 import Foundation
 
-final class ToolServer: @unchecked Sendable {   /* its state is touched on its queue only */
-  typealias Call = @MainActor (_ chat: String, _ tool: String, _ args: [String: Any]) async -> [String: Any]
-  let name: String, port: UInt16
+package final class ToolServer: @unchecked Sendable {   /* its state is touched on its queue only */
+  package typealias Call = @MainActor (_ chat: String, _ tool: String, _ args: [String: Any]) async -> [String: Any]
+  package let name: String, port: UInt16
   private let title: String, instructions: String, tools: [[String: Any]], call: Call
   private let queue: DispatchQueue
   private let server: LocalServer
   private var started = false
 
-  init(name: String, title: String, port: UInt16, instructions: String, tools: [[String: Any]], call: @escaping Call) {
+  package init(name: String, title: String, port: UInt16, instructions: String, tools: [[String: Any]], call: @escaping Call) {
     /* a trial's own port, so it never meets the installed app's server */
     let own = ProcessInfo.processInfo.environment["CAPSULE_TOOLS_PORT_" + name.uppercased()].flatMap { UInt16($0) }
     self.name = name; self.title = title; self.port = own ?? port; self.instructions = instructions; self.tools = tools; self.call = call
@@ -19,7 +19,7 @@ final class ToolServer: @unchecked Sendable {   /* its state is touched on its q
     server = LocalServer(port: own ?? port, queue: queue)
     server.handle = { [weak self] req, reply in self?.handle(req, reply) }
   }
-  func address(for chat: String) -> String {
+  package func address(for chat: String) -> String {
     if !started { started = true; server.start() }
     return "http://127.0.0.1:\(port)/mcp/" + (chat.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? chat)
   }
@@ -70,12 +70,12 @@ final class ToolServer: @unchecked Sendable {   /* its state is touched on its q
   }
 
   /* ---------- for the tools ---------- */
-  static func text(_ s: String, bad: Bool = false) -> [String: Any] { ["content": [["type": "text", "text": s]], "isError": bad] }
-  static func json(_ v: Any) -> [String: Any] {
+  package static func text(_ s: String, bad: Bool = false) -> [String: Any] { ["content": [["type": "text", "text": s]], "isError": bad] }
+  package static func json(_ v: Any) -> [String: Any] {
     let d = (try? JSONSerialization.data(withJSONObject: v, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
     return text(String(data: d, encoding: .utf8) ?? "")
   }
-  static func tool(_ name: String, _ title: String, _ description: String, _ properties: [String: Any] = [:], required: [String] = [], reads: Bool = true) -> [String: Any] {
+  package static func tool(_ name: String, _ title: String, _ description: String, _ properties: [String: Any] = [:], required: [String] = [], reads: Bool = true) -> [String: Any] {
     ["name": name, "title": title, "description": description,
      "inputSchema": ["type": "object", "properties": properties, "required": required],
      "annotations": ["readOnlyHint": reads, "destructiveHint": false]]

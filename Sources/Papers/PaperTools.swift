@@ -3,6 +3,7 @@
 import AppKit
 import PDFKit
 import PapersCore
+import ProofCore
 
 @MainActor enum PaperTools {
   /* told by the window that shows the library */
@@ -13,7 +14,7 @@ import PapersCore
   }
   static func address(paper key: String) -> String { server.address(for: key) }
 
-  private static let instructions = "The reader's paper library in Capsule Papers: search_library finds papers by their record or by the words in their PDFs and notes (as Papers' search field does); find_text checks a quote against a paper's PDF as Papers and Proof read it, the text your citations are found in; list_marks and get_outline read a paper's marks and sections. A paper is named by its key; none means the paper of this chat. Reading only."
+  private static let instructions = "The reader's paper library in Capsule Papers: search_library finds papers by their record or by the words in their PDFs and notes (as Papers' search field does); read_pages gives a paper's text as Papers and Proof read it, the text your citations are found in, and see_page a page as drawn, for its figures and tables; find_text checks a quote against that text; list_marks and get_outline read a paper's marks and sections. A paper is named by its key; none means the paper of this chat. Reading only."
   private static let paper: [String: Any] = ["type": "string", "description": "A paper's key (its folder's name); none: the paper of this chat."]
   private static let tools: [[String: Any]] = [
     ToolServer.tool("search_library", "Search the library", "Papers matching every word, as Papers' search field matches them: in a paper's title, authors, key, venue, year, tags or abstract, or in its PDFs' and note's text. A phrase in quotation marks is one term. Each: key, title, authors, year, tags, and where the words were (the record, or only the files' text). At most 30.",
@@ -22,7 +23,7 @@ import PapersCore
                     ["text": ["type": "string", "description": "The words, a short phrase. Case, accents, spaces, hyphens and ligatures do not count."], "paper": paper], required: ["text"]),
     ToolServer.tool("list_marks", "A paper's marks", "The highlights, underlines and notes in a paper's PDF: kind, page, the words, the note, the author.", ["paper": paper]),
     ToolServer.tool("get_outline", "A paper's sections", "A paper's PDF outline: each section's title, depth and page; empty when it has none.", ["paper": paper]),
-  ]
+  ] + PageTools.tools(["paper": paper])
 
   private static func call(_ chat: String, _ tool: String, _ args: [String: Any]) async -> [String: Any] {
     guard let shelf else { return ToolServer.text("Capsule Papers has no library open.", bad: true) }
@@ -39,7 +40,8 @@ import PapersCore
     }
     let key = (args["paper"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? chat
     guard shelf.paper(key) != nil else { return ToolServer.text("No paper \(key) in the library.", bad: true) }
-    guard let u = shelf.opened(key), u.pathExtension.lowercased() == "pdf", let doc = PDFDocument(url: u) else { return ToolServer.text("\(key) has no PDF Papers can read.", bad: true) }
+    guard let u = shelf.opened(key), u.pathExtension.lowercased() == "pdf", let doc = SpaceWidths.document(at: u) else { return ToolServer.text("\(key) has no PDF Papers can read.", bad: true) }
+    if let answer = PageTools.call(tool, args, doc) { return answer }
     switch tool {
     case "find_text":
       guard let words = args["text"] as? String else { return ToolServer.text("Give the text.", bad: true) }

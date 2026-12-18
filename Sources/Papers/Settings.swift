@@ -22,44 +22,28 @@ enum Prefs {
   static var unpaywallEmail: String { UserDefaults.standard.string(forKey: "unpaywallEmail") ?? "" }
 }
 
-struct SettingsView: View {
-  @State private var tab = "general"
-  var body: some View {
-    TabView(selection: $tab) {
-      Tab("General", systemImage: "gearshape", value: "general") { GeneralSettings() }
-      Tab(String(localized: "settings.reading", defaultValue: "Reading", comment: "Settings' tab for reading papers and citing them"), systemImage: "book", value: "reading") { ReadingSettings() }
-      Tab("Notes", systemImage: "note.text", value: "notes") { NotesSettings() }
-      Tab("Chat", systemImage: Frame.chatSymbol, value: "chat") { ChatSettings() }
-      Tab("Library", systemImage: "books.vertical", value: "library") { LibrarySettings() }
-    }
-    .frame(width: 460)
-  }
-}
-
-/* a tab's rows, as tall as they are */
-private struct SettingsPage<Content: View>: View {
-  @ViewBuilder let content: Content
-  var body: some View {
-    Form { content }
-      .formStyle(.grouped)
-      .scrollDisabled(true).fixedSize(horizontal: false, vertical: true)
+enum PapersSettings {
+  /* each page given the library, which Libraries keeps as the app's one */
+  @MainActor static func tabs() -> [SettingsWindow.Tab] {
+    guard let libraries = Libraries.current else { return [] }
+    var tabs: [SettingsWindow.Tab] = [
+      .init("general", "General", symbol: "gearshape", GeneralSettings().environmentObject(libraries)),
+      .init("reading", LocalizedStringResource("settings.reading", defaultValue: "Reading", comment: "Settings' tab for reading papers and citing them"), symbol: "book", ReadingSettings().environmentObject(libraries)),
+      .init("notes", "Notes", symbol: "note.text", NotesSettings().environmentObject(libraries)),
+    ]
+    tabs.append(.init("chat", "Chat", symbol: Frame.chatSymbol, ChatSettings().environmentObject(libraries)))
+    tabs.append(.init("library", "Library", symbol: "books.vertical", LibrarySettings().environmentObject(libraries)))
+    return tabs
   }
 }
 
 struct GeneralSettings: View {
-  @AppStorage("colour") private var colour = AppColour.blue.rawValue
-  @AppStorage("keyboardLabels") private var labels = true
   @AppStorage("searchButton") private var search = true   /* the library's header (Window.swift) and a paper's */
   @AppStorage("zoomButtons") private var zoom = true
 
   var body: some View {
-    SettingsPage {
-      Section {
-        AppearancePicker()
-        LanguagePicker()
-        ColourPicker(title: "Colour", colour: $colour)
-        Toggle(isOn: $labels) { HStack { Text("Click with keyboard"); Text(verbatim: "⌥F").foregroundStyle(.secondary) } }
-      }
+    SettingsForm {
+      GeneralSection()
       Section {
         Toggle("Show search", isOn: $search)
         Toggle("Show zoom controls", isOn: $zoom)
@@ -78,7 +62,7 @@ struct ReadingSettings: View {
   @AppStorage("vimKeys") private var vimKeys = true   // Reader.swift's VimKeys
 
   var body: some View {
-    SettingsPage {
+    SettingsForm {
       Section {
         /* as Safari's download folder is chosen */
         Picker("Open PDFs in", selection: Binding(get: { pdfApp }, set: { $0 == "other" ? AppChoice.choose { pdfApp = $0 } : (pdfApp = $0) })) {
@@ -127,7 +111,7 @@ struct NotesSettings: View {
   @AppStorage("noteLive") private var noteLive = true
 
   var body: some View {
-    SettingsPage {
+    SettingsForm {
       Section {
         Toggle("Write notes live", isOn: $noteLive)
         Toggle("Vim mode in notes", isOn: $noteVim)
@@ -146,7 +130,7 @@ struct NotesSettings: View {
 
 struct ChatSettings: View {
   var body: some View {
-    SettingsPage { ChatSwitchRows { Section { ChatTypeSettings() }; ChatAgentSettings() } }
+    SettingsForm { ChatSwitchRows { Section { ChatTypeSettings() }; ChatAgentSettings() } }
   }
 }
 
@@ -300,7 +284,7 @@ struct LibrarySettings: View {
   @AppStorage("unpaywallEmail") private var email = ""   /* Unpaywall's lookups ask for one, Crossref's polite pool takes one */
 
   var body: some View {
-    Form {
+    SettingsForm {
       if let shelf = libraries.shelf {
         Section {
           LibraryPlace(shelf: shelf).id(shelf.root)
@@ -328,8 +312,6 @@ struct LibrarySettings: View {
         }
       }
     }
-    .formStyle(.grouped)
-    .scrollDisabled(true).fixedSize(horizontal: false, vertical: true)
     .sheet(isPresented: $importing) {
       if let shelf = libraries.shelf {
         ZoteroImportCard(root: shelf.root, name: shelf.info.shownName, skip: "Cancel", done: "Done") { brought in

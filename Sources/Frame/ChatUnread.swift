@@ -4,10 +4,10 @@ import AppKit
 import Combine
 import SwiftUI
 
-@MainActor final class ChatUnread: ObservableObject {
-  static let shared = ChatUnread()
+@MainActor package final class ChatUnread: ObservableObject {
+  package static let shared = ChatUnread()
   /* whose last reply is unseen */
-  @Published private(set) var docs: Set<String> = []
+  @Published package private(set) var docs: Set<String> = []
   private var watching: [NSObjectProtocol] = []
   private var switched: AnyCancellable?
 
@@ -22,17 +22,17 @@ import SwiftUI
     })
   }
 
-  func has(_ doc: String) -> Bool { docs.contains(doc) }
-  func read() {
+  package func has(_ doc: String) -> Bool { docs.contains(doc) }
+  package func read() {
     let all = (try? Data(contentsOf: AgentsSocket.records)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String: Any]] } ?? [:]
     let now = !ChatSwitch.stored ? [] : Set(all.compactMap { $0.value["unread"] as? Bool == true ? $0.key : nil })
     if now != docs { docs = now }
   }
-  func seen(_ doc: String) {
+  package func seen(_ doc: String) {
     docs.remove(doc)
     AgentsClient.shared.seen(doc)
   }
-  static func badge(_ count: Int) {
+  package static func badge(_ count: Int) {
     let label = count > 0 ? String(count) : nil
     if NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
     if ProcessInfo.processInfo.environment["CAPSULE_AGENTS_DEBUG"] != nil {   /* a trial's look at the count */
@@ -42,11 +42,11 @@ import SwiftUI
 }
 
 /* Settings › Chat's switch, each app's own; off, the app shows no chat and so starts no agent */
-@MainActor final class ChatSwitch: ObservableObject {
-  static let shared = ChatSwitch()
-  nonisolated static let key = "chatOn"
-  nonisolated static var stored: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-  @Published private(set) var on = ChatSwitch.stored
+@MainActor package final class ChatSwitch: ObservableObject {
+  package static let shared = ChatSwitch()
+  package nonisolated static let key = "chatOn"
+  package nonisolated static var stored: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+  @Published package private(set) var on = ChatSwitch.stored
   private var watching: NSObjectProtocol?
   private init() {
     watching = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
@@ -56,11 +56,12 @@ import SwiftUI
 }
 
 /* an app's Settings › Chat: the switch, then the app's rows while it is on */
-struct ChatSwitchRows<Rows: View>: View {
+package struct ChatSwitchRows<Rows: View>: View {
   @AppStorage(ChatSwitch.key) private var on = true
-  @ViewBuilder let rows: Rows
-  var body: some View {
+  @ViewBuilder package let rows: Rows
+  package var body: some View {
     Section { Toggle("Chat", isOn: $on) }
     if on { rows }
   }
+  package init(@ViewBuilder rows: () -> Rows) { self.rows = rows() }
 }

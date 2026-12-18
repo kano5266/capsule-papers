@@ -111,18 +111,76 @@ final class TitleCellView: NSTableCellView {
   }
 }
 
-final class StarCellView: NSTableCellView {
+/* the star's and Reading Status's cells: a mark shown while the pointer is over the cell, a click doing the cell's
+   action. AppKit tells a cell's tracking area only of the pointer's moves: a row scrolled out from under a still
+   pointer, or a cell taken out to be reused for another row, is never told the pointer left. So the hover is the one
+   cell's under the pointer, asked again as the pointer moves, as the rows scroll (TableLook's watch) and as a cell is
+   given a row */
+class HoverCellView: NSTableCellView {
+  private(set) var over = false { didSet { if over != oldValue { needsDisplay = true } } }
+  var press: () -> Void = {}
+  private static weak var lit: HoverCellView?
+  /// A trial's point in the window, in place of the pointer's, its window then taken as the key one.
+  static var trialPointer: NSPoint?
+  private static var asking = false
+
+  private var table: NSTableView? {
+    var v = superview
+    while let s = v, !(s is NSTableView) { v = s.superview }
+    return v as? NSTableView
+  }
+  /* in the window, while its tracking areas would follow it: the window key, the app active */
+  private static func pointer(_ w: NSWindow) -> NSPoint? {
+    if let p = trialPointer { return p }
+    return w.isKeyWindow && NSApp.isActive ? w.mouseLocationOutsideOfEventStream : nil
+  }
+  private var pointed: Bool {
+    guard let w = window, !isHiddenOrHasHiddenAncestor, let p = Self.pointer(w) else { return false }
+    return visibleRect.contains(convert(p, from: nil))
+  }
+  /// The hover put on the table's cell under the pointer, and taken off the cell it was on if the pointer has left it.
+  static func ask(_ t: NSTableView?) {
+    if let l = lit, !l.pointed { l.over = false; lit = nil }
+    guard let t, let w = t.window, let q = pointer(w) else { return }
+    let p = t.convert(q, from: nil)
+    let r = t.row(at: p), c = t.column(at: p)
+    guard r >= 0, c >= 0, let v = t.view(atColumn: c, row: r, makeIfNecessary: false) as? HoverCellView, v !== lit, v.pointed else { return }
+    lit?.over = false
+    v.over = true
+    lit = v
+  }
+
+  /// The cell given to a row, made anew or reused: its hover asked again once the table has placed it.
+  func shown() {
+    if Self.lit === self { over = false; Self.lit = nil }
+    guard !Self.asking else { return }
+    Self.asking = true
+    DispatchQueue.main.async { [weak self] in Self.asking = false; Self.ask(self?.table) }
+  }
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+  }
+  override func mouseEntered(with e: NSEvent) { Self.ask(table) }
+  override func mouseExited(with e: NSEvent) { Self.ask(table) }
+  override func mouseDown(with e: NSEvent) {}
+  override func mouseUp(with e: NSEvent) { if bounds.contains(convert(e.locationInWindow, from: nil)) { press() } }
+  override func isAccessibilityElement() -> Bool { true }
+  override func accessibilityPerformPress() -> Bool { press(); return true }
+}
+
+final class StarCellView: HoverCellView {
   private var on = false
-  private var over = false
-  private var toggle: () -> Void = {}
 
   init(_ ident: NSUserInterfaceItemIdentifier) { super.init(frame: .zero); identifier = ident }
   required init?(coder: NSCoder) { fatalError() }
 
   func show(on: Bool, _ toggle: @escaping () -> Void) {
-    self.on = on; self.toggle = toggle
+    self.on = on; press = toggle
     toolTip = on ? String(localized: "Unstar (⇧⌘L)") : String(localized: "Star (⇧⌘L)", comment: "verb")
     needsDisplay = true
+    shown()
   }
   override func draw(_ r: NSRect) {
     guard on || over, let star = NSImage(systemSymbolName: on ? "star.fill" : "star", accessibilityDescription: nil)?
@@ -130,33 +188,21 @@ final class StarCellView: NSTableCellView {
     let s = star.size
     star.draw(in: NSRect(x: bounds.midX - s.width / 2, y: bounds.midY - s.height / 2, width: s.width, height: s.height))
   }
-  override func updateTrackingAreas() {
-    super.updateTrackingAreas()
-    trackingAreas.forEach(removeTrackingArea)
-    addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-  }
-  override func mouseEntered(with e: NSEvent) { over = true; needsDisplay = true }
-  override func mouseExited(with e: NSEvent) { over = false; needsDisplay = true }
-  override func mouseDown(with e: NSEvent) {}
-  override func mouseUp(with e: NSEvent) { if bounds.contains(convert(e.locationInWindow, from: nil)) { toggle() } }
-  override func isAccessibilityElement() -> Bool { true }
   override func accessibilityRole() -> NSAccessibility.Role? { .checkBox }
   override func accessibilityLabel() -> String? { on ? String(localized: "Starred") : String(localized: "Not starred") }
-  override func accessibilityPerformPress() -> Bool { toggle(); return true }
 }
 
-final class ReadingCellView: NSTableCellView {
+final class ReadingCellView: HoverCellView {
   private var reading: Reading?
-  private var over = false
-  private var turn: () -> Void = {}
 
   init(_ ident: NSUserInterfaceItemIdentifier) { super.init(frame: .zero); identifier = ident }
   required init?(coder: NSCoder) { fatalError() }
 
   func show(_ reading: Reading?, _ turn: @escaping () -> Void) {
-    self.reading = reading; self.turn = turn
+    self.reading = reading; press = turn
     toolTip = reading == nil ? String(localized: "Mark as To Read") : reading == .toRead ? String(localized: "Mark as Read") : String(localized: "Clear Reading Status")
     needsDisplay = true
+    shown()
   }
   override func draw(_ r: NSRect) {
     guard reading != nil || over else { return }
@@ -170,19 +216,8 @@ final class ReadingCellView: NSTableCellView {
     ink.setStroke(); capsule.stroke()
     word.draw(at: NSPoint(x: 7, y: (bounds.height - w.height) / 2))
   }
-  override func updateTrackingAreas() {
-    super.updateTrackingAreas()
-    trackingAreas.forEach(removeTrackingArea)
-    addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-  }
-  override func mouseEntered(with e: NSEvent) { over = true; needsDisplay = true }
-  override func mouseExited(with e: NSEvent) { over = false; needsDisplay = true }
-  override func mouseDown(with e: NSEvent) {}
-  override func mouseUp(with e: NSEvent) { if bounds.contains(convert(e.locationInWindow, from: nil)) { turn() } }
-  override func isAccessibilityElement() -> Bool { true }
   override func accessibilityRole() -> NSAccessibility.Role? { .button }
   override func accessibilityLabel() -> String? { reading.map { String(localized: "Reading Status: \($0.label)") } ?? String(localized: "No Reading Status") }
-  override func accessibilityPerformPress() -> Bool { turn(); return true }
 }
 
 /* read by VoiceOver as the tags' names, as the HIG's color asks: "Avoid relying solely on color" */

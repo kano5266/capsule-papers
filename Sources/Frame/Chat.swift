@@ -3,22 +3,22 @@
 import AppKit
 import SwiftUI
 
-struct ChatStep: Identifiable, Equatable {
-  let id: String
-  let tool: String
-  let what: String          /* the file, the pattern or the command, short */
-  var title = ""            /* an ACP agent's words for the step */
-  var kind = ""             /* read, edit, search, execute, fetch or other */
-  var detail = ""           /* the same in full (a quote, a file's path) */
-  var paper: String?        /* the paper an app's tool was asked about, when not the chat's own */
-  var page: Int?
-  var pages: [Int] = []
-  var about = ""            /* Bash's description: what a command is for */
-  var setting = false       /* a control set to a value rather than pressed */
-  var lines: ClosedRange<Int>?   /* an edit's lines in the file after it (from 1), once done */
-  var done = false
-  var failed = false
-  var words: String {
+package struct ChatStep: Identifiable, Equatable {
+  package let id: String
+  package let tool: String
+  package let what: String          /* the file, the pattern or the command, short */
+  package var title = ""            /* an ACP agent's words for the step */
+  package var kind = ""             /* read, edit, search, execute, fetch or other */
+  package var detail = ""           /* the same in full (a quote, a file's path) */
+  package var paper: String?        /* the paper an app's tool was asked about, when not the chat's own */
+  package var page: Int?
+  package var pages: [Int] = []
+  package var about = ""            /* Bash's description: what a command is for */
+  package var setting = false       /* a control set to a value rather than pressed */
+  package var lines: ClosedRange<Int>?   /* an edit's lines in the file after it (from 1), once done */
+  package var done = false
+  package var failed = false
+  package var words: String {
     if !title.isEmpty {
       guard !what.isEmpty else { return title }
       switch kind {
@@ -63,78 +63,78 @@ struct ChatStep: Identifiable, Equatable {
   }
 }
 
-enum ChatPart: Equatable {
+package enum ChatPart: Equatable {
   case said(String)          /* Markdown */
   case draft(String)         /* the message so far, replaced by its said once whole */
   case steps([ChatStep])
 }
 
 /* what went with a question, as the app showed it */
-struct ChatChip: Hashable {
-  let text: String
-  var number: Int? = nil
-  var picked = false
-  var picture: String? = nil   /* a file going with the question: a picture (Proof: an area, a scanned page's lines) or a PDF or picture dropped on the card */
-  var line: [String: Any] {
+package struct ChatChip: Hashable {
+  package let text: String
+  package var number: Int? = nil
+  package var picked = false
+  package var picture: String? = nil   /* a file going with the question: a picture (Proof: an area, a scanned page's lines) or a PDF or picture dropped on the card */
+  package var line: [String: Any] {
     var l: [String: Any] = ["text": text, "picked": picked]
     if let number { l["number"] = number }
     if let picture { l["picture"] = picture }
     return l
   }
-  init(text: String, number: Int? = nil, picked: Bool = false, picture: String? = nil) { self.text = text; self.number = number; self.picked = picked; self.picture = picture }
-  init?(_ l: [String: Any]) {
+  package init(text: String, number: Int? = nil, picked: Bool = false, picture: String? = nil) { self.text = text; self.number = number; self.picked = picked; self.picture = picture }
+  package init?(_ l: [String: Any]) {
     guard let t = l["text"] as? String else { return nil }
     text = t; number = l["number"] as? Int; picked = l["picked"] as? Bool ?? false; picture = l["picture"] as? String
   }
 }
 /* told: the chips in full for the agent, put before the words ("[deck.md · page 7]") */
-struct ChatContext: Equatable {
-  var chips: [ChatChip]
-  var told: String
-  init(chips: [ChatChip], told: String) { self.chips = chips; self.told = told }
+package struct ChatContext: Equatable {
+  package var chips: [ChatChip]
+  package var told: String
+  package init(chips: [ChatChip], told: String) { self.chips = chips; self.told = told }
 }
 
 /* words sent while the agent works, held for its turn's end; now: Send Now pressed, sent however the turn ends */
-struct ChatQueued: Identifiable, Equatable {
-  let id = UUID()
-  let words: String
-  let context: ChatContext?
-  var now = false
+package struct ChatQueued: Identifiable, Equatable {
+  package let id = UUID()
+  package let words: String
+  package let context: ChatContext?
+  package var now = false
 }
 
-struct ChatTurn: Identifiable, Equatable {
-  var id = UUID()
-  let asked: String
-  var agent = ""
-  var told = ""
-  var chips: [ChatChip] = []
-  var parts: [ChatPart] = []
-  var over = false
-  var failed: String?        /* the error, in words */
-  var stopped = false
-  var denied = false         /* a permission denied or left unanswered */
-  var limit: String?         /* ended at a usage limit: the agent's words */
-  var signIn: ChatSignIn?    /* ended for want of a sign-in */
-  var started: Date?
-  var seconds: Double?       /* once over */
-  var edited: [String] {
+package struct ChatTurn: Identifiable, Equatable {
+  package var id = UUID()
+  package let asked: String
+  package var agent = ""
+  package var told = ""
+  package var chips: [ChatChip] = []
+  package var parts: [ChatPart] = []
+  package var over = false
+  package var failed: String?        /* the error, in words */
+  package var stopped = false
+  package var denied = false         /* a permission denied or left unanswered */
+  package var limit: String?         /* ended at a usage limit: the agent's words */
+  package var signIn: ChatSignIn?    /* ended for want of a sign-in */
+  package var started: Date?
+  package var seconds: Double?       /* once over */
+  package var edited: [String] {
     parts.flatMap { p -> [String] in if case .steps(let s) = p { return s.filter { ["Edit", "MultiEdit", "Write"].contains($0.tool) && $0.done && !$0.failed }.map(\.what) }; return [] }
   }
 }
 
 /* how: the agent's own words on signing in, where it offers no sign-in Capsule can start */
-struct ChatSignIn: Equatable { var how: String? }
+package struct ChatSignIn: Equatable { package var how: String? }
 
 /* a tool waiting for the person's permission (Claude Code's can_use_tool), denied by the service unanswered once its
    seconds run out */
-struct ChatRequest: Identifiable, Equatable {
-  struct Question: Equatable {
-    struct Choice: Equatable { let label: String; let detail: String }
-    let text: String
-    let choices: [Choice]
-    let many: Bool   /* several may be chosen */
+package struct ChatRequest: Identifiable, Equatable {
+  package struct Question: Equatable {
+    package struct Choice: Equatable { package let label: String; package let detail: String }
+    package let text: String
+    package let choices: [Choice]
+    package let many: Bool   /* several may be chosen */
   }
-  enum Kind: Equatable {
+  package enum Kind: Equatable {
     case command(String)
     case edit(file: String, old: String, new: String)
     case write(file: String, text: String)
@@ -142,16 +142,16 @@ struct ChatRequest: Identifiable, Equatable {
     case tool(name: String, what: String)
     case change(file: String)   /* another agent's file change, its text not given (Codex's) */
   }
-  let id: String
-  let agentKind: String?     /* another agent's step kind (read, edit, execute…); nil, Claude Code's */
-  let step: String           /* the step it holds up (its tool use's id) */
-  let tool: String
-  let kind: Kind
-  let until: Date            /* denied unanswered then */
-  let input: [String: Any]
-  static func == (a: ChatRequest, b: ChatRequest) -> Bool { a.id == b.id }
+  package let id: String
+  package let agentKind: String?     /* another agent's step kind (read, edit, execute…); nil, Claude Code's */
+  package let step: String           /* the step it holds up (its tool use's id) */
+  package let tool: String
+  package let kind: Kind
+  package let until: Date            /* denied unanswered then */
+  package let input: [String: Any]
+  package static func == (a: ChatRequest, b: ChatRequest) -> Bool { a.id == b.id }
 
-  init?(_ m: [String: Any], folder: URL) {
+  package init?(_ m: [String: Any], folder: URL) {
     guard let id = m["id"] as? String else { return nil }
     self.id = id
     tool = m["tool"] as? String ?? ""
@@ -176,64 +176,64 @@ struct ChatRequest: Identifiable, Equatable {
   }
 }
 
-struct ChatPast: Identifiable, Equatable {
-  let id: String
-  let first: String
-  let turns: Int
-  let at: Date?
+package struct ChatPast: Identifiable, Equatable {
+  package let id: String
+  package let first: String
+  package let turns: Int
+  package let at: Date?
 }
 
-@MainActor final class Chat: ObservableObject {
-  enum State: Equatable { case idle, working, missing(String) }
-  @Published private(set) var turns: [ChatTurn] = []
-  @Published private(set) var state = State.idle
-  let folder: URL
-  var name = "Claude Code"
-  var onTurnEnded: ((ChatTurn) -> Void)?
+@MainActor package final class Chat: ObservableObject {
+  package enum State: Equatable { case idle, working, missing(String) }
+  @Published package private(set) var turns: [ChatTurn] = []
+  @Published package private(set) var state = State.idle
+  package let folder: URL
+  package var name = "Claude Code"
+  package var onTurnEnded: ((ChatTurn) -> Void)?
   /* files the agent may not read or change, as Claude Code's permission rules; Claude Code's alone */
-  var denied: [String] = []
-  var tools = "Read,Edit,Write,Grep,Glob"
+  package var denied: [String] = []
+  package var tools = "Read,Edit,Write,Grep,Glob"
   /* in force every turn (Claude Code's --append-system-prompt) */
-  var standing: String?
+  package var standing: String?
   /* folders beyond its own the agent may read, never change: Claude Code refuses a read outside its folder with no one
      to ask, and its Read rule covers Grep and Glob too */
-  var readable: [URL] = []
+  package var readable: [URL] = []
   /* the app's MCP servers by name and address; the person's own left out (--strict-mcp-config) */
-  var servers: [String: String] = [:]
+  package var servers: [String: String] = [:]
   /* Claude Code's permission mode */
-  var mode = "acceptEdits"
+  package var mode = "acceptEdits"
   /* the conversation's id when the app keeps one; nil, the service's own */
-  var conversation: String?
+  package var conversation: String?
   /* a turn's id before it begins: for the app to keep what it may undo */
-  var willAsk: ((UUID) -> Void)?
+  package var willAsk: ((UUID) -> Void)?
 
   /* "paper:<key>", "pdf:<folder>" or "deck:<path>" */
-  let doc: String
-  @Published private(set) var asking: ChatRequest?
+  package let doc: String
+  @Published package private(set) var asking: ChatRequest?
   /* newest first */
-  @Published private(set) var past: [ChatPast] = []
+  @Published package private(set) var past: [ChatPast] = []
   /* oldest first; the card sends them */
-  @Published var queued: [ChatQueued] = []
-  var onConversation: ((String) -> Void)?
-  @Published private(set) var agent = ChatAgents.shared.defaultAgent
-  @Published private(set) var options: [ChatOption] = []
+  @Published package var queued: [ChatQueued] = []
+  package var onConversation: ((String) -> Void)?
+  @Published package private(set) var agent = ChatAgents.shared.defaultAgent
+  @Published package private(set) var options: [ChatOption] = []
   /* the app's own prompts, shown on an empty chat */
-  var prompts: [ChatPrompts.Prompt] = []
+  package var prompts: [ChatPrompts.Prompt] = []
   /* option "agent" hands the conversation to another agent at its next question */
-  func set(_ option: String, _ value: String) { AgentsClient.shared.set(doc, option, value) }
-  func use(agent id: String) { set("agent", id) }
+  package func set(_ option: String, _ value: String) { AgentsClient.shared.set(doc, option, value) }
+  package func use(agent id: String) { set("agent", id) }
 
-  init(doc: String, folder: URL) { self.doc = doc; self.folder = folder }
+  package init(doc: String, folder: URL) { self.doc = doc; self.folder = folder }
 
-  var setup: [String: Any] {
+  package var setup: [String: Any] {
     ["agent": ChatAgents.shared.defaultAgent, "defaults": ChatAgents.shared.defaults,
      "tools": tools, "mode": mode, "denied": denied, "standing": standing ?? "", "readable": readable.map { AgentsSocket.real($0.path) }, "servers": servers, "conversation": conversation ?? ""]
   }
   /* the agent ends when no app shows the document */
-  func show() { AgentsClient.shared.show(self) }
-  func hide() { AgentsClient.shared.hide(self) }
+  package func show() { AgentsClient.shared.show(self) }
+  package func hide() { AgentsClient.shared.hide(self) }
   /* the turn comes back from the service, to every app showing the document */
-  func ask(_ words: String, with context: ChatContext? = nil) {
+  package func ask(_ words: String, with context: ChatContext? = nil) {
     let q = words.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !q.isEmpty, state != .working else { return }
     var m: [String: Any] = ["op": "ask", "doc": doc, "words": q]
@@ -244,25 +244,25 @@ struct ChatPast: Identifiable, Equatable {
     }
     AgentsClient.shared.ask(m)
   }
-  func stop() { guard state == .working else { return }; AgentsClient.shared.interrupt(self) }
+  package func stop() { guard state == .working else { return }; AgentsClient.shared.interrupt(self) }
   /* input: as the person changed it (an edit's new text, a question's answers); a denial ends the turn */
-  func answer(allow: Bool, input: [String: Any]? = nil) {
+  package func answer(allow: Bool, input: [String: Any]? = nil) {
     guard let r = asking else { return }
     asking = nil
     var m: [String: Any] = ["op": "answer", "doc": doc, "id": r.id, "allow": allow]
     if let input { m["input"] = input }
     AgentsClient.shared.answer(m)
   }
-  func newChat() {
+  package func newChat() {
     guard state != .working else { return }
     queued = []
     if let id = renew?() { conversation = id }
     AgentsClient.shared.newChat(self)
   }
-  func choose(_ id: String) { guard state != .working else { return }; queued = []; AgentsClient.shared.choose(self, id) }
-  var renew: (() -> String)?
+  package func choose(_ id: String) { guard state != .working else { return }; queued = []; AgentsClient.shared.choose(self, id) }
+  package var renew: (() -> String)?
 
-  func received(_ m: [String: Any]) {
+  package func received(_ m: [String: Any]) {
     switch m["op"] as? String {
     case "history":
       /* sent again at every open: a turn already here keeps its id, so the card does not build every turn anew */
@@ -305,7 +305,7 @@ struct ChatPast: Identifiable, Equatable {
     }
   }
 
-  static func turns(from lines: [[String: Any]], folder: URL) -> [ChatTurn] {
+  package static func turns(from lines: [[String: Any]], folder: URL) -> [ChatTurn] {
     var out: [ChatTurn] = []
     for l in lines {
       if l["type"] as? String == "question" {
@@ -318,7 +318,7 @@ struct ChatPast: Identifiable, Equatable {
     }
     return out
   }
-  static func turn(asked l: [String: Any]) -> ChatTurn {
+  package static func turn(asked l: [String: Any]) -> ChatTurn {
     var t = ChatTurn(asked: l["words"] as? String ?? "")
     t.agent = l["agent"] as? String ?? ""
     t.told = l["told"] as? String ?? ""
@@ -329,38 +329,50 @@ struct ChatPast: Identifiable, Equatable {
   }
 
   /* a rule without a path holds only in the agent's own folder, so the library's rule names its path */
-  func asPaper() {
+  /* pdf: the paper's PDF in its folder, named by its role (<key>.pdf, a preprint's <key>.arxiv.pdf); nil, none */
+  package func asPaper(pdf: String?) {
     let library = AgentsSocket.real(folder.deletingLastPathComponent().path)
     denied = ["Read(*.orig.pdf)", "Read(/" + library + "/**/*.orig.pdf)", "Edit(*.pdf)", "Write(*.pdf)"]
     readable = [folder.deletingLastPathComponent()]
-    standing = Chat.standing(paper: folder.lastPathComponent, library: library)
+    standing = Chat.standing(paper: folder.lastPathComponent, pdf: pdf, library: library)
     prompts = [ChatPrompts.summary]
   }
 
-  static func standing(paper key: String, library: String) -> String {
-    """
-    This folder is one paper of the reader's library.
-      \(key).pdf  the paper, with the reader's marks. Read it for anything about its content.
+  package static func standing(paper key: String, pdf: String?, library: String) -> String {
+    let file = pdf.map { """
+      \($0)  the paper, with the reader's marks.
       \(key).bib  its reference.
       \(key).md   the reader's own note. Change it only when asked.
-    Never read \(key).orig.pdf (the original Papers keeps) and never change a PDF.
+    Read the paper for anything about its content: read_pages gives its text, the text your quotes are found in, and
+    see_page a page as drawn, for its figures and tables.
+    Never read \($0.dropLast(4)).orig.pdf (the original Papers keeps) and never change a PDF.
     If you cannot read the PDF, say so before answering.
-
-    The other papers of the library are in \(library), each a folder <key>/ with <key>.bib, <key>.pdf and <key>.md,
-    the library's tags in library.json there (search it by that path: a pattern starting ../ finds nothing). Read them when
-    a question needs them, searching the .bib files and notes first; change none of them. Cite another paper's words with
-    its key: [“exact words”](<key>:N)
-
-    """ + citing
-  }
-  static func standing(pdf name: String) -> String {
+    """ } ?? """
+      \(key).bib  its reference.
+      \(key).md   the reader's own note. Change it only when asked.
+    The paper has no PDF yet: say so when a question needs its content. Never change a PDF.
     """
-    This folder holds one PDF, \(name), which the reader has open. Read it for anything about it. Nothing here may be changed.
+    return """
+    This folder is one paper of the reader's library.
+    \(file)
+
+    The other papers of the library are in \(library), each a folder <key>/ with <key>.bib, <key>.md and its PDF (<key>.pdf,
+    or a preprint's <key>.arxiv.pdf and the like), the library's tags in library.json there (search it by that path: a
+    pattern starting ../ finds nothing). Read them when a question needs them, searching the .bib files and notes first;
+    change none of them. Cite another paper's words with its key: [“exact words”](<key>:N)
+
+    """ + citing
+  }
+  package static func standing(pdf name: String) -> String {
+    """
+    This folder holds one PDF, \(name), which the reader has open. Read it for anything about it: read_pages gives its
+    text, the text your quotes are found in, and see_page a page as drawn, for its figures and tables. Nothing here may be
+    changed.
     If you cannot read the PDF, say so before answering.
 
     """ + citing
   }
-  static let checking = "\nBefore you answer, look up each quote with the find_text tool and fix any that is not found; Proof and Papers find your citations in the same text."
+  package static let checking = "\nBefore you answer, look up each quote with the find_text tool and fix any that is not found; Proof and Papers find your citations in the same text."
   private static let citing = """
     Cite what you refer to as a Markdown link holding the paper's exact words and their page:
       [“exact words from the paper”](page:N)
@@ -369,7 +381,6 @@ struct ChatPast: Identifiable, Equatable {
     Cite a figure, a table, an algorithm, an equation, a theorem or a section by its label as the paper prints it: [Figure 1](page:2), [Equation 3](page:4), [Section 2](page:3) where sections are numbered, otherwise the heading, [Related Work](page:3). An unnumbered equation by the words beside it, or its page.
     For a claim about a whole page or pages, link the page or the range: [p. 9](page:9), [pp. 9–10](page:9-10). Do not link a page where a quote or a label would do.
     Back each claim about the paper with a citation. When the paper does not say something, say so; do not answer it from elsewhere.
-    Keep answers short and plain.
     """
 
   /* gathered, so a fast reply is drawn a few times a second, not at every piece */
@@ -403,7 +414,7 @@ struct ChatPast: Identifiable, Equatable {
     turns[turns.count - 1] = t
     if t.over { onTurnEnded?(t) }
   }
-  static func apply(_ l: [String: Any], to t: inout ChatTurn, folder: URL) {
+  package static func apply(_ l: [String: Any], to t: inout ChatTurn, folder: URL) {
     switch l["type"] as? String {
     case "said":
       if case .draft? = t.parts.last { t.parts.removeLast() }
@@ -443,7 +454,7 @@ struct ChatPast: Identifiable, Equatable {
     }
   }
 
-  nonisolated static func what(_ input: [String: Any], folder: URL) -> String {
+  package nonisolated static func what(_ input: [String: Any], folder: URL) -> String {
     if let f = input["file_path"] as? String {
       let base = folder.resolvingSymlinksInPath().path + "/", path = URL(fileURLWithPath: f).resolvingSymlinksInPath().path
       return path.hasPrefix(base) ? String(path.dropFirst(base.count)) : (f as NSString).lastPathComponent

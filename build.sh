@@ -48,10 +48,10 @@ swiftc -O -parse-as-library -swift-version 6 -target $TARGET -module-name SwaTex
 sh Sources/ProofCore/build.sh "$O" $TARGET
 sh Sources/PapersCore/build.sh "$O" $TARGET
 echo "building Capsule Papers"
-swiftc -O -parse-as-library -target $TARGET -I "$O" -L "$O" -lSwaTex -lSwaTexRender -lz \
+swiftc -O -parse-as-library -package-name Papers -target $TARGET -I "$O" -L "$O" -lSwaTex -lSwaTexRender -lz \
   -I Sources/ProofCore/Sources/SyncTeXParser/include -lProofCore -lPapersCore -lCommonRules \
   -o "$APP/Contents/MacOS/Papers" $(find Sources/Papers Sources/Proof Sources/Frame Sources/Editor Sources/Vim -name '*.swift')
-swiftc -O -target $TARGET -o "$APP/Contents/MacOS/capsule-agents" Sources/Agents/*.swift Sources/Frame/AgentsSocket.swift
+swiftc -O -package-name Papers -target $TARGET -o "$APP/Contents/MacOS/capsule-agents" Sources/Agents/*.swift Sources/Frame/AgentsSocket.swift
 swiftc -O -parse-as-library -target $TARGET -I "$O" -L "$O" -lPapersCore -lCommonRules -o "$APP/Contents/MacOS/papers-cli" \
   Sources/Papers/LibraryPlaces.swift Sources/Papers/PaperMarks.swift Sources/Command/*.swift
 R="$APP/Contents/Resources"

@@ -39,12 +39,10 @@ struct LibraryWindow: View {
   @State private var page: CardPage = .info
   @State private var order = [KeyPathComparator(\Row.added, order: .reverse)]   /* the window's, so the copies follow it */
   @State private var adding = false
-  @State private var addFiles: [URL] = []
   @State private var addText = ""   /* a DOI, an arXiv id, BibTeX */
   @State private var emptyingTrash = false
   @State private var creatingTag = false   /* the window's, so New Tag… works with no sidebar shown */
   @State private var newTagName = ""
-  @Environment(\.openSettings) private var openSettings
 
   private var inspector: Bool { shelf.panel }   /* the model's, so it animates */
   private var sidebarShown: Bool { shelf.sidebar }
@@ -59,8 +57,19 @@ struct LibraryWindow: View {
   @AppStorage("searchButton") private var searchKept = true   /* Settings' Show search */
   private var tabsInHeader: Bool { compact && !tabs.tabs.isEmpty }
   /* the search a round button beside the tabs, growing into the field, as a paper's does */
-  private var searchFolds: Bool { tabsInHeader || !searchKept }
+  private var searchFolds: Bool { tabsInHeader || !searchKept || cramped }
   private var searchShown: Bool { !searchFolds || searchFold.open || !query.isEmpty }
+  private let searchWidth: CGFloat = 240
+  /* folded too while the list's title and count would not show whole beside the field open */
+  @State private var cramped = false
+  @State private var titleWidth: CGFloat = 0   /* the title and count at their own width */
+  @State private var titleRoom: CGFloat = 0   /* their place up to the header's buttons */
+  private func fitSearch() {
+    guard searchKept && !tabsInHeader else { return }
+    let room = titleRoom - (cramped && !searchShown ? searchWidth - Frame.button : 0)
+    let c = room < titleWidth + 10 + 8   /* the HStack's spacing, and 8 kept beside the count */
+    if c != cramped { cramped = c }
+  }
   @State private var searchFold: SearchFold = { let f = SearchFold(); f.motion = SidebarModel.glassMotion; return f }()
   /* the window's top strip: the tabs' row in Separate, and the cards' headers */
   private var top: CGFloat { Frame.inset + (!strip ? 0 : ReaderStrip.tall + 2 * ReaderStrip.gap - Frame.inset) + Frame.header }
@@ -80,8 +89,8 @@ struct LibraryWindow: View {
       TitleStrip(height: fullScreen ? 0 : top).frame(width: 0, height: 0)
       GeometryReader { geo in
         let room = geo.size.width - Frame.inset * (sideOut ? 4 : 3) - Frame.papers
-        let widestSide = max(Frame.columnLeast, min(Frame.columnMost, room - (inspector ? Frame.card : 0)))
-        let side = min(max(sidebarWidth, Frame.columnLeast), widestSide)
+        let widestSide = ColumnEdge.widest(room - (inspector ? Frame.card : 0))
+        let side = ColumnEdge.fitted(sidebarWidth, widest: widestSide)
         let most = max(Frame.card, room - (sideOut ? side : 0))
         VStack(spacing: 0) {
           /* always there, so neither the strip nor its room is taken out mid-motion: a view taken out is frozen, and
@@ -119,7 +128,6 @@ struct LibraryWindow: View {
     .onChange(of: inspector) { TableRows.refit(after: 0.4) }
     .onChange(of: [AnyHashable(place), AnyHashable(shown.count), AnyHashable(personChosen), AnyHashable(inspector), AnyHashable(page)]) { TableLook.refresh() }
     .task { TableLook.refresh() }
-    .background(SettingsHandover())
     .alert("New Tag", isPresented: $creatingTag) {
       TextField("Name", text: $newTagName)
       Button("Create") { shelf.newTag(newTagName) }
@@ -147,8 +155,8 @@ struct LibraryWindow: View {
     .environmentObject(actions)
     .onAppear {
       let shelf = shelf
-      actions.addPapers = { addFiles = []; adding = true }
-      actions.addGiven = { s in addFiles = []; addText = s; adding = true }
+      actions.addPapers = { adding = true }
+      actions.addGiven = { s in shelf.add(Shelf.Adding(text: s)) }
       WindowActions.current = actions
       actions.showPage = { p in
         if shelf.panel && page == p { shelf.togglePanel() } else { page = p; if !shelf.panel { shelf.togglePanel() } }
@@ -165,7 +173,7 @@ struct LibraryWindow: View {
     } message: { Text("You can’t undo this action.") }
     /* the first sentence the title, the rest under it, as the HIG's alerts */
     .alert(Self.split(shelf.notice ?? "").title, item: Binding(get: { shelf.notice }, set: { shelf.notice = $0 })) { _ in
-      if shelf.noticeSettings { Button("Open Settings") { openSettings() } }
+      if shelf.noticeSettings { Button("Open Settings") { SettingsWindow.show() } }
       Button("OK") {}
     } message: { n in
       Text(Self.split(n).rest)
@@ -185,7 +193,7 @@ struct LibraryWindow: View {
     let files = urls.filter { $0.isFileURL && ["pdf", "bib"].contains($0.pathExtension.lowercased()) }
     let links = urls.filter { !$0.isFileURL }.map(\.absoluteString).filter(Self.namesAPaper)
     guard !(files.isEmpty && links.isEmpty), place != .trash else { return false }
-    shelf.addDropped(files: files, links: links)
+    shelf.add(Shelf.Adding(text: links.joined(separator: "\n"), files: files))
     return true
   }
 
@@ -193,11 +201,8 @@ struct LibraryWindow: View {
     let t = tabs.current
     return HStack(spacing: Frame.inset) {
       if sideOut {
-        sidebarCard(t).frame(width: side)
-          .overlay(alignment: .trailing) {
-            ColumnEdge(side: .trailing, width: side, least: Frame.columnLeast, most: widestSide, standard: Frame.sidebar,
-                       lit: edgeLit, set: { sidebarWidth = Double($0) }, ended: { TableRows.refit() }, reset: { TableRows.refit(after: 0.3) })
-          }
+        SideColumn(width: side, most: widestSide, lit: edgeLit, set: { sidebarWidth = Double($0) },
+                   ended: { TableRows.refit() }, reset: { TableRows.refit(after: 0.3) }) { sidebarCard(t) }
           .modifier(Arrive(index: 0, arrived: arrived)).transition(.move(edge: .leading).combined(with: .opacity))
       }
       /* one card for both: a Group would give each its own card, the one going faded where it was and the one coming
@@ -214,6 +219,7 @@ struct LibraryWindow: View {
             .environment(\.underReader, t != nil)
         }
         .overlay { if t != nil { readerPage() } }
+        .overlay(alignment: .bottom) { notices(t) }
         .overlay(alignment: .top) { cardHeader }
         .modifier(Card())
         .modifier(Arrive(index: 1, arrived: arrived))
@@ -265,7 +271,6 @@ struct LibraryWindow: View {
       if t != nil, let p = tabs.panel { ColumnLists(model: p.model, lists: p.lists) } else { Sidebar(place: $place, pick: pick, filter: $filter, inView: inView) }
     }
     .transaction(value: tabs.shown) { $0.animation = nil }
-    .modifier(Card(faint: true))
   }
 
   private func readerPage() -> some View {
@@ -293,39 +298,47 @@ struct LibraryWindow: View {
     /* bars, so the rows scroll on under them */
     /* insets, not safeAreaBars: under a bar macOS 26 draws its scroll edge effect over Papers' own blur (TableLook.edge) */
     .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: Frame.header) }   /* the card's header lies over it (cardHeader) */
-    .safeAreaInset(edge: .bottom, spacing: 0) { papersFooter }
+    /* the capsule floats over the last rows: as much more room to scroll while it shows, so they can be reached */
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      Color.clear.frame(height: capsules == 0 ? 0 : Frame.statusFoot + CGFloat(capsules) * Frame.statusHeight + CGFloat(capsules - 1) * Frame.buttonGap)
+    }
     /* added at once with no sheet, as Zotero's */
     .dropDestination(for: URL.self) { urls, _ in dropped(urls) }
     .outsideDropOnly()
     .onPasteCommand(of: [.plainText, .url]) { _ in
       guard place != .trash, let s = NSPasteboard.general.string(forType: .string), Self.namesAPaper(s) else { return }
-      addFiles = []; addText = s; adding = true
+      shelf.add(Shelf.Adding(text: s))
     }
   }
 
-  /* the list's own work said at its foot, not in its header or the sidebar's */
-  @ViewBuilder private var papersFooter: some View {
-    let busy = shelf.adding.map { (true, $0) } ?? shelf.copying.map { (true, $0) } ?? shelf.finding.map { (false, $0) }
-    Group {
-      if let (adding, n) = busy {
-        let at = min(n.done + 1, n.total)
-        HStack(spacing: 8) {
-          ProgressView().controlSize(.small)
-          Text(adding ? String(localized: "Adding… \(at) of \(n.total)") : String(localized: "Finding PDFs… \(at) of \(n.total)")).monospacedDigit()
+  private var noticeShown: Bool { shelf.notices.board.shown != .nothing }
+  private var capsules: Int { (noticeShown ? 1 : 0) + (shelf.newlyRetracted.isEmpty ? 0 : 1) }
+  /* the window's capsules, over the papers or the page, above the reader's own page capsule while that shows: the
+     work's, and the retraction's over it; the work's last, so its Show grows over the retraction's */
+  @ViewBuilder private func notices(_ t: ReaderTabs.Tab?) -> some View {
+    if t != nil, let p = tabs.panel {
+      PageCapsuleShown(model: p.reader.pill.model) { page in
+        ZStack(alignment: .bottom) {
+          RetractionCapsule(under: (page ? 1 : 0) + (noticeShown ? 1 : 0))
+          NoticeCapsule(raised: page, edit: editMissed)
         }
-      } else if let said = shelf.report {
-        Label(said, systemImage: "checkmark.circle").labelStyle(.titleAndIcon)
       }
+    } else {
+      ZStack(alignment: .bottom) {
+        RetractionCapsule(under: noticeShown ? 1 : 0)
+        NoticeCapsule(edit: editMissed)
+      }
+      /* the strip AppKit lays under a bar at a scroll edge is made as the room under the rows first shows: not given
+         its look then, it showed solid white */
+      .onChange(of: capsules) { TableLook.refresh() }
     }
-    .font(.callout).foregroundStyle(.secondary)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.leading, 16).padding(.trailing, 12)
-    .frame(height: busy == nil && shelf.report == nil ? 0 : 34)
-    .clipped()
-    .animation(.smooth(duration: 0.2), value: busy == nil && shelf.report == nil)
-    /* the strip AppKit lays under a bar at a scroll edge is made as the footer first shows: not given its look then, it
-       showed solid white */
-    .onChange(of: busy == nil && shelf.report == nil) { TableLook.refresh() }
+  }
+  /* a failure's fix: the Add Papers card again, holding what was not found; it lives in the library's header */
+  private func editMissed(_ lines: [String]) {
+    shelf.notices.dismiss()
+    if tabs.current != nil { tabs.show(nil) }
+    addText = lines.joined(separator: "\n")
+    DispatchQueue.main.async { adding = true }
   }
 
   static func split(_ s: String) -> (title: String, rest: String) {
@@ -352,19 +365,29 @@ struct LibraryWindow: View {
       } else if paper == nil {
         /* as Mail shows a mailbox's */
         HStack(spacing: 10) {
-          HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Text(title).font(.title3.weight(.semibold))
-            if shelf.loaded { SubtitleOrSearching(said: searchSaid, subtitle: subtitle) }
-          }
-          .lineLimit(1).headerTitle()
+          titleWords
+            .lineLimit(1).headerTitle()
+            .background {
+              titleWords.fixedSize().hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0; fitSearch() }
+            }
           Spacer()
         }
+        .clipShape(Unfold.Edges())   /* "Searching…", wider than the count it lies over, kept off the buttons */
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleRoom = $0; fitSearch() }
       } else {
         Spacer(minLength: 0)
       }
       if let p = paper { paperTrail(p.model) } else { libraryTrail }
     }
     .headerLine(.title)
+  }
+
+  private var titleWords: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 7) {
+      Text(title).font(.title3.weight(.semibold))
+      if shelf.loaded { SubtitleOrSearching(said: searchSaid, subtitle: subtitle) }
+    }
   }
 
   private var libraryLead: some View {
@@ -406,18 +429,6 @@ struct LibraryWindow: View {
 
   private var libraryTrail: some View {
     HStack(spacing: 10) {
-      /* said quietly, not as an alert */
-      if let k = shelf.newlyRetracted.first {
-        Button {
-          shelf.select(k)
-          shelf.newlyRetracted = []
-        } label: {
-          Label(inflected("^[\(shelf.newlyRetracted.count) paper](inflect: true) newly retracted"),
-                systemImage: "exclamationmark.octagon.fill")
-            .font(.callout).foregroundStyle(.red)
-        }
-        .buttonStyle(.plain)
-      }
       GlassDropContainer(open: searchShown, spacing: 10) {   /* the glass of the three drawn as one surface, as a toolbar's group is */
         HeaderRow(spacing: 10) {
           if place == .trash {   /* a word, not a trash can, which in the Trash could mean delete this; the red kept for
@@ -428,13 +439,13 @@ struct LibraryWindow: View {
           } else {
             /* the + grows into the card of what to add, over the papers (GlassDrop.swift, HeaderDrop) */
             HeaderDrop(open: $adding, closesOutside: false) {   /* a click on the papers would drop a lookup under way */
-              CardButton(symbol: "plus", help: "Add papers by DOI, arXiv id, title or BibTeX (⌘N)", name: "Add Papers") { addFiles = []; adding = true }
+              CardButton(symbol: "plus", help: "Add papers by DOI, arXiv id, title or BibTeX (⌘N)", name: "Add Papers") { adding = true }
             } card: {
-              AddSheet(tags: Set(filter).union(place.tag.map { [$0] } ?? []).sorted(), files: addFiles, text: addSheetText) { adding = false; addFiles = []; addText = "" }
+              AddSheet(tags: Set(filter).union(place.tag.map { [$0] } ?? []).sorted(), text: $addText) { adding = false; addText = "" }
             }
           }
           FoldingSearch(text: Binding(get: { finding.text }, set: { finding.text = $0 }), fold: searchFold, prompt: "Titles, authors, keys, tags", folds: searchFolds,
-                        keepsButton: searchKept, folded: papersKeys)
+                        keepsButton: searchKept, width: searchWidth, folded: papersKeys)
           if !inspector { CardButton(symbol: "sidebar.right", help: "Show the paper's panel (⌥⌘I)", name: "Show Panel") { shelf.togglePanel() } }
         }
       }
@@ -596,10 +607,12 @@ struct LibraryWindow: View {
   private func show(_ target: ShowRequest.Target) {
     PersonGlance.shared.close()
     switch target {
-    case .paper(let key):
-      guard shelf.paper(key) != nil else { return }
-      if [.people, .trash, .strays].contains(place) || !(shelf.catalog.number(of: key).map(shown.contains) ?? false) { place = .all; filter = []; finding.text = "" }
-      DispatchQueue.main.async { selection = [key] }   /* after the list's own change, which clears it */
+    case .papers(let given, let list):
+      let keys = given.filter { shelf.paper($0) != nil }
+      guard !keys.isEmpty else { return }
+      if let list { if place != list || !filter.isEmpty || !finding.text.isEmpty { place = list; filter = []; finding.text = "" } }
+      else if [.people, .trash, .strays].contains(place) || !keys.allSatisfy({ shelf.catalog.number(of: $0).map(shown.contains) ?? false }) { place = .all; filter = []; finding.text = "" }
+      DispatchQueue.main.async { selection = Set(keys) }   /* after the list's own change, which clears it */
     case .person(let id):
       if place != .people { place = .people }
       DispatchQueue.main.async { personChosen = [id] }
@@ -630,9 +643,6 @@ struct LibraryWindow: View {
     PapersTable.toTrash(selection.compactMap { Row($0, in: shelf) }).map { ($0.paper.key, $0.file) }
   }
 
-  private var addSheetText: String {
-    return addText
-  }
   private var edgeLit: Bool {
     return false
   }
@@ -683,11 +693,9 @@ struct SubtitleOrSearching: View {
   let subtitle: String
   var body: some View {
     /* both in one place, so saying it lays nothing out again: a header changing its width laid the whole card out, the
-       table with it */
-    ZStack(alignment: .leading) {
-      Text(subtitle).foregroundStyle(.secondary).opacity(said.on ? 0 : 1)
-      Text("Searching…").foregroundStyle(.secondary).opacity(said.on ? 1 : 0)
-    }
+       table with it. The word over the count, so that the title's width is its own and the count's */
+    Text(subtitle).foregroundStyle(.secondary).opacity(said.on ? 0 : 1)
+      .overlay(alignment: .leading) { Text("Searching…").foregroundStyle(.secondary).fixedSize().opacity(said.on ? 1 : 0) }
   }
 }
 

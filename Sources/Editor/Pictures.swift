@@ -3,17 +3,17 @@
 import AppKit
 import UniformTypeIdentifiers
 
-enum PictureIn { case data(Data), file(URL) }
+package enum PictureIn { case data(Data), file(URL) }
 
-enum Pictures {
-  static func isImage(_ u: URL) -> Bool { u.isFileURL && (UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) ?? false) }
+package enum Pictures {
+  package static func isImage(_ u: URL) -> Bool { u.isFileURL && (UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) ?? false) }
 
-  static func stamp(_ d: Date = Date()) -> String {
+  package static func stamp(_ d: Date = Date()) -> String {
     let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmmss"
     return f.string(from: d)
   }
 
-  static func free(_ name: String, in dir: URL) -> URL {
+  package static func free(_ name: String, in dir: URL) -> URL {
     let fm = FileManager.default, ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
     var url = dir.appendingPathComponent(name), n = 1
     while fm.fileExists(atPath: url.path) {
@@ -23,7 +23,7 @@ enum Pictures {
   }
 
   /// `pasted`: the name for a picture's data, the note's and the time.
-  static func keep(_ item: PictureIn, in dir: URL, pasted: String) throws -> URL {
+  package static func keep(_ item: PictureIn, in dir: URL, pasted: String) throws -> URL {
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     switch item {
     case .data(let data):
@@ -39,7 +39,7 @@ enum Pictures {
     }
   }
 
-  static func link(_ file: URL, from noteDir: URL) -> String {
+  package static func link(_ file: URL, from noteDir: URL) -> String {
     let base = noteDir.standardizedFileURL.path, path = file.standardizedFileURL.path
     let parts: [String] = path.hasPrefix(base + "/") ? String(path.dropFirst(base.count + 1)).components(separatedBy: "/") : path.components(separatedBy: "/")
     var allowed = CharacterSet.urlPathAllowed; allowed.remove(charactersIn: "()[]<> ")
@@ -48,7 +48,7 @@ enum Pictures {
   }
 
   /// A picture copied from a page often comes with its address, which is not words to paste.
-  static func read(_ pb: NSPasteboard) -> [PictureIn] {
+  package static func read(_ pb: NSPasteboard) -> [PictureIn] {
     let urls = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
     let files = urls.filter(isImage)
     if !files.isEmpty { return files.map { .file($0) } }
@@ -63,7 +63,7 @@ enum Pictures {
 
 extension LiveTextView {
   /* false: no picture here, and the paste or drop is the text view's own */
-  func insertPictures(from pb: NSPasteboard, at index: Int?) -> Bool {
+  package func insertPictures(from pb: NSPasteboard, at index: Int?) -> Bool {
     guard let keep = keepPicture else { return false }
     let items = Pictures.read(pb)
     guard !items.isEmpty else { return false }
@@ -71,8 +71,13 @@ extension LiveTextView {
     guard !links.isEmpty else { NSSound.beep(); return true }   /* refused, said by the app */
     if let index { setSelectedRange(NSRange(location: min(index, (string as NSString).length), length: 0)) }
     let at = selectedRange(), ns = string as NSString
-    let before = at.location > 0 && ns.character(at: at.location - 1) != 10 ? "\n" : ""   /* a picture on a line of its own */
-    let text = before + links.map { "![](\($0))" }.joined(separator: "\n")
+    /* a paragraph of its own, which makes it a figure: a picture line straight after words goes on in their paragraph */
+    let line = ns.lineRange(for: NSRange(location: at.location, length: 0))
+    func words(_ r: NSRange) -> Bool { !ns.substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    let before = words(NSRange(location: line.location, length: at.location - line.location)) ? "\n\n"
+      : line.location > 0 && words(ns.lineRange(for: NSRange(location: line.location - 1, length: 0))) ? "\n" : ""
+    let after = words(NSRange(location: NSMaxRange(at), length: NSMaxRange(line) - NSMaxRange(at))) ? "\n" : ""
+    let text = before + links.map { "![](\($0))" }.joined(separator: "\n") + after
     insertText(text, replacementRange: at)
     return true
   }

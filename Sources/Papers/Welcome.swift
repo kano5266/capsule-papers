@@ -30,11 +30,11 @@ struct Welcome: View {
       ZStack {
         Group {
           switch step ?? first {
-          case .place: PlaceCard(missing: libraries.missing, found: found, chosen: placed) { step = .create }
+          case .place: PlaceCard(missing: libraries.missing, found: found, cloud: libraries.capsule, chosen: placed) { step = .create }
           case .create: NewLibraryCard(back: { step = .place }, made: placed)
           case .look: LookCard(back: { before(.look) }) { after(.look) }
           case .todo:
-            TodoCard(safari: safariOff, safariOn: safariOn, skill: command.unset, skillDone: command.skills == .current, busy: command.busy,
+            TodoCard(safari: safariOff, safariOn: safariOn, skill: Self.store ? false : command.unset, skillDone: command.skills == .current, busy: command.busy,
                      password: command.needsTool, cliDone: [.installed, .homebrew].contains(command.tool),
                      agents: command.agentNames, open: {
               SFSafariApplication.showPreferencesForExtension(withIdentifier: Self.safariButton) { _ in }
@@ -99,7 +99,7 @@ struct Welcome: View {
   }
 
   private var found: URL? {
-    return Library.libraryFound
+    return Libraries.sandboxed ? nil : Library.libraryFound   /* seen in a sandbox, not reachable until picked */
   }
 
   private func placed(_ library: URL) {
@@ -107,6 +107,7 @@ struct Welcome: View {
     if libraries.missing != nil { finish() } else { after(.place) }
   }
 
+  static let store = false
   static var safariButton: String { (Bundle.main.bundleIdentifier ?? "") + ".extension" }
 
   /* the card after `done`, each only when it applies */
@@ -173,23 +174,26 @@ private struct GlassCard: View {
 private struct PlaceCard: View {
   let missing: String?
   let found: URL?
+  let cloud: URL?   /* a sandboxed Papers' Capsule folder in iCloud Drive */
   let chosen: (URL) -> Void
   let create: () -> Void
 
   var body: some View {
-    let quick = found ?? Library.homeFolder.appendingPathComponent("Capsule")
+    let quick = found ?? cloud ?? Library.homeFolder.appendingPathComponent("Capsule")
     VStack(spacing: 0) {
       Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80)
       Text(missing == nil ? "Where to Keep Your Library" : "Library Not Found").font(.title2.weight(.semibold)).multilineTextAlignment(.center).padding(.top, 8)
       Group {
-        if let missing { Text("\(missing) can’t be found.") } else { Text("Choose a folder to keep your papers in.") }
+        if let missing, Libraries.sandboxed { Text("Papers can’t open \(missing). Choose it again to keep using it.") }
+        else if let missing { Text("\(missing) can’t be found.") } else { Text("Choose a folder to keep your papers in.") }
       }
       .foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
       VStack(spacing: 6) {
-        Button { chosen(quick) } label: {
+        /* a sandboxed Papers reaches a folder only once it is picked: the panel opens where the quick start would go */
+        Button { if !Libraries.sandboxed || found ?? cloud != nil { chosen(quick) } else if let u = Self.pick(prompt: String(localized: "Choose"), at: quick.deletingLastPathComponent()) { chosen(u) } } label: {
           Group {
             if let found { Text("Continue with “\(found.lastPathComponent)”") }
-            else if Library.iCloudDrive != nil { Text("Use iCloud Drive") } else { Text("Use This Mac") }
+            else if cloud != nil || Library.iCloudDrive != nil { Text("Use iCloud Drive") } else { Text("Use This Mac") }
           }
           .frame(minWidth: 180)
         }
@@ -224,12 +228,12 @@ private struct PlaceCard: View {
     .padding(.vertical, 12)
   }
 
-  static func pick(prompt: String) -> URL? {
+  static func pick(prompt: String, at place: URL = Library.homeFolder) -> URL? {
     let panel = NSOpenPanel()
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
     panel.canCreateDirectories = true
-    panel.directoryURL = Library.homeFolder
+    panel.directoryURL = place
     panel.prompt = prompt
     return panel.runModal() == .OK ? panel.url : nil
   }

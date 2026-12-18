@@ -32,6 +32,7 @@ struct PaperCard: View {
   @Binding var page: CardPage
   var person: Person? = nil   /* in People, the one chosen */
   @State private var editing = false
+  @State private var chatOpened = 0   /* changed: the Chat page chosen, its field given the keys */
   @StateObject private var info = InfoDraft()
   @ObservedObject private var unread = ChatUnread.shared
   @ObservedObject private var chat = ChatSwitch.shared
@@ -52,7 +53,7 @@ struct PaperCard: View {
         info.leave(shelf)
         if let new, info.hasKept(new), let p = shelf.paper(new) { info.begin(p, short: short(p)) }
       }
-      .onChange(of: page) { editing = false; info.leave(shelf) }
+      .onChange(of: page) { editing = false; info.leave(shelf); if page == .chat { chatOpened += 1 } }
       .onChange(of: chat.on, initial: true) { if !chat.on, page == .chat { page = .info } }
   }
 
@@ -62,7 +63,7 @@ struct PaperCard: View {
     HStack(spacing: 10) {
       HStack(spacing: 10) {
         if let key = chosen?.key, let p = shelf.paper(key), place != .trash { tools(p) }
-        if place == .people, let person { StarButton(on: person.starred, look: .header) { shelf.toggleStar(.people([person.id])) } }
+        if place == .people, let person { StarButton(on: person.starred) { shelf.toggleStar(.people([person.id])) } }
         if place == .trash, let row = trashRow { RestoreButton(row: row) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,7 +92,7 @@ struct PaperCard: View {
     } else if let (key, file) = chosen, let p = shelf.paper(key) {
       switch page {
       case .info: InfoPage(paper: p, file: file, draft: info)
-      case .chat: PaperChat(key: key, page: $page).id(key).onAppear { TableLook.refresh() }   /* the chat's scroll view, made for each paper, has no handle of its own */
+      case .chat: PaperChat(key: key, page: $page, opened: chatOpened).id(key).onAppear { TableLook.refresh() }   /* the chat's scroll view, made for each paper, has no handle of its own */
       case .note:
         if editing {
           NoteEditor(url: shelf.url(key, Documents.note(key)), save: { shelf.saveNote(key, $0, expecting: $1, then: $2) }).id(key)
@@ -108,7 +109,7 @@ struct PaperCard: View {
 
   /* the star first on every page, so it keeps its corner as the pages are switched */
   @ViewBuilder private func tools(_ p: Paper) -> some View {
-    StarButton(on: p.starred, look: .header) { shelf.toggleStar(.papers([p.key])) }
+    StarButton(on: p.starred) { shelf.toggleStar(.papers([p.key])) }
     if page == .info {
       if info.editing(p.key) {
         CardButton(symbol: "xmark", help: "Cancel (Esc)", name: "Cancel") { info.cancel() }
@@ -127,7 +128,7 @@ struct PaperCard: View {
       }
     }
     if page == .chat {
-      let chat = PaperChats.chat(for: shelf.url(p.key, Documents.note(p.key)).deletingLastPathComponent())
+      let chat = PaperChats.chat(shelf, p.key)
       NewChatButton(chat: chat)
       HistoryButton(chat: chat)
     }

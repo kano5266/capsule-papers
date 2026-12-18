@@ -26,10 +26,10 @@ import PapersCore
     }
     .defaultSize(width: 1360, height: 820)
     .windowStyle(.hiddenTitleBar)
-    .commands { if let shelf = libraries.shelf { LibraryCommands(shelf: shelf, tabs: shelf.tabs) } }
-    Settings { SettingsView().environmentObject(libraries) }
-      .windowResizability(.contentSize)
-      .defaultPosition(.center)
+    .commands {
+      SettingsCommands()
+      if let shelf = libraries.shelf { LibraryCommands(shelf: shelf, tabs: shelf.tabs) }
+    }
   }
 }
 
@@ -156,6 +156,7 @@ enum EventMonitor {
 @MainActor final class Delegate: NSObject, NSApplicationDelegate {
   func applicationWillFinishLaunching(_ n: Notification) {
     Appearance.apply(); Fetch.browser = Browser.live; Lookup.email = { Prefs.unpaywallEmail.nonEmpty }
+    SettingsWindow.tabs = PapersSettings.tabs
     Frame.setUpKeys()
     AppCommands.shared.answerCheck()   /* --commands: the registry printed and checked, then exit */
   }

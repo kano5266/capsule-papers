@@ -1,7 +1,8 @@
 // PDFKit draws each page in a view of its own, sized in the page's points and scaled with the zoom, so a radius on its
-// layer grows with the zoom. On macOS 27 PDFKit never calls a classForPage page's draw(with:to:), and draws its shadow
-// square. The page's view is the document view's subview whose frame is the page's rectangle: on macOS 26 the document
-// view also holds a view of no size.
+// layer grows with the zoom. A page class drawing itself clipped (classForPage) rounds only what the page draws: PDFKit
+// lays the white sheet itself, outside the page's draw(with:to:) (macOS 27.2.1, a page drawing nothing left a white
+// page), and draws its shadow square. The page's view is the document view's subview whose frame is the page's
+// rectangle: on macOS 26 the document view also holds a view of no size.
 import AppKit
 import PDFKit
 

@@ -38,7 +38,7 @@ import SwiftUI
     clip.postsBoundsChangedNotifications = true
     let t = sv.documentView as? NSTableView
     kept.add(center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak sv, weak t] _ in
-      MainActor.assumeIsolated { if let t { rows(t) }; if let sv { edge(sv) } }
+      MainActor.assumeIsolated { if let t { rows(t); HoverCellView.ask(t) }; if let sv { edge(sv) } }
     })
     if let t {
       t.postsFrameChangedNotifications = true

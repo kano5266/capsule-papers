@@ -1,7 +1,7 @@
 import SwiftUI
 
-enum FolderName {
-  static func of(_ dir: URL) -> String {
+package enum FolderName {
+  package static func of(_ dir: URL) -> String {
     let d = dir.path, home = FileManager.default.homeDirectoryForCurrentUser.path
     let cloud = home + "/Library/Mobile Documents/com~apple~CloudDocs/"
     if d.hasPrefix(cloud) { return String(d.dropFirst(cloud.count)) }
@@ -14,10 +14,10 @@ enum FolderName {
 /* ---------- a file's title in a header, as a native window's title ---------- A ⌘-click, a Control-click or a
    right-click shows the path menu: AppKit's pop-up path control, the cell the window's title uses
    (NSThemeDocumentButton's pathCellClicked:), without the control's own Choose…. */
-struct FileTitleLabel: View {
-  let name: String, folder: String
-  var arrow = false   // under the pointer, or while what it opened is open
-  var body: some View {
+package struct FileTitleLabel: View {
+  package let name: String, folder: String
+  package var arrow = false   // under the pointer, or while what it opened is open
+  package var body: some View {
     HStack(spacing: 6) {
       HStack(spacing: 4) {
         Text(name).font(.title3.weight(.semibold)).lineLimit(1).fixedSize()
@@ -31,36 +31,49 @@ struct FileTitleLabel: View {
     }
     .contentShape(Rectangle())
   }
+  package init(name: String, folder: String, arrow: Bool = false) {
+    self.name = name
+    self.folder = folder
+    self.arrow = arrow
+  }
 }
 
-struct FileTitle: View {
-  let name: String, folder: String, url: URL?
-  var opens = false   // a plain click opens something (Text's: the system's popover): the arrow under the pointer
-  var open = false   // what it opened still open: the arrow stays
-  var click: (NSView) -> Void = { _ in }   // a plain click, with the view to hang a popover from
+package struct FileTitle: View {
+  package let name: String, folder: String, url: URL?
+  package var opens = false   // a plain click opens something (Text's: the system's popover): the arrow under the pointer
+  package var open = false   // what it opened still open: the arrow stays
+  package var click: (NSView) -> Void = { _ in }   // a plain click, with the view to hang a popover from
   @State private var over = false
-  var body: some View {
+  package var body: some View {
     /* never wider than the line gives it: with a long folder the header grew past the window */
     FileTitleLabel(name: name, folder: folder, arrow: opens && (over || open))
       .fixedSize(horizontal: false, vertical: true)
       .overlay(TitleClicks(url: url, hover: { h in withAnimation(.easeOut(duration: 0.15)) { over = h } }, click: click))
   }
+  package init(name: String, folder: String, url: URL?, opens: Bool = false, open: Bool = false, click: @escaping (NSView) -> Void = { _ in }) {
+    self.name = name
+    self.folder = folder
+    self.url = url
+    self.opens = opens
+    self.open = open
+    self.click = click
+  }
 }
 
 /* the title's presses, AppKit's: a plain click told, ⌘- or Control-click and right-click the path menu */
-struct TitleClicks: NSViewRepresentable {
-  let url: URL?
-  let hover: (Bool) -> Void
-  let click: (NSView) -> Void
-  func makeNSView(context: Context) -> ClickView { ClickView() }
-  func updateNSView(_ v: ClickView, context: Context) { v.url = url; v.hover = hover; v.click = click }
+package struct TitleClicks: NSViewRepresentable {
+  package let url: URL?
+  package let hover: (Bool) -> Void
+  package let click: (NSView) -> Void
+  package func makeNSView(context: Context) -> ClickView { ClickView() }
+  package func updateNSView(_ v: ClickView, context: Context) { v.url = url; v.hover = hover; v.click = click }
 
-  final class ClickView: NSView, NSPathControlDelegate {
-    var url: URL? { didSet { if url != oldValue { path.url = url } } }
-    var hover: (Bool) -> Void = { _ in }
-    var click: (NSView) -> Void = { _ in }
+  package final class ClickView: NSView, NSPathControlDelegate {
+    package var url: URL? { didSet { if url != oldValue { path.url = url } } }
+    package var hover: (Bool) -> Void = { _ in }
+    package var click: (NSView) -> Void = { _ in }
     private let path = NSPathControl()
-    override init(frame: NSRect) {
+    package override init(frame: NSRect) {
       super.init(frame: frame)
       /* one area for good, following the visible rect by itself: an area replaced with the pointer in it reports an
          exit at once, and the title's width changes at each frame of its arrow's coming */
@@ -72,17 +85,17 @@ struct TitleClicks: NSViewRepresentable {
       path.frame = bounds; path.autoresizingMask = [.width, .height]
       addSubview(path)
     }
-    required init?(coder: NSCoder) { fatalError() }
-    override func hitTest(_ p: NSPoint) -> NSView? { frame.contains(p) ? self : nil }
-    override func mouseEntered(with e: NSEvent) { hover(true) }
-    override func mouseExited(with e: NSEvent) { hover(false) }
-    override func mouseDown(with e: NSEvent) {
+    package required init?(coder: NSCoder) { fatalError() }
+    package override func hitTest(_ p: NSPoint) -> NSView? { frame.contains(p) ? self : nil }
+    package override func mouseEntered(with e: NSEvent) { hover(true) }
+    package override func mouseExited(with e: NSEvent) { hover(false) }
+    package override func mouseDown(with e: NSEvent) {
       if !e.modifierFlags.intersection([.command, .control]).isEmpty { menu() } else { click(self) }
     }
-    override func rightMouseDown(with e: NSEvent) { menu() }
+    package override func rightMouseDown(with e: NSEvent) { menu() }
     private func menu() { if url != nil { path.performClick(nil) } }
     /* the control's own menu, as the window's title has it: no Choose… and the line after it */
-    func pathControl(_ c: NSPathControl, willPopUp menu: NSMenu) {
+    package func pathControl(_ c: NSPathControl, willPopUp menu: NSMenu) {
       while let first = menu.items.first, first.isSeparatorItem || first.representedObject == nil && first.title.hasSuffix("…") { menu.removeItem(first) }
     }
     /* a part chosen: shown in Finder, the file selected, or a folder with what lies in it on the way to the file */
@@ -100,10 +113,10 @@ struct TitleClicks: NSViewRepresentable {
    NSTitlebarPopoverViewController, found by listing AppKit's classes on macOS 27, given the document as its data
    source; a macOS without it gets the app's own menu. A transient popover closes at the press outside it, before the
    click lands, so a click in the moment after it closed is taken as the click that closed it. */
-@MainActor enum SystemTitle {
-  static var available: Bool { NSClassFromString("NSTitlebarPopoverViewController") != nil }
+@MainActor package enum SystemTitle {
+  package static var available: Bool { NSClassFromString("NSTitlebarPopoverViewController") != nil }
   private static var shown: NSPopover?, closedAt: TimeInterval = 0
-  static func show(_ doc: NSDocument, from view: NSView, closed: @escaping () -> Void = {}) -> Bool {
+  package static func show(_ doc: NSDocument, from view: NSView, closed: @escaping () -> Void = {}) -> Bool {
     if let p = shown, p.isShown { p.close(); return true }
     if ProcessInfo.processInfo.systemUptime - closedAt < 0.3 { return true }
     let initialise = NSSelectorFromString("initWithDataSource:"), prepare = NSSelectorFromString("prepareViewThenContinue:")

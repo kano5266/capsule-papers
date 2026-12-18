@@ -151,9 +151,9 @@ public struct PeopleByInitial {
 
 extension ReferenceIndex {
   /// Whether a reference holds a title whole, starting and ending where its words do.
-  public static func holds(_ reference: String, title: String) -> Bool {
+  public static func holds(_ reference: String, title: String, least: Int = Same.least) -> Bool {
     let t = squeeze(folded(title))
-    guard t.scalars >= Same.least else { return false }
+    guard t.scalars >= least else { return false }
     let u = folded(reference)
     var sq: [UInt8] = [], at: [Int] = []
     for (j, s) in u.enumerated() where word(s) { UTF8.encode(s) { sq.append($0); at.append(j) } }
@@ -165,45 +165,80 @@ extension ReferenceIndex {
     return false
   }
   /// What a reference prints as its title, for the services that search by title: in quotes, else after its year
-  /// ("2020. Title. In"), else its first sentence of three words or more that is no list of names.
-  public static func printedTitle(_ reference: String) -> String? {
+  /// ("2020. Title. In"), else its first sentence of `fewest` words or more that is no list of names and names no
+  /// publisher ("Cambridge University Press"). A label before the reference ("[35]", "[Kim et al., 2014]", "41.") and a
+  /// year after its title ("Title, 2020.") are not the title's.
+  public static func printedTitle(_ reference: String, fewest: Int = 3) -> String? {
     let t = reference.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+      .replacingOccurrences(of: "^ ?(?:\\[[^\\]]{1,80}\\]|\\(?[0-9]{1,4}[.)]) ", with: "", options: .regularExpression)
     if let r = t.range(of: "[“\"]([^”\"]{12,})[”\"]", options: .regularExpression) {
       return String(t[r]).trimmingCharacters(in: CharacterSet(charactersIn: "“”\" ,."))
     }
     func sentences(_ s: Substring) -> [String] {
-      s.components(separatedBy: ". ").flatMap { $0.components(separatedBy: "? ") }.map { $0.trimmingCharacters(in: .whitespaces) }
+      s.components(separatedBy: ". ").flatMap { $0.components(separatedBy: "? ") }
+        .map { $0.replacingOccurrences(of: ", (?:19|20)[0-9]{2}[a-z]?\\.?$", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces) }
     }
     if let r = t.range(of: "(?<![0-9])(?:19|20)[0-9]{2}[a-z]?[.)]+ ", options: .regularExpression),
-       let first = sentences(t[r.upperBound...]).first, first.split(separator: " ").count >= 3 { return first }
+       let first = sentences(t[r.upperBound...]).first, first.split(separator: " ").count >= fewest { return first }
     func names(_ s: String) -> Bool {
-      let words = s.split(separator: " ").filter { !["and", "et", "al", "al."].contains($0) }
-      return (s.contains(",") || s.contains(" and ")) && words.allSatisfy { $0.first?.isUppercase == true }
+      let words = s.split(separator: " ").filter { !["and", "&", "et", "al", "al.", "van", "von", "der", "den", "de", "da", "di", "du", "le", "la", "del", "dos"].contains($0) }
+      return (s.contains(",") || s.contains(" and ") || s.contains(" & ")) && words.allSatisfy { $0.first?.isUppercase == true }
     }
-    return sentences(t[...]).first { s in s.split(separator: " ").count >= 3 && !s.hasPrefix("In ") && !names(s) }
+    func publisher(_ s: String) -> Bool { s.range(of: "\\b(?:Press|Publishers)\\b", options: [.regularExpression, .caseInsensitive]) != nil }
+    return sentences(t[...]).first { s in s.split(separator: " ").count >= fewest && !s.hasPrefix("In ") && !names(s) && !publisher(s) }
   }
 }
 
 extension Lookup {
   /* its DOI or arXiv id first; else the whole text at Crossref's bibliographic search; else the title it prints at
      Crossref, arXiv and DBLP as byTitle asks them. A record is kept only when the reference agrees with its title:
-     holds it whole, or most of its words (a title reworded for publication) */
-  public static func reference(_ text: String, added: String) async -> Found? {
+     holds it whole, or most of its words (a title reworded for publication); a title too short to tell a paper by
+     (Same.least) is held whole with the record's first author and year named too */
+  public static func reference(_ given: String, added: String) async -> Found? {
+    let printed = unbroken(given), text = await Spacing.spaced(printed)
     func agrees(_ f: Found?) -> Found? {
       guard let f else { return nil }
       let title = BibTeX.plain(f.entry["title"] ?? "")
+      if Titles.squeezed(title).count < Same.least { return ReferenceIndex.holds(text, title: title, least: Same.leastNamed) && named(f.entry, in: text) ? f : nil }
       return ReferenceIndex.holds(text, title: title) || Same.alike(title, text) && !Titles.squeezed(text).contains(Titles.squeezed(title)) ? f : nil
     }
-    if let d = cleanDOI(text), !isArXivDOI(d), let f = agrees(try? await byDOI(d, added: added, stated: false)) { return f }
-    let lower = text.lowercased()
-    if let a = arxivID(in: text, strict: true) ?? (lower.contains("arxiv") || lower.contains("corr") ? arxivID(in: text, strict: false) : nil),
+    if let d = cleanDOI(printed), !isArXivDOI(d), let f = agrees(try? await byDOI(d, added: added, stated: false)) { return f }
+    let lower = printed.lowercased()
+    if let a = arxivID(in: printed, strict: true) ?? (lower.contains("arxiv") || lower.contains("corr") ? arxivID(in: printed, strict: false) : nil),
        let f = agrees(try? await byArXiv(a, added: added)) { return f }
-    if let data = try? await get(address("https://api.crossref.org/works", ["query.bibliographic": text, "rows": "5", "select": "DOI,title,subtitle", "filter": works])) {
-      for hit in crossrefHits(data) where !isArXivDOI(hit.doi) && ReferenceIndex.holds(text, title: hit.title) {
+    if let data = try? await get(address("https://api.crossref.org/works", ["query.bibliographic": searchable(text), "rows": "5", "select": "DOI,title,subtitle", "filter": works])) {
+      for hit in crossrefHits(data) where !isArXivDOI(hit.doi) && ReferenceIndex.holds(text, title: hit.title, least: Same.leastNamed) {
         if let f = agrees(try? await byDOI(hit.doi, added: added)) { return f }
       }
     }
-    guard let title = ReferenceIndex.printedTitle(text) else { return nil }
-    return agrees(await byTitle(title, added: added))
+    if let title = ReferenceIndex.printedTitle(text) { return agrees(await byTitle(title, added: added)) }
+    return await shortTitle(text, added: added)
+  }
+
+  /* a reference printing no title of three words or more: its title of two ("Fast r-cnn", "Deep sets") asked of
+     Crossref and arXiv, and a record kept only with that title and its first author and year named in the reference */
+  static func shortTitle(_ text: String, added: String) async -> Found? {
+    guard let title = ReferenceIndex.printedTitle(text, fewest: 2), Titles.squeezed(title).count >= Same.leastNamed else { return nil }
+    func kept(_ e: BibEntry) -> Bool { Same.titles(BibTeX.plain(e["title"] ?? ""), title, least: Same.leastNamed) && named(e, in: text) }
+    if let data = try? await get(address("https://api.crossref.org/works", ["query.bibliographic": title, "rows": "5", "select": "DOI,title,subtitle", "filter": works])) {
+      for hit in crossrefHits(data) where !isArXivDOI(hit.doi) && Same.titles(hit.title, title, least: Same.leastNamed) {
+        if let f = try? await byDOI(hit.doi, added: added), kept(f.entry) { return f }
+      }
+    }
+    let phrase = title.replacingOccurrences(of: "[^\\p{L}\\p{N} ]", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    guard let data = try? await get(address("https://export.arxiv.org/api/query", ["search_query": "ti:\"\(phrase)\"", "max_results": "5"])),
+          let hit = arxivEntries(data, added: added).first(where: { kept($0.entry) }) else { return nil }
+    return try? await byArXiv(hit.entry["eprint"]!, added: added, crossrefAsked: true)
+  }
+
+  /// Whether a reference names a record's year and its first author's surname.
+  static func named(_ e: BibEntry, in text: String) -> Bool {
+    func words(_ s: String) -> [String] {
+      s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
+    let here = Set(words(text))
+    guard let year = e["year"], here.contains(year), let a = Same.firstAuthor(e) else { return false }
+    let surname = words(BibTeX.plain(BibTeX.lastName(a)))
+    return !surname.isEmpty && surname.allSatisfy(here.contains)
   }
 }

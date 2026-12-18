@@ -50,7 +50,14 @@ public struct ZoteroLibrary: @unchecked Sendable {   /* read once, then only rea
   var tagColors: [String: String] = [:]   /* a tag's name to Zotero's colour, #rrggbb */
   public var account: String?
 
-  public static var standard: URL { URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Zotero") }
+  /* in the person's own home: a sandboxed app's NSHomeDirectory is its container */
+  public static var standard: URL {
+    #if os(macOS)
+    URL(fileURLWithPath: String(cString: getpwuid(getuid()).pointee.pw_dir)).appendingPathComponent("Zotero")
+    #else
+    URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Zotero")
+    #endif
+  }
 
   /* the library in Zotero's data folder (~/Zotero), read from a copy of its database */
   public static func read(_ dataFolder: URL = standard) throws -> ZoteroLibrary {

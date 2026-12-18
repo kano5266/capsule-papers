@@ -62,6 +62,9 @@
   "updated": {
     "message": "更新しました"
   },
+  "unchanged": {
+    "message": "すでにライブラリにあります"
+  },
   "published": {
     "message": "掲載版に更新しました"
   },

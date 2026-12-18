@@ -2,34 +2,34 @@
 import Foundation
 
 /// new Error(message), shown as JavaScript shows it.
-struct ExError: Error, CustomStringConvertible {
-  let message: String
-  init(_ message: String) { self.message = message }
-  var description: String { "Error: " + message }
+package struct ExError: Error, CustomStringConvertible {
+  package let message: String
+  package init(_ message: String) { self.message = message }
+  package var description: String { "Error: " + message }
 }
 /// e + "": an error as JavaScript turns it into a string.
-func exErrorString(_ e: Error) -> String {
+package func exErrorString(_ e: Error) -> String {
   if let e = e as? ExError { return e.description }
   if let e = e as? RegExpSyntaxError { return "SyntaxError: " + e.message }
   return "Error: \(e)"
 }
 
-final class ExCommandDispatcher {
-  unowned let vim: Vim
-  var commandMap_: [String: ExCommandDefinition] = [:]
+package final class ExCommandDispatcher {
+  package unowned let vim: Vim
+  package var commandMap_: [String: ExCommandDefinition] = [:]
   /// How many ex-to-ex mappings run inside each other (DEVIATIONS.md).
-  var exToExDepth = 0
-  init(_ vim: Vim) {
+  package var exToExDepth = 0
+  package init(_ vim: Vim) {
     self.vim = vim
     buildCommandMap_()
   }
-  func processCommand(_ cm: Editor, _ input: String, _ opt_params: ExParams? = nil) {
+  package func processCommand(_ cm: Editor, _ input: String, _ opt_params: ExParams? = nil) {
     cm.operation {
       cm.curOp?.isVimOp = true
       _processCommand(cm, input, opt_params)
     }
   }
-  func _processCommand(_ cm: Editor, _ input: String, _ opt_params: ExParams? = nil) {
+  package func _processCommand(_ cm: Editor, _ input: String, _ opt_params: ExParams? = nil) {
     let cmVim = cm.state.vim!
     let commandHistoryRegister = vim.vimGlobalState.registerController.getRegister(":")
     let previousCommand = commandHistoryRegister.toString()
@@ -94,7 +94,7 @@ final class ExCommandDispatcher {
     }
   }
   @discardableResult
-  func parseInput_(_ cm: Editor, _ inputStream: StringStream, _ result: ExParams) throws -> ExParams {
+  package func parseInput_(_ cm: Editor, _ inputStream: StringStream, _ result: ExParams) throws -> ExParams {
     inputStream.eatWhile(":")
     if inputStream.eat("%") != nil {
       result.line = cm.firstLine()
@@ -133,7 +133,7 @@ final class ExCommandDispatcher {
 
     return result
   }
-  func parseLineSpec_(_ cm: Editor, _ inputStream: StringStream) throws -> Int? {
+  package func parseLineSpec_(_ cm: Editor, _ inputStream: StringStream) throws -> Int? {
     if let numberMatch = inputStream.match(RegExp(lit: #"^([\d]+)"#)) {
       return try parseLineSpecOffset_(cm, inputStream, parseInt(numberMatch[1]!)! - 1)
     }
@@ -154,7 +154,7 @@ final class ExCommandDispatcher {
       return nil
     }
   }
-  func parseLineSpecOffset_(_ cm: Editor, _ inputStream: StringStream, _ line: Int) throws -> Int {
+  package func parseLineSpecOffset_(_ cm: Editor, _ inputStream: StringStream, _ line: Int) throws -> Int {
     var line = line
     while true {
       guard let offsetMatch = inputStream.match(RegExp(lit: #"^([\/\?]|\\[\?\/])|([+-]?)(\d*)"#)),
@@ -190,7 +190,7 @@ final class ExCommandDispatcher {
     }
     return line
   }
-  func parseCommandArgs_(_ inputStream: StringStream, _ params: ExParams, _ command: ExCommandDefinition) {
+  package func parseCommandArgs_(_ inputStream: StringStream, _ params: ExParams, _ command: ExCommandDefinition) {
     if inputStream.eol() {
       return
     }
@@ -206,7 +206,7 @@ final class ExCommandDispatcher {
       params.args = args
     }
   }
-  func matchCommand_(_ commandName: String) -> ExCommandDefinition? {
+  package func matchCommand_(_ commandName: String) -> ExCommandDefinition? {
     // unambiguous while defaultExCommandMap's shortNames are set up right
     var i = commandName.length
     while i > 0 {
@@ -220,18 +220,18 @@ final class ExCommandDispatcher {
     }
     return nil
   }
-  func buildCommandMap_() {
+  package func buildCommandMap_() {
     commandMap_ = [:]
     for command in vim.defaultExCommandMap {
       let key = command.shortName ?? command.name
       commandMap_[key] = command
     }
   }
-  func map(_ lhs: String, _ rhs: String, _ ctx: String?, _ noremap: Bool? = nil) {
+  package func map(_ lhs: String, _ rhs: String, _ ctx: String?, _ noremap: Bool? = nil) {
     try? mapOrThrow(lhs, rhs, ctx, noremap)
   }
   /// As vim.js's map: throwing for a mode given to an ex mapping.
-  func mapOrThrow(_ lhs: String, _ rhs: String, _ ctx: String?, _ noremap: Bool? = nil) throws {
+  package func mapOrThrow(_ lhs: String, _ rhs: String, _ ctx: String?, _ noremap: Bool? = nil) throws {
     if lhs != ":" && lhs.charAt(0) == ":" {
       if let ctx, !ctx.isEmpty { throw ExError("Mode not supported for ex mappings") }
       let commandName = lhs.substring(1)
@@ -247,11 +247,11 @@ final class ExCommandDispatcher {
     }
   }
   @discardableResult
-  func unmap(_ lhs: String, _ ctx: String?) -> Bool? {
+  package func unmap(_ lhs: String, _ ctx: String?) -> Bool? {
     return (try? unmapOrThrow(lhs, ctx)) ?? nil
   }
   /// As vim.js's unmap: throwing for a mode given to an ex mapping.
-  func unmapOrThrow(_ lhs: String, _ ctx: String?) throws -> Bool? {
+  package func unmapOrThrow(_ lhs: String, _ ctx: String?) throws -> Bool? {
     if lhs != ":" && lhs.charAt(0) == ":" {
       if let ctx, !ctx.isEmpty { throw ExError("Mode not supported for ex mappings") }
       let commandName = lhs.substring(1)
@@ -274,7 +274,7 @@ final class ExCommandDispatcher {
 }
 
 extension Vim {
-  func setUpExCommands() {
+  package func setUpExCommands() {
     exCommands["colorscheme"] = { [unowned self] in self.ex_colorscheme($0, $1) }
     exCommands["map"] = { [unowned self] in self.ex_map($0, $1, nil, nil) }
     exCommands["imap"] = { [unowned self] in self.ex_imap($0, $1) }
@@ -320,7 +320,7 @@ extension Vim {
     }
   }
 
-  func ex_colorscheme(_ cm: Editor, _ params: ExParams) {
+  package func ex_colorscheme(_ cm: Editor, _ params: ExParams) {
     guard let args = params.args, args.count >= 1 else {
       let theme = cm.getOption("theme")
       showConfirm(cm, theme.map { $0.truthy ? DomPart.text($0.description) : .none } ?? .none)
@@ -328,7 +328,7 @@ extension Vim {
     }
     cm.setOption("theme", .string(args[0]))
   }
-  func ex_map(_ cm: Editor, _ params: ExParams, _ ctx: String?, _ defaultOnly: Bool?) {
+  package func ex_map(_ cm: Editor, _ params: ExParams, _ ctx: String?, _ defaultOnly: Bool?) {
     guard let mapArgs = params.args, mapArgs.count >= 2 else {
       showConfirm(cm, .text("Invalid mapping: " + (params.input ?? "undefined")))
       return
@@ -339,16 +339,16 @@ extension Vim {
       showConfirm(cm, .text(exErrorString(error)))
     }
   }
-  func ex_imap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "insert", nil) }
-  func ex_nmap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "normal", nil) }
-  func ex_vmap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "visual", nil) }
-  func ex_omap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "operatorPending", nil) }
-  func ex_noremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, nil, true) }
-  func ex_inoremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "insert", true) }
-  func ex_nnoremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "normal", true) }
-  func ex_vnoremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "visual", true) }
-  func ex_onoremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "operatorPending", true) }
-  func ex_unmap(_ cm: Editor, _ params: ExParams, _ ctx: String?) {
+  package func ex_imap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "insert", nil) }
+  package func ex_nmap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "normal", nil) }
+  package func ex_vmap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "visual", nil) }
+  package func ex_omap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "operatorPending", nil) }
+  package func ex_noremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, nil, true) }
+  package func ex_inoremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "insert", true) }
+  package func ex_nnoremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "normal", true) }
+  package func ex_vnoremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "visual", true) }
+  package func ex_onoremap(_ cm: Editor, _ params: ExParams) { ex_map(cm, params, "operatorPending", true) }
+  package func ex_unmap(_ cm: Editor, _ params: ExParams, _ ctx: String?) {
     let mapArgs = params.args
     var unmapped: Bool? = nil
     if let mapArgs, mapArgs.count >= 1 {
@@ -363,12 +363,12 @@ extension Vim {
       showConfirm(cm, .text("No such mapping: " + (params.input ?? "undefined")))
     }
   }
-  func ex_mapclear(_ cm: Editor, _ params: ExParams) { mapclear() }
-  func ex_imapclear(_ cm: Editor, _ params: ExParams) { mapclear("insert") }
-  func ex_nmapclear(_ cm: Editor, _ params: ExParams) { mapclear("normal") }
-  func ex_vmapclear(_ cm: Editor, _ params: ExParams) { mapclear("visual") }
-  func ex_omapclear(_ cm: Editor, _ params: ExParams) { mapclear("operatorPending") }
-  func ex_move(_ cm: Editor, _ params: ExParams) {
+  package func ex_mapclear(_ cm: Editor, _ params: ExParams) { mapclear() }
+  package func ex_imapclear(_ cm: Editor, _ params: ExParams) { mapclear("insert") }
+  package func ex_nmapclear(_ cm: Editor, _ params: ExParams) { mapclear("normal") }
+  package func ex_vmapclear(_ cm: Editor, _ params: ExParams) { mapclear("visual") }
+  package func ex_omapclear(_ cm: Editor, _ params: ExParams) { mapclear("operatorPending") }
+  package func ex_move(_ cm: Editor, _ params: ExParams) {
     processCommand(cm, cm.state.vim!, KeyCommand(
       keys: "",
       type: "motion",
@@ -376,7 +376,7 @@ extension Vim {
       motionArgs: Args(forward: false, linewise: true, explicitRepeat: true),
       repeatOverride: params.line.map { $0 + 1 }))
   }
-  func ex_set(_ cm: Editor, _ params: ExParams) {
+  package func ex_set(_ cm: Editor, _ params: ExParams) {
     let setCfg = params.setCfg ?? OptionScope()
     guard let setArgs = params.args, setArgs.count >= 1 else {
       showConfirm(cm, .text("Invalid mapping: " + (params.input ?? "undefined")))
@@ -428,15 +428,15 @@ extension Vim {
       }
     }
   }
-  func ex_setlocal(_ cm: Editor, _ params: ExParams) {
+  package func ex_setlocal(_ cm: Editor, _ params: ExParams) {
     params.setCfg = OptionScope(scope: "local")
     exCommands["set"]!(cm, params)
   }
-  func ex_setglobal(_ cm: Editor, _ params: ExParams) {
+  package func ex_setglobal(_ cm: Editor, _ params: ExParams) {
     params.setCfg = OptionScope(scope: "global")
     exCommands["set"]!(cm, params)
   }
-  func ex_registers(_ cm: Editor, _ params: ExParams) {
+  package func ex_registers(_ cm: Editor, _ params: ExParams) {
     let regArgs = params.args
     let registers = vimGlobalState.registerController.registers
     var regInfo = "----------Registers----------\n\n"
@@ -460,7 +460,7 @@ extension Vim {
     }
     showConfirm(cm, .text(regInfo), true)
   }
-  func ex_marks(_ cm: Editor, _ params: ExParams) {
+  package func ex_marks(_ cm: Editor, _ params: ExParams) {
     let filterArgs = params.args
     let marks = cm.state.vim!.marks
     var regInfo = "-----------Marks-----------\nmark\tline\tcol\n\n"
@@ -481,7 +481,7 @@ extension Vim {
     }
     showConfirm(cm, .text(regInfo), true)
   }
-  func ex_sort(_ cm: Editor, _ params: ExParams) {
+  package func ex_sort(_ cm: Editor, _ params: ExParams) {
     var reverse = false, ignoreCase = false, unique = false, includeMatch = false
     var number: String?
     var pattern: RegExp?
@@ -605,11 +605,11 @@ extension Vim {
     }
     cm.replaceRange(sortedText.map { $0 ?? "" }.joined(separator: "\n"), curStart, curEnd)
   }
-  func ex_vglobal(_ cm: Editor, _ params: ExParams) {
+  package func ex_vglobal(_ cm: Editor, _ params: ExParams) {
     // global inspects params.commandName
     exCommands["global"]!(cm, params)
   }
-  func ex_normal(_ cm: Editor, _ params: ExParams) {
+  package func ex_normal(_ cm: Editor, _ params: ExParams) {
     var noremap = false
     var argString = params.argString ?? ""
     if argString.at(0) == "!" {
@@ -639,7 +639,7 @@ extension Vim {
       }
     }
   }
-  func ex_global(_ cm: Editor, _ params: ExParams) {
+  package func ex_global(_ cm: Editor, _ params: ExParams) {
     // argString is /pattern/[cmd]
     guard var argString = params.argString, !argString.isEmpty else {
       showConfirm(cm, .text("Regular Expression missing from global"))
@@ -711,7 +711,7 @@ extension Vim {
     }
     nextCommand()
   }
-  func ex_substitute(_ cm: Editor, _ params: ExParams) {
+  package func ex_substitute(_ cm: Editor, _ params: ExParams) {
     let argString = params.argString
     let tokens = (argString.map { !$0.isEmpty } ?? false) ? splitBySeparator(argString!, argString!.charAt(0)) : []
     var regexPart = "", replacePart: String? = "", trailing: [String]?
@@ -796,20 +796,20 @@ extension Vim {
     let cursor = cm.getSearchCursor(query, startPos)
     doReplace(cm, confirm, global, lineStart, lineEnd, cursor, query, replaceWith, params.callback)
   }
-  func ex_startinsert(_ cm: Editor, _ params: ExParams) {
+  package func ex_startinsert(_ cm: Editor, _ params: ExParams) {
     doKeyToKey(cm, params.argString == "!" ? "A" : "i", NoremapFlag())
   }
-  func ex_write(_ cm: Editor, _ params: ExParams) {
+  package func ex_write(_ cm: Editor, _ params: ExParams) {
     if let save = Editor.commands["save"] {
       save(cm)
     } else {
       cm.host.save()
     }
   }
-  func ex_nohlsearch(_ cm: Editor, _ params: ExParams) {
+  package func ex_nohlsearch(_ cm: Editor, _ params: ExParams) {
     clearSearchHighlight(cm)
   }
-  func ex_yank(_ cm: Editor, _ params: ExParams) {
+  package func ex_yank(_ cm: Editor, _ params: ExParams) {
     var line = params.selectionLine ?? 0
     var lineEnd = params.selectionLineEnd ?? line
     if lineEnd < line {
@@ -822,7 +822,7 @@ extension Vim {
     vimGlobalState.registerController.pushText(registerName, "yank", text, true, false)
     showConfirm(cm, .text(String(lineEnd + 1 - line) + " lines yanked" + (!registerName.isEmpty ? " into \"" + registerName : "")), false, 1500)
   }
-  func ex_put(_ cm: Editor, _ params: ExParams, _ matchIndent: Bool?) {
+  package func ex_put(_ cm: Editor, _ params: ExParams, _ matchIndent: Bool?) {
     let actionArgs = Args(repeat: 1, registerName: "", after: true, matchIndent: matchIndent == true, isEdit: true)
     var args = params.args ?? []
     if args.first == "!" {
@@ -838,10 +838,10 @@ extension Vim {
     }
     actions["paste"]!(cm, actionArgs, cm.state.vim!)
   }
-  func ex_iput(_ cm: Editor, _ params: ExParams) {
+  package func ex_iput(_ cm: Editor, _ params: ExParams) {
     ex_put(cm, params, true)
   }
-  func ex_delete(_ cm: Editor, _ params: ExParams) {
+  package func ex_delete(_ cm: Editor, _ params: ExParams) {
     let line = params.selectionLine ?? 0
     let lineEnd = params.selectionLineEnd ?? line
     let anchor = Pos(line, 0)
@@ -850,13 +850,13 @@ extension Vim {
               head: Pos(lineEnd + 1, 0))
     ], anchor, nil)
   }
-  func ex_join(_ cm: Editor, _ params: ExParams) {
+  package func ex_join(_ cm: Editor, _ params: ExParams) {
     let line = params.selectionLine ?? 0
     let lineEnd = params.selectionLineEnd ?? line
     cm.setCursor(Pos(line, 0))
     actions["joinLines"]!(cm, Args(repeat: lineEnd - line), cm.state.vim!)
   }
-  func ex_delmarks(_ cm: Editor, _ params: ExParams) {
+  package func ex_delmarks(_ cm: Editor, _ params: ExParams) {
     guard let argString = params.argString, !trim(argString).isEmpty else {
       showConfirm(cm, .text("Argument required"))
       return
@@ -907,7 +907,7 @@ extension Vim {
   }
 
   /// lineEnd is infinity for the last line; replaceWith may hold $1, $2… for groups, as JavaScript's replace.
-  func doReplace(_ cm: Editor, _ confirm: Bool, _ global: Bool, _ lineStart: Double, _ lineEnd: Double,
+  package func doReplace(_ cm: Editor, _ confirm: Bool, _ global: Bool, _ lineStart: Double, _ lineEnd: Double,
                  _ searchCursor: SearchCursor, _ query: RegExp, _ replaceWith: String, _ callback: (() -> Void)?) {
     cm.state.vim!.exMode = true
     var done = false
@@ -1042,13 +1042,13 @@ extension Vim {
   /* JavaScript's ways */
 
   /// An optional number as JavaScript's || reads it: 0 is no number.
-  func exTruthy(_ n: Int?) -> Int? { n == 0 ? nil : n }
+  package func exTruthy(_ n: Int?) -> Int? { n == 0 ? nil : n }
   /// a < b on strings: by UTF-16 code units.
-  func exStringLess(_ a: String, _ b: String) -> Bool {
+  package func exStringLess(_ a: String, _ b: String) -> Bool {
     a.utf16.lexicographicallyPrecedes(b.utf16)
   }
   /// parseInt(s, radix): NaN when no digit leads.
-  func exParseInt(_ s: String, _ radix: Int?) -> Double {
+  package func exParseInt(_ s: String, _ radix: Int?) -> Double {
     var u = Array(s.trimStart().utf16)[...]
     var sign = 1.0
     if u.first == 0x2D { sign = -1; u = u.dropFirst() } else if u.first == 0x2B { u = u.dropFirst() }
@@ -1075,7 +1075,7 @@ extension Vim {
   }
   /// Array.prototype.sort: stable, a comparison's NaN read as 0 (the run at the head, then binary insertion, as V8
   /// sorts a short array).
-  func exJsSort<T>(_ a: inout [T], _ cmp: (T, T) -> Double) {
+  package func exJsSort<T>(_ a: inout [T], _ cmp: (T, T) -> Double) {
     let n = a.count
     if n < 2 { return }
     var runLength = 2

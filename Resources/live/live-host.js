@@ -103,8 +103,8 @@ function data(r) {
   return { from: r.from, to: r.to, kind: r.value.kind, cls: s.class || s.tagName || null, block: !!s.block,
            style: (s.attributes && s.attributes.style) || null, tone: (s.attributes && s.attributes["data-tone"]) || null,
            widget: w ? { type: w.constructor.name, tex: w.tex || (o && o.latex) || null, keys: w.keys || null, mark: w.kind || null, depth: w.depth, n: w.n, done: w.done,
-                         obj: (o && o.kind) || null, src: (o && o.src) || null, text: (o && typeof o.text === "string") ? o.text : null,
-                         lang: (o && o.lang) || null, alt: (o && o.alt) || null, height: (o && o.height != null) ? String(o.height) : null,
+                         obj: (o && o.kind) || null, src: (o && o.src) || w.src || null, text: (o && typeof o.text === "string") ? o.text : null,
+                         lang: (o && o.lang) || null, alt: (o && o.alt) || w.alt || null, height: (o && o.height != null) ? String(o.height) : null,
                          raw: (w.key && o) ? w.key.split("\n").slice(1).join("\n") : null } : null };
 }
 /* a decoration's value as it looks from anywhere: what it is, made once a value (a paragraph's decorations kept by

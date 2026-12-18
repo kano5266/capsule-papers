@@ -36,13 +36,18 @@ import ProofCore
   /* the note as it was before each question (nil inside: there was none), kept here: kept in the view, a write from the
      chat's call did not stay */
   static var before: [UUID: String?] = [:]
-  static func chat(for folder: URL) -> Chat {
-    if let c = chats[folder] { return c }
-    let c = Chat(doc: "paper:" + folder.lastPathComponent, folder: folder)   /* the paper's, the same in Proof (ProofChat.swift) */
-    c.asPaper()
+  private static var pdfs: [URL: String?] = [:]
+  /* the agent is told the PDF's name, which changes with its role (Use As Preprint); a card opening sends it again */
+  static func chat(_ shelf: Shelf, _ key: String) -> Chat {
+    let folder = shelf.url(key, Documents.note(key)).deletingLastPathComponent(), pdf = shelf.paper(key)?.mainDocument
+    let c = chats[folder] ?? Chat(doc: "paper:" + folder.lastPathComponent, folder: folder)   /* the paper's, the same in Proof (ProofChat.swift) */
+    chats[folder] = c
+    guard pdfs[folder] != .some(pdf) else { return c }
+    pdfs[folder] = .some(pdf)
+    c.asPaper(pdf: pdf)
     c.servers["papers"] = PaperTools.address(paper: folder.lastPathComponent)
     c.standing = (c.standing ?? "") + Chat.checking
-    chats[folder] = c; return c
+    return c
   }
 
   /* Papers' reader lights the cited words on their page when the paper's tab is open; when it is not, a card shows the
@@ -96,7 +101,7 @@ import ProofCore
     let fit = room.width - 2 * (CitePopup.margin + Frame.floatingInset), backing = window.backingScaleFactor
     queue.async {
       let found: (NSImage, CGSize, [CGRect], String)? = {
-        guard let doc = PDFDocument(url: pdf), let sel = Quotes.find(c, in: doc).first, let page = sel.pages.first else { return nil }
+        guard let doc = SpaceWidths.document(at: pdf), let sel = Quotes.find(c, in: doc).first, let page = sel.pages.first else { return nil }
         let lines = sel.selectionsByLine().filter { $0.pages.first == page }.map { $0.bounds(for: page) }
         guard !lines.isEmpty else { return nil }
         let box = CiteSearch.shown(lines, on: page).insetBy(dx: -3, dy: -2)
@@ -149,17 +154,19 @@ struct PaperChat: View {
   @Environment(Shelf.self) var shelf
   let key: String
   @Binding var page: CardPage
+  var opened = 0
   @State private var undone: Set<UUID> = []
   @ObservedObject private var asking = ReaderAsking.shared   /* the reader's words or area, for this paper (ReaderAsking.swift) */
 
   private var noteURL: URL { shelf.url(key, Documents.note(key)) }
-  private var chat: Chat { PaperChats.chat(for: noteURL.deletingLastPathComponent()) }
+  private var chat: Chat { PaperChats.chat(shelf, key) }
 
   var body: some View {
     let read = asking.context(for: key)
     ChatCard(chat: chat, prompt: "Ask about this paper", cites: PaperChats.cites(shelf, key), place: place, context: read ?? looked,
              sent: { if read != nil { asking.letGo() } }, contextPrompts: [ReaderAsk.explain], letGoContext: read == nil ? nil : { asking.letGo() },
-             focus: asking.keys) { t in foot(t) }
+             /* made again for each paper chosen, so the arrows going through the table leave the keys there */
+             takesKeys: false, focus: asking.keys &+ opened) { t in foot(t) }
       .onAppear {
         PaperTools.shelf = shelf
         let url = noteURL

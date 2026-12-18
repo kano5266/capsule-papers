@@ -647,7 +647,6 @@ public final class Library {
     }
     var i = info
     i.tags = Dictionary(i.tags.map { (moved($0.key) ?? $0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
-    i.exports = i.exports.map { e in var e = e; if let t = e.tag { e.tag = moved(t) ?? t }; return e }
     i.declined = i.declined?.mapValues { Array(Set($0.map { moved($0) ?? $0 })).sorted() }
     try i.write(root)
     load()
@@ -665,7 +664,6 @@ public final class Library {
     }
     var i = info
     i.tags = i.tags.filter { !TagName.within($0.key, tag) }
-    i.exports.removeAll { $0.tag.map { TagName.within($0, tag) } ?? false }
     i.declined = i.declined?.mapValues { $0.filter { !TagName.within($0, tag) } }.filter { !$0.value.isEmpty }
     try i.write(root)
     load()

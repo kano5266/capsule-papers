@@ -1,22 +1,22 @@
 /* finding in the text: in vim's footer while vim is on, else in a capsule of its own at the card's top right */
 import AppKit
 
-@MainActor final class TextFind: NSObject, NSTextFieldDelegate {
+@MainActor package final class TextFind: NSObject, NSTextFieldDelegate {
   /// Kept beside the view, never by it: the view is also compiled where no find is.
-  static func of(_ view: AnchoredTextView) -> TextFind {
+  package static func of(_ view: AnchoredTextView) -> TextFind {
     if let f = finds.object(forKey: view) { return f }
     let f = TextFind(view: view); finds.setObject(f, forKey: view); return f
   }
   private static let finds = NSMapTable<AnchoredTextView, TextFind>.weakToStrongObjects()
   /// Papers' ⌘F finds in the note only when this is not nil, else in the library.
-  static var focused: TextFind? {
+  package static var focused: TextFind? {
     let responder = NSApp.keyWindow?.firstResponder
     if let editor = responder as? NSText, let field = editor.delegate as? NSTextField, let f = field.delegate as? TextFind { return f }
     if let v = responder as? AnchoredTextView { return of(v) }
     return nil
   }
   /// Else the one text view the window shows: Notes' note while the list has the keys.
-  static var front: TextFind? {
+  package static var front: TextFind? {
     guard let window = NSApp.keyWindow else { return nil }
     if let f = focused { return f }
     func shown(_ v: NSView) -> AnchoredTextView? {
@@ -27,20 +27,20 @@ import AppKit
     return window.contentView.flatMap(shown).map(of)
   }
 
-  weak var view: AnchoredTextView?
-  var footer: Footer?
+  package weak var view: AnchoredTextView?
+  package var footer: Footer?
   /// For the app to mark its own again.
-  var onClose: (() -> Void)?
-  let field = NSTextField(), count = NSTextField(labelWithString: "")
-  let previous = NSButton(), next = NSButton(), close = NSButton()
-  private(set) var isOpen = false
+  package var onClose: (() -> Void)?
+  package let field = NSTextField(), count = NSTextField(labelWithString: "")
+  package let previous = NSButton(), next = NSButton(), close = NSButton()
+  package private(set) var isOpen = false
   private var matches: [NSRange] = [], current = -1
   private var again: DispatchWorkItem?
   private let capsule = GlassBox(), row = NSStackView()
   private lazy var held: [NSLayoutConstraint] = [field.widthAnchor.constraint(greaterThanOrEqualToConstant: 160)]
     + [previous, next, close].map { $0.widthAnchor.constraint(equalToConstant: 22) }
 
-  var footerViews: [NSView] { [field, count, previous, next, close] }
+  package var footerViews: [NSView] { [field, count, previous, next, close] }
 
   private init(view: AnchoredTextView) {
     self.view = view
@@ -77,7 +77,7 @@ import AppKit
 
   /* ---------- open, close ---------- */
 
-  func open() {
+  package func open() {
     guard let view, let window = view.window else { return }
     let selected = view.selectedRange()
     if selected.length > 0, selected.length < 200 { field.stringValue = (view.string as NSString).substring(with: selected) }
@@ -90,7 +90,7 @@ import AppKit
     search(from: view.selectedRange().location)
   }
 
-  @objc func shut() {
+  @objc package func shut() {
     guard isOpen else { return }
     isOpen = false
     again?.cancel()
@@ -124,10 +124,10 @@ import AppKit
     show(reveal: reveal)
   }
   /// For trials.
-  func type(_ q: String) { field.stringValue = q; search(from: view?.selectedRange().location ?? 0) }
-  @objc func goNext() { step(1) }
-  @objc func goPrevious() { step(-1) }
-  func step(_ by: Int) {
+  package func type(_ q: String) { field.stringValue = q; search(from: view?.selectedRange().location ?? 0) }
+  @objc package func goNext() { step(1) }
+  @objc package func goPrevious() { step(-1) }
+  package func step(_ by: Int) {
     if !isOpen { open() }
     guard !matches.isEmpty else { return }
     current = (current + by + matches.count) % matches.count
@@ -146,8 +146,8 @@ import AppKit
     footer?.update()
   }
 
-  func controlTextDidChange(_ n: Notification) { search(from: view?.selectedRange().location ?? 0) }
-  func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+  package func controlTextDidChange(_ n: Notification) { search(from: view?.selectedRange().location ?? 0) }
+  package func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
     switch sel {
     case #selector(NSResponder.insertNewline(_:)): step(NSEvent.modifierFlags.contains(.shift) ? -1 : 1); return true
     case #selector(NSResponder.cancelOperation(_:)): shut(); return true
@@ -182,7 +182,7 @@ import AppKit
 
 /* here, not in the registry, so that an app with no editor (Proof) compiles the registry alone */
 extension AppCommands {
-  static let findMenu: [Entry] = [
+  package static let findMenu: [Entry] = [
     .command(.init(id: "edit.find", title: "Find…", key: "f", when: { TextFind.front != nil }, run: { _ in TextFind.front?.open() })),
     .command(.init(id: "edit.findNext", title: "Find Next", key: "g", when: { TextFind.front != nil }, run: { _ in TextFind.front?.step(1) })),
     .command(.init(id: "edit.findPrevious", title: "Find Previous", key: "g", mods: [.command, .shift], when: { TextFind.front != nil },

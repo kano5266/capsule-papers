@@ -85,10 +85,37 @@ enum DocumentAnalysis {
 /// points short (0.034 of a page at 147 %), and its two sides, each following the other, crept toward the top. Every
 /// PDF view's clip with a document view not flipped is kept between the document's foot less the bottom inset and its
 /// top plus the top inset, as 27's clip keeps a flipped one. The insets are the scroll view's, in points, taken at the
-/// asked rectangle's scale: in an animated magnification the clip's own are still at the old scale when it asks.
+/// asked rectangle's scale: in an animated magnification the clip's own are still at the old scale when it asks. A
+/// slide of a PDF view's room or width told to it as a live resize. Outside one PDFKit begins its tiles again at every
+/// zoom the slide fits the page to, and on a dense page parts of it show white through the slide; inside one it
+/// stretches the tiles it has and draws them again once, at the end (NSView's viewWillStartLiveResize and
+/// viewDidEndLiveResize, which its page views take). Ended 0.15 s after the last step; never while the window is in a
+/// live resize of its own.
+@MainActor final class LiveSlide {
+    private let views: () -> [NSView]
+    private var end: DispatchWorkItem?
+    var on: Bool { end != nil }
+    init(_ views: @escaping () -> [NSView]) { self.views = views }
+    func step(in window: NSWindow?) {
+        guard window?.inLiveResize != true else { return }
+        if let end { end.cancel() } else { views().forEach { Self.tell($0, true) } }
+        let e = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.end = nil
+            self.views().forEach { Self.tell($0, false) }
+        }
+        end = e
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: e)
+    }
+    private static func tell(_ v: NSView, _ on: Bool) {
+        if on { v.viewWillStartLiveResize() } else { v.viewDidEndLiveResize() }
+        v.subviews.forEach { tell($0, on) }
+    }
+}
+
 final class CentringClip: NSClipView {
-    /// In place of the clip PDFKit made for the scroll view, its document view, insets and place kept; before anything
-    /// watches the clip's bounds, as what watches the one it replaces hears nothing more. A scroll view with no
+    /// In place of the clip PDFKit made for the scroll view, its document view, insets and place kept; before Proof's
+    /// own watches of the clip's bounds, as what watches the one it replaces hears nothing more. A scroll view with no
     /// document view yet takes it too: PDFKit gives it one later, into this clip
     static func adopt(_ s: NSScrollView) {
         let old = s.contentView
@@ -96,13 +123,27 @@ final class CentringClip: NSClipView {
         let c = CentringClip(frame: old.frame), doc = s.documentView, insets = s.contentInsets, at = old.bounds.origin
         c.drawsBackground = old.drawsBackground
         c.backgroundColor = old.backgroundColor
-        c.postsBoundsChangedNotifications = old.postsBoundsChangedNotifications
+        /* PDFScrollView lays its pages out only on its first clip's bounds and frame notifications (both its
+           boundsDidChange): without them a page scrolled into view stays blank but for its links, and a resize goes
+           unheard (macOS 15.7.7, 26.6.2, 27.2). The clip's key-value watches AppKit moves to this one itself */
+        c.postsBoundsChangedNotifications = true
+        c.postsFrameChangedNotifications = true
+        c.former = old
+        c.relays = CentringClip.relayed.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: c, queue: nil) { [weak c] _ in
+                MainActor.assumeIsolated { if let old = c?.former { NotificationCenter.default.post(name: name, object: old) } }
+            }
+        }
         s.contentView = c
         if let doc { s.documentView = doc }
         s.contentInsets = insets
         c.scroll(to: at)
         s.reflectScrolledClipView(c)
     }
+    static let relayed = [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification]
+    private var former: NSClipView?
+    private var relays: [NSObjectProtocol] = []
+    isolated deinit { relays.forEach { NotificationCenter.default.removeObserver($0) } }
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
         var r = super.constrainBoundsRect(proposed)
         guard let s = superview as? NSScrollView, s.superview is PDFView, let docView = documentView, frame.width > 0 else { return r }
@@ -624,7 +665,14 @@ final class ProofView: PDFView {
         guard let c = onMarkCursor?(convert(e.locationInWindow, from: nil)) else { return false }
         c.set(); return true
     }
+    /// The pointer over a view that is not the reader's (the host's column and its edge, a bar), which the tracking
+    /// areas still tell the moves under: as out of the view, or PDFKit sets its cursor over that view's.
+    private func overHost(_ e: NSEvent) -> Bool {
+        guard let reader = superview, let hit = window?.contentView?.hitTest(e.locationInWindow) else { return false }
+        return !hit.isDescendant(of: reader)
+    }
     override func mouseMoved(with e: NSEvent) {
+        if overHost(e) { onPointerLeft?(); onHover?(nil); return }
         onHover?(e.locationInWindow)
         if let tool { if !markCursor(e) { tool.cursor.set() }; onPointer?(nil); return }
         super.mouseMoved(with: e)   // PDFKit's own cursor first, then the mark's over it
@@ -1020,6 +1068,7 @@ final class Reader: NSViewController {
     }
     var onFold: (() -> Void)?
     var notePopover: NSPopover?
+    var noteShownAt: NSPoint?   // the scroll's place when the note opened, as the cite card's `shownAt`
     var pickLater: DispatchWorkItem?
     var inkGroup: (PDFAnnotation, PDFPage, TimeInterval)?
     var noteWatch: (NSPopover, Any)?
@@ -1044,6 +1093,7 @@ final class Reader: NSViewController {
     var onCard = false
     /// The scroll's left inset, as Preview's: with an inset PDFKit fits a fitted page to the room, centres one zoomed
     /// out in it, and lets one zoomed in run past its left.
+    private lazy var slide = LiveSlide { [weak self] in self.map { [$0.pdf] } ?? [] }
     private(set) var leftInset: CGFloat = 0
     private(set) var rightInset: CGFloat = 0
     private var lastWidth: CGFloat = 0
@@ -1056,8 +1106,6 @@ final class Reader: NSViewController {
 
     init(url: URL) {
         self.url = url
-        _ = AnnotationScale.install   // macOS 27 draws annotations at one pixel a point (AnnotationScale.swift)
-        _ = CommentBadge.install   // and lays its own bubble on a noted highlight (AnnotationScale.swift)
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("a Reader is made in code") }
@@ -1113,6 +1161,7 @@ final class Reader: NSViewController {
         signs.reader = self
         pdf.pageOverlayViewProvider = signs   // before the document, or PDFKit never asks
         root.addSubview(pdf)
+        AnnotationWatch.watch(pdf)
 
         pill.translatesAutoresizingMaskIntoConstraints = false
         sketch.translatesAutoresizingMaskIntoConstraints = false
@@ -1342,6 +1391,7 @@ final class Reader: NSViewController {
     func setInsets(left l: CGFloat, right r: CGFloat) {
         guard abs(l - leftInset) > 0.25 || abs(r - rightInset) > 0.25 else { return }
         let keep = pdf.readingPlace
+        slide.step(in: pdf.window)
         leftInset = l; rightInset = r
         noInset()
         diff?.needsLayout = true
@@ -1354,6 +1404,7 @@ final class Reader: NSViewController {
     func widthChanged() {
         guard abs(pdf.frame.width - lastWidth) > 0.5 else { return }
         lastWidth = pdf.frame.width
+        slide.step(in: pdf.window)
         guard let keep = kept else { return }
         sections = nil; firstTexts = [:]
         resizing?.cancel()
@@ -1381,6 +1432,7 @@ final class Reader: NSViewController {
     private func donePlacing() { placingUntil = Date().addingTimeInterval(0.15) }
     private func scaleChanged() {
         cite.hide()
+        closeNote()
         let fitted = pdf.autoScales
         defer { wasFitted = fitted }
         guard Date() >= quietUntil, !fitted || !wasFitted else { return }
@@ -1407,6 +1459,7 @@ final class Reader: NSViewController {
     func moved() {
         titleMoved()
         cite.pageMoved(to: pdf.scroller?.contentView.bounds.origin)
+        noteMoved(to: pdf.scroller?.contentView.bounds.origin)
         backMoved()
         PageCorners.apply(to: pdf)   // pages come into view in views of their own: rounded as they come
         zoomMoved()
@@ -1663,7 +1716,7 @@ final class Reader: NSViewController {
     func load(keepPlace: Bool, kept: PDFDocument? = nil) {
         let now = stampNow
         if keepPlace, let n = now, let was = stamp, n == was { return }
-        guard let doc = kept ?? PDFDocument(url: url) else { return }   // written halfway (PDFKit refuses it): the next change reads it again
+        guard let doc = kept ?? SpaceWidths.document(at: url) else { return }   // written halfway (PDFKit refuses it): the next change reads it again
         if kept == nil {
             doc.delegate = ProofAnnotations.shared   // its sticky notes and texts drawn as Proof draws them, before a page is read
             PageText.readStyles(doc, from: url)   // each text's font and colour, which PDFKit drops on reading

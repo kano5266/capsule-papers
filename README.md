@@ -15,7 +15,6 @@
 Capsule Papers keeps the papers you read and cite. Every record is BibTeX, so nothing is converted on the way to your paper. Each paper is a folder of ordinary files, so the Finder, any PDF reader and your backups can use them too.
 
 - **Tags, not folders.** A paper can have as many tags as it needs. Pin a tag to the sidebar and it works like a folder.
-- **A .bib for each project.** Choose a tag, and Capsule Papers keeps its papers' BibTeX in a .bib beside your .tex, updated as you change them.
 - **The published version.** BibTeX copied from the web often cites the preprint, or gets the venue wrong. Capsule Papers looks each paper up at its source and finds where it was published.
 - **A reader built in.** Papers open in tabs. A citation, a figure or an equation shows under the pointer, and your highlights and notes are written into the PDF itself.
 - **A note for each paper**, in Markdown with math, kept as a file beside the PDF.

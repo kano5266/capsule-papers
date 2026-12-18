@@ -44,7 +44,8 @@ public enum LinkFinder {
         let overlap = max(0, (col.map(\.rect.height).sorted()[col.count / 2]) - pitch)
         func entry(_ kind: Kind, _ r: CGRect, mark: CGPoint? = nil) -> (kind: Kind, entry: CiteFinder.Entry) {
             let padded = (kind == .window ? r.insetBy(dx: -6, dy: -4) : r.insetBy(dx: -6, dy: overlap / 2 - 2)).intersection(box)
-            let words = (page.selection(for: padded)?.string ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let words = CiteFinder.joined((page.selection(for: padded)?.string ?? "").split(whereSeparator: \.isNewline))
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
             return (kind, CiteFinder.Entry(pieces: [(page: page, rect: padded)], text: words, mark: mark))
         }
         // the window kept inside the column's text, as Skim keeps its preview
@@ -87,7 +88,10 @@ public enum LinkFinder {
             if label.allSatisfy(\.isNumber) {
                 let dotted = first.hasPrefix(label + ".") && first.dropFirst(label.count + 1).first?.isLetter == true
                     && !(body > 0 && fontSize(page, col[i].rect) > body * 1.02) && col[i].text.prefix(40).contains(",")
-                if first.hasPrefix("[\(label)]") || dotted { return (.reference, window.entry) }
+                if first.hasPrefix("[\(label)]") || dotted {
+                    var e = window.entry; e.text = CiteFinder.alone(e.text)
+                    return (.reference, e)
+                }
             }
 
             if !small, isHeading(col[i].text, label) {
@@ -674,14 +678,7 @@ public enum LinkFinder {
         /// A page's number between entries (the last in a column runs on to it) is no entry's.
         static func isFolio(_ t: String) -> Bool { let t = t.trimmingCharacters(in: .whitespaces); return !t.isEmpty && t.allSatisfy(\.isNumber) }
         func end(_ n: Int) -> Int { n + 1 < starts.count ? starts[n + 1].k : min(lines.count, starts[n].k + 8) }
-        func text(_ n: Int) -> String {
-            var out = ""
-            for l in lines[starts[n].k..<end(n)] where !Self.isFolio(l.text) {
-                let t = l.text.trimmingCharacters(in: .whitespaces)
-                out = out.hasSuffix("-") ? String(out.dropLast()) + t : out + (out.isEmpty ? "" : " ") + t
-            }
-            return out
-        }
+        func text(_ n: Int) -> String { CiteFinder.joined(lines[starts[n].k..<end(n)].map(\.text).filter { !Self.isFolio($0) }) }
     }
 
     /// AAAI's style forbids hyperref, so the entry is matched in the text: its first author the surname, its text
@@ -731,7 +728,7 @@ public enum LinkFinder {
             } else { pieces.append((l.page, b)) }
         }
         guard let top = pieces.first else { return nil }
-        let entry = CiteFinder.Entry(pieces: pieces.map { ($0.page, $0.rect.insetBy(dx: -6, dy: -2)) }, text: text(pick.n))
+        let entry = CiteFinder.Entry(pieces: pieces.map { ($0.page, $0.rect.insetBy(dx: -6, dy: -2)) }, text: CiteFinder.alone(text(pick.n)))
         return (entry, top.page, CGPoint(x: top.rect.minX, y: top.rect.maxY + 1))
     }
 

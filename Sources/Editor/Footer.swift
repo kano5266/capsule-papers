@@ -7,16 +7,16 @@
 import AppKit
 import SwiftUI
 
-final class Footer: NSView {
+package final class Footer: NSView {
   /// The footer's monospaced face; an app with one of its own sets it at launch.
-  static var mono: (CGFloat, NSFont.Weight) -> NSFont = { .monospacedSystemFont(ofSize: $0, weight: $1) }
-  enum Place: String { case bottom, top }   /* where the : and / line opens */
-  let bar: VimBar
-  var place: Place = .bottom { didSet { if place != oldValue { seat(); update(animated: false) } } }
-  var own = "" { didSet { if own != oldValue { update() } } }
-  var owning = false { didSet { if owning != oldValue { update() } } }
-  var badge: (word: String, ground: NSColor)? { didSet { if badge?.word != oldValue?.word || badge?.ground != oldValue?.ground { update() } } }
-  var finding: TextFind? {
+  package static var mono: (CGFloat, NSFont.Weight) -> NSFont = { .monospacedSystemFont(ofSize: $0, weight: $1) }
+  package enum Place: String { case bottom, top }   /* where the : and / line opens */
+  package let bar: VimBar
+  package var place: Place = .bottom { didSet { if place != oldValue { seat(); update(animated: false) } } }
+  package var own = "" { didSet { if own != oldValue { update() } } }
+  package var owning = false { didSet { if owning != oldValue { update() } } }
+  package var badge: (word: String, ground: NSColor)? { didSet { if badge?.word != oldValue?.word || badge?.ground != oldValue?.ground { update() } } }
+  package var finding: TextFind? {
     didSet {
       guard finding !== oldValue else { return }
       if let f = oldValue { for v in f.footerViews { v.removeFromSuperview() } }
@@ -41,7 +41,7 @@ final class Footer: NSView {
   private var laid: NSSize = .zero
 
   /* as vim's ruler: the column counts the hidden markup, as vim counts, so that it agrees with :8 and | */
-  var showsPosition = false {
+  package var showsPosition = false {
     didSet {
       guard showsPosition != oldValue else { return }
       wordLabel.maximumNumberOfLines = showsPosition ? 1 : 4
@@ -53,14 +53,14 @@ final class Footer: NSView {
   private var placeText = "", following = false
 
   /* 4 puts a row of 28 concentric with a card's corner of 18 (4 + 14) */
-  var inset: CGFloat = 4 { didSet { if inset != oldValue { update(animated: false) } } }
+  package var inset: CGFloat = 4 { didSet { if inset != oldValue { update(animated: false) } } }
   private var size: CGFloat = 18, line: CGFloat = 28   /* SourceView's: the size, a line 1.55 of it */
   private var rowEdge: CGFloat = 4
   private var rowGap: CGFloat = 8, lineGap: CGFloat = 7   /* between the row's views; after the line's prefix */
   /* the room the text keeps below its last line, so that it scrolls above the glass */
-  var room: CGFloat { inset + line + 8 }
+  package var room: CGFloat { inset + line + 8 }
 
-  init(bar: VimBar) {
+  package init(bar: VimBar) {
     self.bar = bar
     super.init(frame: .zero)
     host.frame = bounds; host.autoresizingMask = [.width, .height]
@@ -83,23 +83,23 @@ final class Footer: NSView {
     bar.onChange = { [weak self] in self?.update() }
     for g in [clip, wordBox] { g.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(clicked))) }
   }
-  required init?(coder: NSCoder) { fatalError() }
+  package required init?(coder: NSCoder) { fatalError() }
 
-  override var isFlipped: Bool { true }
+  package override var isFlipped: Bool { true }
   /* the hosting view over the whole footer would take every click from the text under it */
-  override func hitTest(_ point: NSPoint) -> NSView? {
+  package override func hitTest(_ point: NSPoint) -> NSView? {
     let p = convert(point, from: superview)
     guard glass.on, glass.pieces.contains(where: { $0.frame.contains(p) }) else { return nil }
     let v = super.hitTest(point)
     return v === self || v === host ? nil : v
   }
   /* for the self-test */
-  private(set) var capsuleFrame: NSRect = .zero
-  var modeFrame: NSRect { modeChip.convert(modeChip.bounds, to: self) }
-  var onWordClick: (() -> Void)?
+  package private(set) var capsuleFrame: NSRect = .zero
+  package var modeFrame: NSRect { modeChip.convert(modeChip.bounds, to: self) }
+  package var onWordClick: (() -> Void)?
   @objc private func clicked() { if !bar.isPromptOpen { onWordClick?() } }
   /* so that a second press answered as the first was is seen */
-  func blinkWord() {
+  package func blinkWord() {
     for l in [wordLabel, wordAlone] { l.alphaValue = 0 }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in
       guard let self else { return }
@@ -108,8 +108,8 @@ final class Footer: NSView {
   }
   /* SwiftUI's.materialize, as the system's glass comes and goes: AppKit's glass has no transition of its own (the macOS
      27 SDK) */
-  var isShown: Bool { glass.on }
-  func show(_ on: Bool, animated: Bool = true) {
+  package var isShown: Bool { glass.on }
+  package func show(_ on: Bool, animated: Bool = true) {
     guard on != glass.on else { return }
     if on { update(animated: false) }
     let motion: Animation? = !animated || window == nil ? nil : Frame.glassMotion(on).speed(1 / Self.slow)
@@ -120,7 +120,7 @@ final class Footer: NSView {
   private static var curve: Animation { Frame.glassMotion(true).speed(1 / slow) }
   /* for a trial copy */
   private var findLook = false
-  override func viewDidMoveToWindow() {
+  package override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     guard window != nil, !findLook, ProcessInfo.processInfo.environment["CAPSULE_FOOTER_FIND"] == "1" else { return }
     findLook = true
@@ -140,7 +140,7 @@ final class Footer: NSView {
   private static let slow: Double = ProcessInfo.processInfo.environment["CAPSULE_FOOTER_SLOW"].flatMap { Double($0) } ?? 1
 
   /* laid out again only for a new size: a layout asked while the capsule moves would cut its motion short */
-  override func layout() {
+  package override func layout() {
     super.layout()
     if bounds.size != laid { laid = bounds.size; update(animated: false) }
   }
@@ -156,7 +156,7 @@ final class Footer: NSView {
     }
   }
 
-  func type(_ size: CGFloat, line: CGFloat) {
+  package func type(_ size: CGFloat, line: CGFloat) {
     self.size = size; self.line = line
     let small = (size * 0.72).rounded(), font = Self.mono(small, .regular), bold = Self.mono(small, .semibold)
     for l in [keysLabel, wordLabel, wordAlone, placeLabel] { l.font = font }
@@ -193,7 +193,7 @@ final class Footer: NSView {
   }
 
   /* ---------- what is shown, and where ---------- */
-  func update(animated: Bool = true) {
+  package func update(animated: Bool = true) {
     let open = bar.isPromptOpen, mode = bar.mode.lowercased()
     let word = bar.message.isEmpty ? bar.note : bar.message
     let color: NSColor = bar.message.isEmpty ? bar.noteColor : .labelColor
@@ -352,10 +352,10 @@ final class Footer: NSView {
   /* the next line counted from it, not from the text's top: from the top, three times a key, it took 1.2 ms a key in
      the middle of a note of 1,000,000 characters */
   private var counted: Counted?
-  typealias Counted = (view: ObjectIdentifier, at: Int, line: Int)
+  package typealias Counted = (view: ObjectIdentifier, at: Int, line: Int)
 
   /// As vim's ruler says them: "8,29 · top". `counted` is a line known in this text, and becomes the caret's.
-  static func position(of text: NSTextView, counted: inout Counted?) -> String {
+  package static func position(of text: NSTextView, counted: inout Counted?) -> String {
     let ns = text.string as NSString, head = min(text.selectedRange().location, ns.length)
     let known = counted.flatMap { $0.view == ObjectIdentifier(text) && $0.at <= ns.length ? $0 : nil }
     let line = Self.line(of: head, in: ns, from: known)
@@ -392,7 +392,7 @@ final class Footer: NSView {
   }
 
   /// From 1.
-  static func line(of at: Int, in ns: NSString, from known: Counted?) -> Int {
+  package static func line(of at: Int, in ns: NSString, from known: Counted?) -> Int {
     let (a, b) = known.map { $0.at <= at ? ($0.at, at) : (at, $0.at) } ?? (0, at)
     var n = 0, i = a, buf = [unichar](repeating: 0, count: 4096)
     while i < b {
@@ -414,30 +414,30 @@ final class Footer: NSView {
   }
 }
 
-final class Chip: NSView {
+package final class Chip: NSView {
   private let label = NSTextField(labelWithString: "")
   private var ground: NSColor = .clear
   private var height: CGFloat = 22
-  init() {
+  package init() {
     super.init(frame: .zero)
     wantsLayer = true
     layer?.cornerCurve = .continuous
     addSubview(label)
   }
-  func type(_ font: NSFont, height: CGFloat) {
+  package func type(_ font: NSFont, height: CGFloat) {
     label.font = font; self.height = height; layer?.cornerRadius = height / 2
     invalidateIntrinsicContentSize(); needsLayout = true
   }
-  required init?(coder: NSCoder) { fatalError() }
-  func set(_ text: String, _ ground: NSColor, _ ink: NSColor) {
+  package required init?(coder: NSCoder) { fatalError() }
+  package func set(_ text: String, _ ground: NSColor, _ ink: NSColor) {
     label.stringValue = text; label.textColor = ink; self.ground = ground
     invalidateIntrinsicContentSize(); needsLayout = true; needsDisplay = true
   }
-  override var wantsUpdateLayer: Bool { true }
-  override func updateLayer() { effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = ground.cgColor } }
+  package override var wantsUpdateLayer: Bool { true }
+  package override func updateLayer() { effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = ground.cgColor } }
   private var pad: CGFloat { (height * 0.45).rounded() }
-  override var intrinsicContentSize: NSSize { NSSize(width: label.intrinsicContentSize.width + 2 * pad, height: height) }
-  override func layout() {
+  package override var intrinsicContentSize: NSSize { NSSize(width: label.intrinsicContentSize.width + 2 * pad, height: height) }
+  package override func layout() {
     super.layout()
     let s = label.intrinsicContentSize
     /* a label draws its text 2 in from its left edge but is measured without it, and clips at its right edge */
@@ -447,26 +447,27 @@ final class Chip: NSView {
 
 /* ---------- the footer's glass, SwiftUI's ---------- */
 /* frames in the footer's flipped coordinates */
-@MainActor final class FooterGlass: ObservableObject {
-  struct Piece: Identifiable, Equatable {
-    let id: Int; let frame: CGRect; let radius: CGFloat; let view: NSView
-    static func == (a: Piece, b: Piece) -> Bool { a.id == b.id && a.frame == b.frame && a.radius == b.radius && a.view === b.view }
+@MainActor package final class FooterGlass: ObservableObject {
+  package struct Piece: Identifiable, Equatable {
+    package let id: Int; package let frame: CGRect; package let radius: CGFloat; package let view: NSView
+    package static func == (a: Piece, b: Piece) -> Bool { a.id == b.id && a.frame == b.frame && a.radius == b.radius && a.view === b.view }
+    package init(id: Int, frame: CGRect, radius: CGFloat, view: NSView) { self.id = id; self.frame = frame; self.radius = radius; self.view = view }
   }
-  @Published var pieces: [Piece] = []
-  @Published var on = true
+  @Published package var pieces: [Piece] = []
+  @Published package var on = true
 }
 
-struct FooterHeld: NSViewRepresentable {
-  let view: NSView
-  func makeNSView(context: Context) -> NSView { view }
-  func updateNSView(_ v: NSView, context: Context) {}
+package struct FooterHeld: NSViewRepresentable {
+  package let view: NSView
+  package func makeNSView(context: Context) -> NSView { view }
+  package func updateNSView(_ v: NSView, context: Context) {}
 }
 
 /* a piece's view at its whole size at once and the glass moved to it, so that what it holds shows as the glass reaches
    it; spacing 0, so that pieces side by side stay two */
-struct FooterGlassView: View {
-  @ObservedObject var glass: FooterGlass
-  var body: some View {
+package struct FooterGlassView: View {
+  @ObservedObject package var glass: FooterGlass
+  package var body: some View {
     GlassGroup(spacing: 0) {
       ZStack(alignment: .topLeading) {
         Color.clear

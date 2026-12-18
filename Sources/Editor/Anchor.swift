@@ -5,15 +5,15 @@
    own scrolls were taken for the reader's. A TextKit 2 view must never be asked for a layout manager */
 import AppKit
 
-class AnchoredTextView: VimTextView {
-  lazy var anchor = ViewAnchor(self)
-  override func viewDidEndLiveResize() { super.viewDidEndLiveResize(); anchor.liveResizeEnded() }
-  override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); anchor.watch() }
-  override func viewWillDraw() { anchor.hold(); super.viewWillDraw() }
+open class AnchoredTextView: VimTextView {
+  package lazy var anchor = ViewAnchor(self)
+  public override func viewDidEndLiveResize() { super.viewDidEndLiveResize(); anchor.liveResizeEnded() }
+  public override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); anchor.watch() }
+  public override func viewWillDraw() { anchor.hold(); super.viewWillDraw() }
   /* the text tracks a click and its drag inside mouseDown until the mouse is let go */
-  override func mouseDown(with e: NSEvent) { anchor.dragging += 1; super.mouseDown(with: e); anchor.dragging -= 1 }
-  override func setFrameSize(_ s: NSSize) { anchor.resizing += 1; super.setFrameSize(s); anchor.resizing -= 1 }
-  override func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
+  open override func mouseDown(with e: NSEvent) { anchor.dragging += 1; super.mouseDown(with: e); anchor.dragging -= 1 }
+  open override func setFrameSize(_ s: NSSize) { anchor.resizing += 1; super.setFrameSize(s); anchor.resizing -= 1 }
+  open override func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
     super.textStorage(storage, didProcessEditing: mask, range: range, changeInLength: delta)
     if mask.contains(.editedCharacters) { anchor.edited(range, changeInLength: delta) }
     anchor.changed(range)
@@ -21,18 +21,18 @@ class AnchoredTextView: VimTextView {
 
   /// The find's place gone to (Find.swift), inked over the marks.
   private var markedNow: NSRange?
-  var markedPlace: NSRange? { markedNow }
-  override func mark(_ ranges: [NSRange]) {
+  package var markedPlace: NSRange? { markedNow }
+  package override func mark(_ ranges: [NSRange]) {
     if let was = markedNow { unink(was) }
     markedNow = nil
     super.mark(ranges)
   }
-  @discardableResult override func markShown(force: Bool = false) -> Bool {
+  @discardableResult package override func markShown(force: Bool = false) -> Bool {
     let again = super.markShown(force: force)
     if again, let now = markedNow { paintCurrent(now) }
     return again
   }
-  func markCurrent(_ range: NSRange?) {
+  package func markCurrent(_ range: NSRange?) {
     let length = (string as NSString).length
     let was = markedNow.flatMap { NSMaxRange($0) <= length ? $0 : nil }, now = range.flatMap { NSMaxRange($0) <= length ? $0 : nil }
     markedNow = now
@@ -68,7 +68,7 @@ class AnchoredTextView: VimTextView {
   }
 }
 
-@MainActor final class ViewAnchor {
+@MainActor package final class ViewAnchor {
   private weak var view: NSTextView?
   private weak var watched: NSScrollView?
   private var observers: [NSObjectProtocol] = []
@@ -80,13 +80,13 @@ class AnchoredTextView: VimTextView {
   private var scrolled = false                      /* since the last frame */
   private var editedAfter = false                   /* the text after the line edited since */
   private var ended = false                         /* a window's live resize just ended */
-  var resizing = 0                                  /* the view's own size changing: the clip view's scroll then is AppKit's */
-  var dragging = 0                                  /* a selection being dragged: AppKit's scrolls toward the pointer are the reader's */
-  private(set) var corrections = 0, corrected: CGFloat = 0   /* read by trials */
+  package var resizing = 0                                  /* the view's own size changing: the clip view's scroll then is AppKit's */
+  package var dragging = 0                                  /* a selection being dragged: AppKit's scrolls toward the pointer are the reader's */
+  package private(set) var corrections = 0, corrected: CGFloat = 0   /* read by trials */
 
-  init(_ view: NSTextView) { self.view = view }
+  package init(_ view: NSTextView) { self.view = view }
 
-  func watch() {
+  package func watch() {
     guard let sv = view?.enclosingScrollView, sv !== watched else { return }
     observers.forEach { NotificationCenter.default.removeObserver($0) }
     watched = sv
@@ -116,7 +116,7 @@ class AnchoredTextView: VimTextView {
   }
 
   /// Nothing while hidden or off the window (a card slid away), where there is no line in view.
-  func note() {
+  package func note() {
     guard !holding, resizing == 0, let view, view.textLayoutManager == nil, !view.isHiddenOrHasHiddenAncestor, let lm = view.layoutManager,
           let tc = view.textContainer, let clip = view.enclosingScrollView?.contentView, (view.string as NSString).length > 0 else { return }
     let v = view.visibleRect
@@ -128,7 +128,7 @@ class AnchoredTextView: VimTextView {
     held = view.frame.size
   }
 
-  func hold() {
+  package func hold() {
     guard let view, view.textLayoutManager == nil, !view.isHiddenOrHasHiddenAncestor, let lm = view.layoutManager else { return }
     guard !scrolling, let a = line, let clip = view.enclosingScrollView?.contentView else { return }
     /* the text before the line counts as well as the size: TextKit gives the view its new height only as it draws, so
@@ -160,18 +160,18 @@ class AnchoredTextView: VimTextView {
   }
 
   /// As a live resize ends AppKit lays the views out once more and scrolls the text by itself, drawing no frame between.
-  func liveResizeEnded() {
+  package func liveResizeEnded() {
     ended = true; hold()
     DispatchQueue.main.async { [weak self] in self?.ended = true; self?.hold() }
   }
 
-  func changed(_ range: NSRange) {
+  package func changed(_ range: NSRange) {
     guard let a = line else { return }
     if range.location <= a.char { moved = true } else { editedAfter = true }
   }
 
   /// `range` is in the text after the edit, as the text storage reports it.
-  func edited(_ range: NSRange, changeInLength delta: Int) {
+  package func edited(_ range: NSRange, changeInLength delta: Int) {
     guard let a = line, range.location < a.char else { return }
     line = (max(range.location, a.char + delta), a.offset)
   }

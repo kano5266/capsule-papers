@@ -10,7 +10,7 @@ class ReaderPanel: NSObject {
     let model = SidebarModel()
     private(set) var page: PageHost!
     private(set) var lists: NSView!
-    private var swiping: Any?, escaping: Any?
+    private var swiping: Any?
     /// told each time the column has opened or closed
     var onSidebar: ((Bool) -> Void)?
     var sidebarShown = false {
@@ -59,11 +59,6 @@ class ReaderPanel: NSObject {
 
     func wire() {
         if !model.hosted { swiping = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in self?.swipe(e) ?? e } }   // Papers' sidebar card takes no swipe
-        // Esc in the search field ends the search, an empty one too (the field's own Esc only empties it)
-        escaping = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, let w = self.reader.view.window, e.window === w, e.keyCode == 53, self.model.searching, w.firstResponder is NSText else { return e }
-            self.endSearch(); return nil
-        }
         reader.onPane = { [weak self] p in self?.showPane(p) }
         reader.sidebarOpen = { [weak self] in self?.sidebarShown == true }
         reader.onSearchKey = { [weak self] in self?.askSearch() }
@@ -95,7 +90,7 @@ class ReaderPanel: NSObject {
             self.model.selected = ReaderAsk.area(page: page, picture: path)
         }
         reader.onAsk = { [weak self] in self?.model.ask() }
-        model.undoMarks = { [weak self] marks in if !marks.isEmpty { self?.reader.remove(marks, name: String(localized: "Claude's Marks", comment: "Undo action name: a chat turn's marks taken away")) } }
+        model.undoMarks = { [weak self] marks in if !marks.isEmpty { self?.reader.remove(marks, name: String(localized: "Agent's Marks", comment: "Undo action name: a chat turn's marks taken away")) } }
         model.toggle = { [weak self] in self?.toggleContents() }
         model.toggleDiff = { [weak self] in self?.reader.toggleDiff() }
         model.turnPage = { [weak self] in self?.reader.turnSideways() }
@@ -109,7 +104,6 @@ class ReaderPanel: NSObject {
         reader.onDiffState = { [weak self] in guard let self else { return }; self.model.diffOn = self.reader.diffWanted; self.model.canDiff = self.reader.canDiff }
         model.zoom = { [weak self] bigger in guard let self else { return }; if self.reader.diffShown { self.reader.diff?.zoom(bigger ? 1.25 : 1 / 1.25) } else { self.reader.pdf.zoom(in: bigger) } }
         model.step = { [weak self] by in self?.stepFind(by) }
-        model.leaveField = { [weak self] in self?.reader.backToPage() }
         model.typed = { [weak self] q in self?.typed(q) }
         reader.onFound = { [weak self] in
             guard let self else { return }
@@ -117,7 +111,6 @@ class ReaderPanel: NSObject {
         }
         reader.onSearchEsc = { [weak self] in guard let self, self.model.searching else { return false }; self.endSearch(); return true }
         model.endSearch = { [weak self] in self?.endSearch() }
-        model.openSearch = { [weak self] in self?.askSearch() }
         model.chooseTool = { [weak self] t in self?.reader.setTool(t) }
         reader.onTool = { [weak self] t in if self?.model.tool != t { withAnimation(SidebarModel.glassMotion) { self?.model.tool = t } } }
         reader.onFold = { [weak self] in if self?.model.railOpen == true { self?.model.toggleRail() } }
@@ -127,7 +120,6 @@ class ReaderPanel: NSObject {
     func file(marks: Bool) {}
     func close() {
         if let s = swiping { NSEvent.removeMonitor(s); swiping = nil }
-        if let s = escaping { NSEvent.removeMonitor(s); escaping = nil }
         reader.stop()
     }
 
@@ -204,7 +196,7 @@ class ReaderPanel: NSObject {
    // ---------- search: /, Cmd+F, the header's search ----------
 
     func askSearch() {
-        if model.searching { model.focusSearch?() } else { withAnimation(SidebarModel.glassMotion) { model.searching = true } }
+        MainActor.assumeIsolated { model.searchFold.find() }
     }
     private var searching: DispatchWorkItem?, searched = ""
     func typed(_ q: String) {

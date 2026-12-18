@@ -97,7 +97,7 @@ import PapersCore
       }
     }
   }
-  /* as the bibliographies Papers exports (LibraryInfo.exportText): each paper's own entry, its tags left out */
+  /* as Papers copies BibTeX (Paper.shared): each paper's own entry, its tags left out */
   static func bib(_ lib: Library, _ args: [String]) {
     guard !args.isEmpty else { fail("papers bib: give one or more keys.", code: 2) }
     var missing: [String] = []
@@ -233,6 +233,7 @@ import PapersCore
           case .new(let k): r["key"] = k; r["status"] = taken.found ? "added" : "added, no details found"
           case .updated(let k): r["key"] = k; r["status"] = "updated"
           case .published(let k): r["key"] = k; r["status"] = "updated to its published version"
+          case .unchanged(let k): r["key"] = k; r["status"] = "already in the library"
           }
           r["pdf"] = taken.pdfFound || taken.pdf != nil
           if !taken.found { failed = true }

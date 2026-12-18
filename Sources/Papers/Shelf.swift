@@ -8,7 +8,7 @@ import PapersCore
 
 /* n tells one request from the next for the same paper */
 struct ShowRequest: Equatable {
-  enum Target: Equatable { case paper(String), person(String) }
+  enum Target: Equatable { case papers([String], in: Place? = nil), person(String) }
   let target: Target
   let n: Int
 }
@@ -354,7 +354,7 @@ enum StarTarget {
   }
   /* what is made of the papers, made again for `change` once the library has read it */
   private func made(_ change: LibraryChange) {
-    /* what this writes (the library's file, its exports) is in memory already, and not left for the next reload */
+    /* what this writes (the library's file) is in memory already, and not left for the next reload */
     defer { _ = library.takeWritten() }
     if change.everything { FileFacts.forget() } else { FileFacts.forget(change.keys.map { library.folder($0) }) }
     if !change.keys.isEmpty || change.everything { keepCache(change.everything ? nil : change.keys) }
@@ -406,7 +406,7 @@ enum StarTarget {
       if folks != people { people = folks; peopleByID = Dictionary(uniqueKeysWithValues: folks.map { ($0.id, $0) }) }
     }
     if !library.verifying {
-      /* the tags of the papers read again, as they were and as they are: what of the library's tags and exports they touch */
+      /* the tags of the papers read again, as they were and as they are: what of the library's tags they touch */
       writeFromPapers(touching: readKeys.map { keys in Set(keys.flatMap { k in (was[k]?.tags ?? []) + (library.paper(k)?.tags ?? []) }.flatMap(TagName.paths)) },
                       now: readKeys.map { keys in keys.flatMap { library.paper($0)?.tags ?? [] } })
     }
@@ -419,13 +419,6 @@ enum StarTarget {
     var kept = library.info
     let joined = kept.register(now ?? library.papers.flatMap(\.tags))
     if kept.colorNew(Set(kept.tags.keys.filter { !$0.contains("/") })) || joined { write(kept); madeFrom = library.version }
-    let known = UserDefaults.standard.dictionary(forKey: "exportHashes") as? [String: String] ?? [:]
-    let (now, aside) = FileWork.time("write.exports", touching?.count ?? -1) { library.writeExports(known: known, touching: touching) }
-    if now != known { UserDefaults.standard.set(now, forKey: "exportHashes") }
-    if !aside.isEmpty {
-      notice = aside.map { String(localized: "Your edited copy in \(Library.abbreviate($0.deletingLastPathComponent())) was saved as \($0.lastPathComponent).") }
-        .joined(separator: "\n\n")
-    }
     if touching.map({ !$0.isEmpty }) ?? true { writePhrases(only: touching) }
   }
 
@@ -525,17 +518,12 @@ enum StarTarget {
   func url(_ key: String, _ file: String) -> URL { library.folder(key).appendingPathComponent(file) }
 
   private(set) var showRequest: ShowRequest?
-  func select(_ key: String) { show(.paper(key)) }
+  func select(_ key: String) { show(.papers([key])) }
   func show(_ target: ShowRequest.Target) { showRequest = ShowRequest(target: target, n: (showRequest?.n ?? 0) + 1) }
-  /* files or a link dropped on the list added at once with no sheet, as Zotero's; no tags are given */
-  var adding: (done: Int, total: Int)?
-  var copying: (done: Int, total: Int)?
-  var report: String?
-  func say(_ s: String) {
-    report = s
-    Task { try? await Task.sleep(for: .seconds(3)); if report == s { report = nil } }
-  }
-  var finding: (done: Int, total: Int)?
+  /* the window's capsule: the library's work under way and what it came to (Notices.swift) */
+  @ObservationIgnored let notices = Notices()
+  @ObservationIgnored let addingQueue = AddingQueue()
+  @ObservationIgnored var findingPDFs = false
   /* in the table's order */
   var chosen: [String] = []
   var chosenPeople: [Person.ID] = []

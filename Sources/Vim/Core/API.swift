@@ -3,18 +3,18 @@
 import Foundation
 
 /// Kept on doKeyToKey's stack by identity, so that a mapping never runs itself.
-protocol KeyToKeySource: AnyObject { var noremap: Bool? { get } }
+package protocol KeyToKeySource: AnyObject { var noremap: Bool? { get } }
 extension KeyCommand: KeyToKeySource {}
 extension ExCommandDefinition: KeyToKeySource {}
-final class NoremapFlag: KeyToKeySource {
-  let noremap: Bool?
-  init(_ noremap: Bool? = nil) { self.noremap = noremap }
+package final class NoremapFlag: KeyToKeySource {
+  package let noremap: Bool?
+  package init(_ noremap: Bool? = nil) { self.noremap = noremap }
 }
 
 private enum KeyAnswer { case bool(Bool), command(KeyCommand), none }
 
 extension Vim {
-  func setUpOptions() {
+  package func setUpOptions() {
     defineOption("filetype", nil, "string", ["ft"]) { name, cm in
       /* CodeMirror's mode */
       guard let cm else { return nil }
@@ -40,7 +40,7 @@ extension Vim {
   }
 
   @discardableResult
-  func updateSelectionForSurrogateCharacters(_ cm: Editor, _ curStart: Pos, _ curEnd: Pos) -> (start: Pos, end: Pos) {
+  package func updateSelectionForSurrogateCharacters(_ cm: Editor, _ curStart: Pos, _ curEnd: Pos) -> (start: Pos, end: Pos) {
     if curStart.line == curEnd.line && curStart.ch >= curEnd.ch - 1 {
       let text = cm.getLine(curStart.line)
       if let charCode = text.charCodeAt(curStart.ch), 0xD800 <= charCode && charCode <= 0xD8FF { curEnd.ch += 1 }
@@ -48,7 +48,7 @@ extension Vim {
     return (curStart, curEnd)
   }
 
-  func enterVimMode(_ cm: Editor) {
+  package func enterVimMode(_ cm: Editor) {
     cm.setOption("disableInput", .bool(true))
     cm.setOption("showCursorWhenSelecting", .bool(false))
     cm.signal("vim-mode-change", ModeChange(mode: "normal"))
@@ -57,7 +57,7 @@ extension Vim {
     cm.getInputField().on("paste", getOnPasteFn(cm))
   }
 
-  func leaveVimMode(_ cm: Editor) {
+  package func leaveVimMode(_ cm: Editor) {
     cm.setOption("disableInput", .bool(false))
     cm.off("cursorActivity", onCursorActivityListener)
     cm.getInputField().off("paste", getOnPasteFn(cm))
@@ -65,7 +65,7 @@ extension Vim {
     if highlightTimeout != 0 { clearTimeout(highlightTimeout) }
   }
 
-  func getOnPasteFn(_ cm: Editor) -> Listener {
+  package func getOnPasteFn(_ cm: Editor) -> Listener {
     let vim = cm.state.vim!
     if vim.onPasteFn == nil {
       vim.onPasteFn = Listener { [unowned self, weak cm, weak vim] _ in
@@ -79,21 +79,21 @@ extension Vim {
     return vim.onPasteFn!
   }
 
-  func isLine(_ cm: Editor, _ line: Int) -> Bool { line >= cm.firstLine() && line <= cm.lastLine() }
-  func isLowerCase(_ k: String) -> Bool { RegExp(lit: "^[a-z]$").test(k) }
-  func isMatchableSymbol(_ k: String) -> Bool { "()[]{}".indexOf(k) != -1 }
-  func isNumber(_ k: String) -> Bool { RegExp(lit: "[\\d]").test(k) }
-  func isUpperCase(_ k: String) -> Bool { RegExp(lit: "^[\\p{Lu}]$", "u").test(k) }
-  func isWhiteSpaceString(_ k: String) -> Bool { RegExp(lit: "^\\s*$").test(k) }
-  func isEndOfSentenceSymbol(_ k: String) -> Bool { ".?!".indexOf(k) != -1 }
+  package func isLine(_ cm: Editor, _ line: Int) -> Bool { line >= cm.firstLine() && line <= cm.lastLine() }
+  package func isLowerCase(_ k: String) -> Bool { RegExp(lit: "^[a-z]$").test(k) }
+  package func isMatchableSymbol(_ k: String) -> Bool { "()[]{}".indexOf(k) != -1 }
+  package func isNumber(_ k: String) -> Bool { RegExp(lit: "[\\d]").test(k) }
+  package func isUpperCase(_ k: String) -> Bool { RegExp(lit: "^[\\p{Lu}]$", "u").test(k) }
+  package func isWhiteSpaceString(_ k: String) -> Bool { RegExp(lit: "^\\s*$").test(k) }
+  package func isEndOfSentenceSymbol(_ k: String) -> Bool { ".?!".indexOf(k) != -1 }
 
-  func isWordCharTest(_ ch: String) -> Bool { Editor.isWordChar(ch) }
-  func isSymbolCharTest(_ ch: String) -> Bool { !ch.isEmpty && !Editor.isWordChar(ch) && !RegExp(lit: "\\s").test(ch) }
-  func isBigWordCharTest(_ ch: String) -> Bool { RegExp(lit: "\\S").test(ch) }
-  var wordCharTest: [(String) -> Bool] { [isWordCharTest, isSymbolCharTest] }
-  var bigWordCharTest: [(String) -> Bool] { [isBigWordCharTest] }
+  package func isWordCharTest(_ ch: String) -> Bool { Editor.isWordChar(ch) }
+  package func isSymbolCharTest(_ ch: String) -> Bool { !ch.isEmpty && !Editor.isWordChar(ch) && !RegExp(lit: "\\s").test(ch) }
+  package func isBigWordCharTest(_ ch: String) -> Bool { RegExp(lit: "\\S").test(ch) }
+  package var wordCharTest: [(String) -> Bool] { [isWordCharTest, isSymbolCharTest] }
+  package var bigWordCharTest: [(String) -> Bool] { [isBigWordCharTest] }
 
-  func defineOption(_ name: String, _ defaultValue: OptionValue?, _ type: String?, _ aliases: [String]? = nil,
+  package func defineOption(_ name: String, _ defaultValue: OptionValue?, _ type: String?, _ aliases: [String]? = nil,
                            _ callback: ((OptionValue?, Editor?) -> OptionValue?)? = nil) {
     precondition(defaultValue != nil || callback != nil, "defaultValue is required unless callback is provided")
     let option = VimOption(type: type ?? "string", defaultValue: defaultValue, callback: callback)
@@ -103,7 +103,7 @@ extension Vim {
   }
 
   @discardableResult
-  func setOption(_ name: String, _ valueIn: OptionValue?, _ cm: Editor? = nil, _ cfg: OptionScope? = nil) -> OptionValue? {
+  package func setOption(_ name: String, _ valueIn: OptionValue?, _ cm: Editor? = nil, _ cfg: OptionScope? = nil) -> OptionValue? {
     guard let option = options[name] else { return .error("Unknown option: " + name) }
     let scope = cfg?.scope
     var value = valueIn
@@ -124,7 +124,7 @@ extension Vim {
     return nil
   }
 
-  func getOption(_ name: String, _ cm: Editor? = nil, _ cfg: OptionScope? = nil) -> OptionValue? {
+  package func getOption(_ name: String, _ cm: Editor? = nil, _ cfg: OptionScope? = nil) -> OptionValue? {
     guard let option = options[name] else { return .error("Unknown option: " + name) }
     let scope = cfg?.scope
     if let callback = option.callback {
@@ -138,26 +138,26 @@ extension Vim {
   }
 
   @discardableResult
-  func maybeInitVimState(_ cm: Editor) -> VimState {
+  package func maybeInitVimState(_ cm: Editor) -> VimState {
     if cm.state.vim == nil { cm.state.vim = VimState() }
     return cm.state.vim!
   }
 
-  func resetVimGlobalState() {
+  package func resetVimGlobalState() {
     vimGlobalState = VimGlobalState(self)
     for (_, option) in options { option.value = option.defaultValue }
   }
 
   /* ---------- the API (vimApi) ---------- */
 
-  func getRegisterController() -> RegisterController { vimGlobalState.registerController }
-  func map(_ lhs: String, _ rhs: String, _ ctx: String?) { exCommandDispatcher.map(lhs, rhs, ctx) }
+  package func getRegisterController() -> RegisterController { vimGlobalState.registerController }
+  package func map(_ lhs: String, _ rhs: String, _ ctx: String?) { exCommandDispatcher.map(lhs, rhs, ctx) }
   @discardableResult
-  func unmap(_ lhs: String, _ ctx: String?) -> Bool? { exCommandDispatcher.unmap(lhs, ctx) }
+  package func unmap(_ lhs: String, _ ctx: String?) -> Bool? { exCommandDispatcher.unmap(lhs, ctx) }
   /// Will not map to key maps that are not in the default key map.
-  func noremap(_ lhs: String, _ rhs: String, _ ctx: String?) { exCommandDispatcher.map(lhs, rhs, ctx, true) }
+  package func noremap(_ lhs: String, _ rhs: String, _ ctx: String?) { exCommandDispatcher.map(lhs, rhs, ctx, true) }
   /// nil clears every context.
-  func mapclear(_ ctx: String? = nil) {
+  package func mapclear(_ ctx: String? = nil) {
     /* fewer than the defaults once a default is unmapped: slice's negative index counts from the end, where a Swift
        range below 0 would trap */
     let actualLength = defaultKeymap.count, origLength = defaultKeymapLength
@@ -177,7 +177,7 @@ extension Vim {
       }
     }
   }
-  func defineEx(_ name: String, _ prefixIn: String?, _ fn: @escaping ExFn) {
+  package func defineEx(_ name: String, _ prefixIn: String?, _ fn: @escaping ExFn) {
     var prefix = prefixIn ?? ""
     if prefix.isEmpty { prefix = name }
     else if name.indexOf(prefix) != 0 {
@@ -188,7 +188,7 @@ extension Vim {
     exCommandDispatcher.commandMap_[prefix] = ExCommandDefinition(name: name, shortName: prefix, type: "api")
   }
   @discardableResult
-  func handleKey(_ cm: Editor, _ key: String, _ origin: String? = nil) -> Bool? {
+  package func handleKey(_ cm: Editor, _ key: String, _ origin: String? = nil) -> Bool? {
     /* a macro replaying itself (qa@aq@a), mappings mapped to each other: vim.js goes on until JavaScript's stack
        overflows and the RangeError unwinds every level, where Swift would crash */
     if unwindingKeys { return true }
@@ -199,7 +199,7 @@ extension Vim {
   }
 
   /// nil when no key matched; else a function, a no-op for a partial match, which returns true.
-  func findKey(_ cm: Editor, _ key: String, _ origin: String? = nil) -> (() -> Bool?)? {
+  package func findKey(_ cm: Editor, _ key: String, _ origin: String? = nil) -> (() -> Bool?)? {
     let vim = maybeInitVimState(cm)
 
     func handleMacroRecording() -> Bool {
@@ -332,13 +332,13 @@ extension Vim {
     }
   }
 
-  func handleEx(_ cm: Editor, _ input: String) { exCommandDispatcher.processCommand(cm, input) }
+  package func handleEx(_ cm: Editor, _ input: String) { exCommandDispatcher.processCommand(cm, input) }
 
-  func defineMotion(_ name: String, _ fn: @escaping MotionFn) { motions[name] = fn }
-  func defineAction(_ name: String, _ fn: @escaping ActionFn) { actions[name] = fn }
-  func defineOperator(_ name: String, _ fn: @escaping OperatorFn) { operators[name] = fn }
+  package func defineMotion(_ name: String, _ fn: @escaping MotionFn) { motions[name] = fn }
+  package func defineAction(_ name: String, _ fn: @escaping ActionFn) { actions[name] = fn }
+  package func defineOperator(_ name: String, _ fn: @escaping OperatorFn) { operators[name] = fn }
 
-  func defineRegister(_ name: String, _ register: Register) throws {
+  package func defineRegister(_ name: String, _ register: Register) throws {
     var registers = vimGlobalState.registerController.registers
     if name.length != 1 { throw RegExpSyntaxError(message: "Register name must be 1 character") }
     if registers[name] != nil { throw RegExpSyntaxError(message: "Register already defined " + name) }
@@ -349,7 +349,7 @@ extension Vim {
 
   /* ---------- keys run for a mapping, and the prompt they type into ---------- */
 
-  func sendKeyToPrompt(_ keyIn: String) {
+  package func sendKeyToPrompt(_ keyIn: String) {
     guard let prompt = virtualPrompt else { preconditionFailure("No prompt to send key to") }
     var key = keyIn
     func close(_ value: String?) {
@@ -383,7 +383,7 @@ extension Vim {
     }
   }
 
-  func doKeyToKey(_ cm: Editor, _ keys: String, _ fromKey: KeyToKeySource? = nil) {
+  package func doKeyToKey(_ cm: Editor, _ keys: String, _ fromKey: KeyToKeySource? = nil) {
     let noremapBefore = noremap
     if let fromKey {
       if keyToKeyStack.contains(where: { $0 === fromKey }) { return }
@@ -444,9 +444,9 @@ extension Vim {
     }
     return map
   }()
-  var vimToCmKeyMap: [String: String] { Vim.vimToCmKeyMapStatic }
+  package var vimToCmKeyMap: [String: String] { Vim.vimToCmKeyMapStatic }
 
-  func vimKeyFromEvent(_ e: KeyEvent, _ vim: VimState? = nil) -> String? {
+  package func vimKeyFromEvent(_ e: KeyEvent, _ vim: VimState? = nil) -> String? {
     var key = e.key
     if Vim.ignoredKeys.contains(key) { return nil }
     if key.length > 1 && key.charAt(0) == "n" { key = key.replace("Numpad", "") }
@@ -482,13 +482,13 @@ extension Vim {
 
   /* ---------- langmaps ---------- */
 
-  func updateLangmap(_ langmapString: String, _ remapCtrl: Bool? = nil) {
+  package func updateLangmap(_ langmapString: String, _ remapCtrl: Bool? = nil) {
     if langmap.string != langmapString { langmap = parseLangmap(langmapString) }
     langmap.remapCtrl = remapCtrl
   }
 
   /// :help langmap's format: parts separated with commas, each pairs ("aAbB") or "abc;ABC".
-  func parseLangmap(_ langmapString: String) -> Langmap {
+  package func parseLangmap(_ langmapString: String) -> Langmap {
     var keymap: [String: String] = [:]
     if langmapString.isEmpty { return Langmap(string: "", keymap: keymap, remapCtrl: nil) }
     func getEscaped(_ list: String) -> [String] { list.split(RegExp(lit: #"\\?(.)"#)).filter { !$0.isEmpty } }
@@ -507,7 +507,7 @@ extension Vim {
     return Langmap(string: langmapString, keymap: keymap, remapCtrl: nil)
   }
 
-  func clearInputState(_ cm: Editor, _ reason: String? = nil) {
+  package func clearInputState(_ cm: Editor, _ reason: String? = nil) {
     cm.state.vim!.inputState = InputState()
     cm.state.vim!.expectLiteralNext = false
     cm.signal("vim-command-done", reason)

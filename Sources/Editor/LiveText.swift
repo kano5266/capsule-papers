@@ -8,13 +8,13 @@ import JavaScriptCore
 /* ---------- the rules, in JavaScriptCore ---------- */
 
 /// Read from the app's Resources/live; missing, every note is its source.
-@MainActor final class LiveRules {
-  static let shared = LiveRules()
+@MainActor package final class LiveRules {
+  package static let shared = LiveRules()
   private let context = JSContext()!
-  private(set) var ready = false
+  package private(set) var ready = false
 
   /// For Notes, whose band shows the note's tags in the YAML head's place; set before a note is dressed.
-  func foldHead(_ on: Bool) { context.evaluateScript("var __liveFoldHead = \(on);") }
+  package func foldHead(_ on: Bool) { context.evaluateScript("var __liveFoldHead = \(on);") }
 
   private init() {
     context.exceptionHandler = { _, e in FileHandle.standardError.write("live: \(e?.toString() ?? "?")\n".data(using: .utf8)!) }
@@ -48,25 +48,25 @@ import JavaScriptCore
   }
 
   /// Empty where Prism or the language is missing.
-  func tokens(_ code: String, _ lang: String) -> [(String, String?)] {
+  package func tokens(_ code: String, _ lang: String) -> [(String, String?)] {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let json = live.invokeMethod("tokens", withArguments: [code, lang.lowercased()])?.toString(),
           let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[Any]] else { return [] }
     return list.compactMap { e in (e.first as? String).map { ($0, e.count > 1 ? e[1] as? String : nil) } }
   }
 
-  struct Deco: Decodable {
-    let from: Int, to: Int, kind: String, cls: String?, block: Bool, style: String?, tone: String?
-    let widget: Widget?
-    struct Widget: Decodable {
-      let type: String; let tex: String?; let mark: String?; let depth: Int?; let n: Int?; let done: Bool?; let obj: String?; let src: String?
-      let text: String?; let lang: String?; let alt: String?; let height: String?; let raw: String?   /* an object's: a listing's, a picture's, its own lines */
-      let keys: [String]?   /* a citation's */
+  package struct Deco: Decodable {
+    package let from: Int, to: Int, kind: String, cls: String?, block: Bool, style: String?, tone: String?
+    package let widget: Widget?
+    package struct Widget: Decodable {
+      package let type: String; package let tex: String?; package let mark: String?; package let depth: Int?; package let n: Int?; package let done: Bool?; package let obj: String?; package let src: String?
+      package let text: String?; package let lang: String?; package let alt: String?; package let height: String?; package let raw: String?   /* an object's: a listing's, a picture's, its own lines */
+      package let keys: [String]?   /* a citation's */
     }
-    var classes: [String] { (cls ?? "").split(separator: " ").map(String.init) }
+    package var classes: [String] { (cls ?? "").split(separator: " ").map(String.init) }
   }
 
-  func decorate(_ view: Int, _ text: String, _ selection: NSRange) -> [Deco] {
+  package func decorate(_ view: Int, _ text: String, _ selection: NSRange) -> [Deco] {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let json = live.invokeMethod("decorate", withArguments: [view, text, selection.location, NSMaxRange(selection)])?.toString() else { return [] }
     return (try? JSONDecoder().decode([Deco].self, from: Data(json.utf8))) ?? []
@@ -74,8 +74,8 @@ import JavaScriptCore
 
   /// The rules keep the text they were last given and apply the edit to it, so only the edit crosses, not the whole
   /// note. `edit`: from, to in the old text, to in the new; nil when what they keep is not this text.
-  struct Updated: Decodable { let edit: [Int]; let spans: [[Int]]; let decos: [Deco] }
-  func update(_ view: Int, _ text: NSString, _ selection: NSRange, edited: (from: Int, to: Int, delta: Int)) -> (edit: (from: Int, oldTo: Int, newTo: Int), spans: [NSRange], decos: [Deco])? {
+  package struct Updated: Decodable { package let edit: [Int]; package let spans: [[Int]]; package let decos: [Deco] }
+  package func update(_ view: Int, _ text: NSString, _ selection: NSRange, edited: (from: Int, to: Int, delta: Int)) -> (edit: (from: Int, oldTo: Int, newTo: Int), spans: [NSRange], decos: [Deco])? {
     guard edited.from >= 0, edited.to >= edited.from, edited.to <= text.length else { return nil }
     let inserted = text.substring(with: NSRange(location: edited.from, length: edited.to - edited.from))
     let lines = text.lineRange(for: NSRange(location: edited.from, length: edited.to - edited.from))
@@ -87,8 +87,8 @@ import JavaScriptCore
   }
 
   /// The text is the one the rules were last given or brought to, not handed over again: its length checks it.
-  struct Restyled: Decodable { let spans: [[Int]]; let decos: [Deco] }
-  func restyle(_ view: Int, length: Int, from was: NSRange, to now: NSRange) -> (spans: [NSRange], decos: [Deco])? {
+  package struct Restyled: Decodable { package let spans: [[Int]]; package let decos: [Deco] }
+  package func restyle(_ view: Int, length: Int, from was: NSRange, to now: NSRange) -> (spans: [NSRange], decos: [Deco])? {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let json = live.invokeMethod("restyle", withArguments: [view, length, was.location, NSMaxRange(was), now.location, NSMaxRange(now)])?.toString(),
           let r = try? JSONDecoder().decode(Restyled.self, from: Data(json.utf8)) else { return nil }
@@ -96,13 +96,13 @@ import JavaScriptCore
   }
 
   /// Its text kept and read by the rules, nothing dressed yet.
-  func begin(_ view: Int, _ text: String, _ selection: NSRange) -> Bool {
+  package func begin(_ view: Int, _ text: String, _ selection: NSRange) -> Bool {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let ok = live.invokeMethod("begin", withArguments: [view, text, selection.location, NSMaxRange(selection)]) else { return false }
     return ok.toBool()
   }
   /// Widened to whole paragraphs and objects; nil when the text the rules keep is not this one.
-  func part(_ view: Int, length: Int, _ selection: NSRange, from: Int, to: Int) -> (spans: [NSRange], decos: [Deco])? {
+  package func part(_ view: Int, length: Int, _ selection: NSRange, from: Int, to: Int) -> (spans: [NSRange], decos: [Deco])? {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let json = live.invokeMethod("part", withArguments: [view, length, selection.location, NSMaxRange(selection), from, to])?.toString(),
           let r = try? JSONDecoder().decode(Restyled.self, from: Data(json.utf8)) else { return nil }
@@ -111,7 +111,7 @@ import JavaScriptCore
 
   /// The rules' context, for another reader of their language: a script of the app's own in Resources/live evaluated in
   /// it once; nil when the rules or the script are missing.
-  func context(with script: String) -> JSContext? {
+  package func context(with script: String) -> JSContext? {
     guard ready else { return nil }
     if let loaded = scripts[script] { return loaded ? context : nil }
     guard let url = Bundle.main.url(forResource: script, withExtension: "js", subdirectory: "live"),
@@ -121,83 +121,86 @@ import JavaScriptCore
     return context
   }
   private var scripts: [String: Bool] = [:]
-  func keptText(_ view: Int) -> String? {
+  package func keptText(_ view: Int) -> String? {
     guard ready, let live = context.objectForKeyedSubscript("__live"), let t = live.invokeMethod("text", withArguments: [view]), t.isString else { return nil }
     return t.toString()
   }
 
   /// Each view's text and parse kept apart in the rules (live-host.js) by an id of the view's.
   private var lastView = 0
-  func newView() -> Int { lastView += 1; return lastView }
-  func release(_ view: Int) { _ = context.objectForKeyedSubscript("__live")?.invokeMethod("release", withArguments: [view]) }
+  package func newView() -> Int { lastView += 1; return lastView }
+  package func release(_ view: Int) { _ = context.objectForKeyedSubscript("__live")?.invokeMethod("release", withArguments: [view]) }
 }
 
 /* ---------- the look ---------- */
 
 /// By default Papers' note as it reads (NoteText).
-struct LiveStyle {
-  var body = NSFont.preferredFont(forTextStyle: .body)
-  var headings: [NSFont] = [NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .title2).pointSize, weight: .semibold),
+package struct LiveStyle {
+  package init() {}
+  package var body = NSFont.preferredFont(forTextStyle: .body)
+  package var headings: [NSFont] = [NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .title2).pointSize, weight: .semibold),
                             NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold),
                             NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .headline).pointSize, weight: .semibold)]
-  var code = NSFont.monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
-  var ink = NSColor.labelColor, faint = NSColor.secondaryLabelColor, markup = NSColor.tertiaryLabelColor
-  var link = NSColor.linkColor
-  var highlight = NSColor(srgbRed: 250 / 255, green: 214 / 255, blue: 60 / 255, alpha: 0.45)   /* the highlighter's yellow */
+  package var code = NSFont.monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+  package var ink = NSColor.labelColor, faint = NSColor.secondaryLabelColor, markup = NSColor.tertiaryLabelColor
+  package var link = NSColor.linkColor
+  package var highlight = NSColor(srgbRed: 250 / 255, green: 214 / 255, blue: 60 / 255, alpha: 0.45)   /* the highlighter's yellow */
   /* the language's tones (==words=={tone=pink}); amber, or a tone not here, is the yellow */
-  var tones: [String: NSColor] = ["pink": NSColor.systemPink.withAlphaComponent(0.3), "green": NSColor.systemGreen.withAlphaComponent(0.3),
+  package var tones: [String: NSColor] = ["pink": NSColor.systemPink.withAlphaComponent(0.3), "green": NSColor.systemGreen.withAlphaComponent(0.3),
                                   "cyan": NSColor.systemCyan.withAlphaComponent(0.3), "lavender": NSColor.systemPurple.withAlphaComponent(0.25),
                                   "sky": NSColor.systemBlue.withAlphaComponent(0.22)]
   /* code's, a listing's, a table's: as SwiftUI's .quaternary.opacity(0.6) */
-  var ground = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 0, alpha: 0.06) }
-  var quoteBar = NSColor.quaternaryLabelColor
-  var indent: CGFloat = 16          /* a list's level */
-  var mark: CGFloat = 18            /* a list item's mark: its bullet, number or box, and the room after it */
-  var quote: CGFloat = 10
-  var blank: CGFloat = 6            /* a blank line: the room between two things */
-  var aboveHeading: [CGFloat] = [2, 10, 10]
-  var lineSpacing: CGFloat = 2
-  var roundTasks = false
-  var bullet = NSColor.secondaryLabelColor
-  var quoteFont: NSFont? = nil, quoteInk: NSColor? = nil
-  var underlineLinks = true
-  var radius: CGFloat = 8
-  var columnRules = true
+  package var ground = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 0, alpha: 0.06) }
+  package var quoteBar = NSColor.quaternaryLabelColor
+  package var indent: CGFloat = 16          /* a list's level */
+  package var mark: CGFloat = 18            /* a list item's mark: its bullet, number or box, and the room after it */
+  package var quote: CGFloat = 10
+  package var blank: CGFloat = 6            /* a blank line: the room between two things */
+  package var aboveHeading: [CGFloat] = [2, 10, 10]
+  package var lineSpacing: CGFloat = 2
+  package var roundTasks = false
+  package var bullet = NSColor.secondaryLabelColor
+  package var quoteFont: NSFont? = nil, quoteInk: NSColor? = nil
+  package var underlineLinks = true
+  package var radius: CGFloat = 8
+  /// A picture's corners: a figure's and one in the words.
+  package var pictureRadius: CGFloat = 0
+  package var columnRules = true
   /// No frame and no fill: a line under the head, hairlines between rows.
-  var openTables = false
+  package var openTables = false
   /// nil: the body's.
-  var tableFont: NSFont? = nil
+  package var tableFont: NSFont? = nil
   /* a listing's: nil fill the ground; `codeLine` a share of the code's size, nil the font's own */
-  var codeGround: NSColor? = nil
-  var codePad = NSSize(width: 12, height: 12)
-  var codeLine: CGFloat? = nil
-  var cellPad = NSSize(width: 9, height: 5)
+  package var codeGround: NSColor? = nil
+  package var codePad = NSSize(width: 12, height: 12)
+  package var codeLine: CGFloat? = nil
+  package var cellPad = NSSize(width: 9, height: 5)
   /// A column of at most this width, centred; nil: the view's width.
-  var column: CGFloat? = nil
+  package var column: CGFloat? = nil
 
-  func heading(_ level: Int) -> NSFont { headings[min(max(level, 1), headings.count) - 1] }
+  package func heading(_ level: Int) -> NSFont { headings[min(max(level, 1), headings.count) - 1] }
 }
 
 /* ---------- the view ---------- */
 
 extension NSAttributedString.Key {
-  static let liveHidden = NSAttributedString.Key("plain.live.hidden")   /* markup not shown */
-  static let liveWidget = NSAttributedString.Key("plain.live.widget")   /* a widget's place: its first character */
+  package static let liveHidden = NSAttributedString.Key("plain.live.hidden")   /* markup not shown */
+  package static let liveWidget = NSAttributedString.Key("plain.live.widget")   /* a widget's place: its first character */
 }
 
-class LiveTextView: AnchoredTextView {
-  let rulesView = LiveRules.shared.newView()
+open class LiveTextView: AnchoredTextView {
+  package let rulesView = LiveRules.shared.newView()
   deinit { let id = rulesView; DispatchQueue.main.async { LiveRules.shared.release(id) } }
   /* TextKit 1, non-contiguous: on five notes a keystroke 0.5 to 1 ms cheaper than on TextKit 2, and a long note opened
      2.5 times sooner, TextKit 2 laying it out whole. A subclass returning true runs on TextKit 2 */
-  override class var usesTextKit2: Bool { false }
-  var style = LiveStyle() { didSet { relive() } }
-  var isLive = true { didSet { if isLive != oldValue { relive() } } }
+  open override class var usesTextKit2: Bool { false }
+  package var style = LiveStyle() { didSet { relive() } }
+  open var isLive = true { didSet { if isLive != oldValue { relive() } } }
   /// (TeX, size, display) to an image (a template, drawn in the ink) and its depth below the baseline. Unset: a formula
   /// stays its source.
-  var math: ((String, CGFloat, Bool) -> (NSImage, CGFloat)?)?
+  package var math: ((String, CGFloat, Bool) -> (NSImage, CGFloat)?)?
   /// A paper's label for a key ("König et al. 2025"), nil for a key no paper has. Unset: a citation stays as written.
-  var cite: ((String) -> String?)?
+  package var cite: ((String) -> String?)?
 
   private struct Drawn {
     let widget: LiveRules.Deco.Widget; let size: NSSize; let depth: CGFloat; let image: NSImage?
@@ -209,10 +212,10 @@ class LiveTextView: AnchoredTextView {
   private var shownBlocks: [Int: NSRect] = [:]   /* by its first character: kept across draws of a part of the view */
   private var hovered: Int? = nil, copied: Int? = nil
   /// The note's own folder; nil: a picture is its source.
-  var base: URL?
+  package var base: URL?
   /// The link to write, or nil (refused: the note not yet saved). Unset: a picture is pasted and dropped as the text
   /// view does.
-  var keepPicture: ((PictureIn) -> String?)? { didSet { registerForDraggedTypes([.fileURL, .png, .tiff, .string]) } }
+  package var keepPicture: ((PictureIn) -> String?)? { didSet { registerForDraggedTypes([.fileURL, .png, .tiff, .string]) } }
   private var grounds: [NSRange] = []
   private var rules: [NSRange] = []                   /* the --- pause's lines */
   private var quotes: [NSRange] = []
@@ -224,9 +227,9 @@ class LiveTextView: AnchoredTextView {
      longer the text is than then */
   private var edited: (from: Int, to: Int, delta: Int)?
 
-  override init(frame: NSRect) { super.init(frame: frame); setUpLive() }
-  override init(frame: NSRect, textContainer: NSTextContainer?) { super.init(frame: frame, textContainer: textContainer); setUpLive() }
-  required init?(coder: NSCoder) { fatalError("made in code") }
+  package override init(frame: NSRect) { super.init(frame: frame); setUpLive() }
+  package override init(frame: NSRect, textContainer: NSTextContainer?) { super.init(frame: frame, textContainer: textContainer); setUpLive() }
+  public required init?(coder: NSCoder) { fatalError("made in code") }
   private func setUpLive() {
     /* with contiguous layout an edit laid out again the glyphs of everything after it, 8 to 29 ms for one character on
        a long note (docs/LIVE-VIEW-STUDY.md) */
@@ -237,12 +240,12 @@ class LiveTextView: AnchoredTextView {
 
   private var laidWidth: CGFloat = 0, widthWork: DispatchWorkItem?
   /// The text's room at the sides when it is a column (style.column): the view's own inset otherwise.
-  var sideInset: CGFloat = 21
+  package var sideInset: CGFloat = 21
   /* a column keeps its own width, the right side taking the odd point: taken from two sides rounded to whole points it
      went from the column less one to the column plus one every two points a card grew, a line at the edge folding and
      back. The container's tracking stays off while it holds one, since any inset set, even its height, tracks it again */
   private var holdsColumn = false
-  func placeColumn() {
+  package func placeColumn() {
     guard isLive, let c = textContainer else { return }
     guard let column = style.column else {
       if holdsColumn { holdsColumn = false; c.widthTracksTextView = true }
@@ -258,7 +261,7 @@ class LiveTextView: AnchoredTextView {
   /* the text told its width only once the column is placed: following the view's width first, every frame of a card's
      slide laid the whole note out twice. The objects drawn again a moment after the last change of width: a whole note
      restyled a frame stalled Notes' sidebar slide */
-  override func setFrameSize(_ s: NSSize) {
+  open override func setFrameSize(_ s: NSSize) {
     let tracks = textContainer?.widthTracksTextView == true
     if tracks { textContainer?.widthTracksTextView = false }
     super.setFrameSize(s)
@@ -279,14 +282,14 @@ class LiveTextView: AnchoredTextView {
   }
 
   /// The note's source as the app paints it when it is not written live.
-  func paintSource(_ storage: NSTextStorage) {
+  open func paintSource(_ storage: NSTextStorage) {
     storage.setAttributes([.font: style.body, .foregroundColor: style.ink], range: NSRange(location: 0, length: storage.length))
   }
 
   /* the rules run at once for a selection, so that a mark the cursor reaches is shown before it is drawn; a turn later
      for an edit. A keystroke is an edit and then the caret it moves, and the selection's run dresses the edit too, so
      the edit's queued run is let go */
-  override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+  open override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
     super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
     /* nothing restyled while an input method composes (Japanese): a restyle sets every attribute of its lines anew, the
        marked text's underline with them, and moves what the input method holds */
@@ -295,7 +298,7 @@ class LiveTextView: AnchoredTextView {
     queued = false
     redress()
   }
-  override func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
+  open override func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
     super.textStorage(storage, didProcessEditing: mask, range: range, changeInLength: delta)
     if mask.contains(.editedCharacters) {
       edits += 1
@@ -316,7 +319,7 @@ class LiveTextView: AnchoredTextView {
     }
   }
   /* a composition accepted as it stands ends with no edit of its own */
-  override func unmarkText() {
+  public override func unmarkText() {
     super.unmarkText()
     if isLive && !applying && dressedEdits != edits { queued = false; redress() }
   }
@@ -338,7 +341,7 @@ class LiveTextView: AnchoredTextView {
 
   /// The text system moves the selection in the middle of a replacement, where a restyle would dress the whole note
   /// before the caller dresses it again: the replacement is made with restyling held.
-  func setText(_ text: String) {
+  package func setText(_ text: String) {
     applying = true
     /* put in plain at once: put in and then set plain, the fonts were fixed twice and the view resized twice, the text
        view laying out the screen's plain text at each (a long note reopened in 53 ms, 27 of them these) */
@@ -362,10 +365,10 @@ class LiveTextView: AnchoredTextView {
   private var putPlain = false         /* and put in with its attributes plain already */
   private var dressLink: CADisplayLink?
   private var quiet = false   /* the text view, resized by a part, does not scroll to the caret */
-  override func scrollRangeToVisible(_ range: NSRange) { if !quiet { super.scrollRangeToVisible(range) } }
-  var dressing: Bool { !undressed.isEmpty }
+  public override func scrollRangeToVisible(_ range: NSRange) { if !quiet { super.scrollRangeToVisible(range) } }
+  package var dressing: Bool { !undressed.isEmpty }
 
-  func relive() {
+  open func relive() {
     guard let ts = textStorage, !applying else { return }
     let all = NSRange(location: 0, length: ts.length)
     /* edited since its dressing, what is kept by place (the objects drawn, the grounds) is not this text's */
@@ -421,7 +424,7 @@ class LiveTextView: AnchoredTextView {
     }
     if undressed.isEmpty { stopDressing() }
   }
-  override func viewWillDraw() {
+  public override func viewWillDraw() {
     if firstScreen && placed && !applying { dressFirstScreen() }
     super.viewWillDraw()   /* then the lines in view held where they were (Anchor.swift) */
   }
@@ -505,7 +508,7 @@ class LiveTextView: AnchoredTextView {
     wholeWork = work
     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
   }
-  func finishDressing() {
+  package func finishDressing() {
     quiet = true
     defer { quiet = false }
     while let run = undressed.rangeView.first, isLive, dressedLive {
@@ -516,7 +519,7 @@ class LiveTextView: AnchoredTextView {
     undressed = IndexSet(); firstScreen = false
     stopDressing()
   }
-  override func viewDidMoveToWindow() {
+  public override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     /* the frames counted by the window's display; none out of a window */
     stopDressing()
@@ -547,7 +550,7 @@ class LiveTextView: AnchoredTextView {
   }
   /// `edited` as `textStorage(_:didProcessEditing:)` keeps it; false when only the whole text can be painted again
   /// (paintSource).
-  func repaintSource(_ storage: NSTextStorage, edited: (from: Int, to: Int, delta: Int)) -> Bool { false }
+  open func repaintSource(_ storage: NSTextStorage, edited: (from: Int, to: Int, delta: Int)) -> Bool { false }
   /// False when the rules cannot say; the whole note is dressed then.
   private func update() -> Bool {
     /* the whole text replaced differs everywhere: dressed whole, not compared line by line */
@@ -629,9 +632,9 @@ class LiveTextView: AnchoredTextView {
 
   /// What this view draws beside the text (a listing's ground, 4 left of it; a ground's corners, 2 above and below)
   /// lies outside the text's own width, where the text system marks nothing.
-  func redrawArea(_ r: NSRect) -> NSRect { isLive ? NSRect(x: 0, y: r.minY - 4, width: bounds.width, height: r.height + 8) : r }
-  override func setNeedsDisplay(_ r: NSRect, avoidAdditionalLayout flag: Bool) { super.setNeedsDisplay(redrawArea(r), avoidAdditionalLayout: flag) }
-  var dressedSummary: String {
+  package func redrawArea(_ r: NSRect) -> NSRect { isLive ? NSRect(x: 0, y: r.minY - 4, width: bounds.width, height: r.height + 8) : r }
+  open override func setNeedsDisplay(_ r: NSRect, avoidAdditionalLayout flag: Bool) { super.setNeedsDisplay(redrawArea(r), avoidAdditionalLayout: flag) }
+  package var dressedSummary: String {
     let w = widgets.keys.sorted().map { k in "\(k):\(widgets[k]!.widget.type)\(widgets[k]!.widget.mark ?? "")\(widgets[k]!.widget.n ?? 0)\(widgets[k]!.widget.done == true)" }
     let b = blocks.map { "\($0.range)" }.sorted(), c = codes.keys.sorted().map(String.init)
     func ranges(_ a: [NSRange]) -> String { a.map { "\($0.location)+\($0.length)" }.sorted().joined(separator: " ") }
@@ -744,6 +747,14 @@ class LiveTextView: AnchoredTextView {
       case "MathWidget":
         guard let tex = w.tex, let (img, depth) = math?(tex, size(d.from), false) else { continue }
         place(ts, r, Drawn(widget: w, size: img.size, depth: depth, image: img))
+      case "PictureWidget":
+        let width = max(80, (textContainer?.size.width ?? 400) - (textContainer?.lineFragmentPadding ?? 5) * 2 - 4)
+        guard let img = picture(w.src, width) else { ts.addAttribute(.font, value: style.code, range: r); grounds.append(r); continue }
+        /* below the baseline as the font's descender is below its ascender, so the line the font is grown to is no
+           taller than the picture */
+        let font = ts.attribute(.font, at: d.from, effectiveRange: nil) as? NSFont ?? style.body
+        let depth = font.descender < 0 && font.ascender > 0 ? img.size.height * -font.descender / (font.ascender - font.descender) : 0
+        place(ts, r, Drawn(widget: w, size: img.size, depth: depth, image: img))
       case "CiteWidget":
         guard let cite, let keys = w.keys, !keys.isEmpty else { continue }
         let font = ts.attribute(.font, at: d.from, effectiveRange: nil) as? NSFont ?? style.body
@@ -769,7 +780,7 @@ class LiveTextView: AnchoredTextView {
   /* markup not shown, kept in the text: a tenth of a point in no colour, each character kerned back by its share of the
      run's width (after nodes-app/swift-markdown-engine: a kern applies to every character). By attributes alone:
      TextKit 2 has none of TextKit 1's glyph hooks */
-  static let hiddenFont = NSFont.systemFont(ofSize: 0.1)
+  package static let hiddenFont = NSFont.systemFont(ofSize: 0.1)
   /* made once: a dictionary the text storage has seen is merged faster than a new one (a whole restyle spent a third of
      its time on new ones) */
   private var hiddenAttributes: [String: (attributes: [NSAttributedString.Key: Any], width: CGFloat)] = [:]
@@ -1078,13 +1089,32 @@ class LiveTextView: AnchoredTextView {
     guard let src, !src.isEmpty, !src.contains("://") else { return nil }
     let path = src.removingPercentEncoding ?? src
     let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : base.map { $0.appendingPathComponent(path) }
-    guard let url, let image = NSImage(contentsOf: url), image.size.width > 0 else { return nil }
+    guard let url else { return nil }
+    let scale = window?.backingScaleFactor ?? 2
+    let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, key = "\(url.path)|\(width)|\(scale)|\(style.pictureRadius)"
+    if let kept = pictures[key], kept.date == date { return kept.image }
+    guard let image = NSImage(contentsOf: url), image.size.width > 0, let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
     let k = min(1, width / image.size.width)
-    let shown = NSImage(size: NSSize(width: (image.size.width * k).rounded(), height: (image.size.height * k).rounded()), flipped: false) { r in
-      image.draw(in: r); return true
+    let size = NSSize(width: (image.size.width * k).rounded(), height: (image.size.height * k).rounded())
+    func context(_ space: CGColorSpace) -> CGContext? {
+      CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
+    /* in the picture's own space (a screenshot's Display P3) when a context of 8 bits takes it */
+    guard let c = cg.colorSpace.flatMap({ $0.model == .rgb ? context($0) : nil }) ?? context(CGColorSpace(name: CGColorSpace.sRGB)!) else { return nil }
+    c.interpolationQuality = .high
+    let all = CGRect(x: 0, y: 0, width: c.width, height: c.height), corner = min(style.pictureRadius * scale, all.width / 2, all.height / 2)   /* CGPath refuses a corner past half a side */
+    if corner > 0 { c.addPath(CGPath(roundedRect: all, cornerWidth: corner, cornerHeight: corner, transform: nil)); c.clip() }
+    c.draw(cg, in: all)
+    guard let made = c.makeImage() else { return nil }
+    let shown = NSImage(cgImage: made, size: size)
+    if pictures.count > 200 { pictures.removeAll() }
+    pictures[key] = (date, shown)
     return shown
   }
+  /* made once at the size shown: a picture in a paragraph is made again with each keystroke in it, and one drawn from
+     its file's own size is scaled again at every draw (15 ms a keystroke on a note of screenshots, against 0.6) */
+  private var pictures: [String: (date: Date?, image: NSImage)] = [:]
 
 
   /* ---------- drawn: the grounds under the text, the widgets and the rules over it ---------- */
@@ -1145,7 +1175,7 @@ class LiveTextView: AnchoredTextView {
   }
   private func meets(_ r: NSRange, _ part: NSRange) -> Bool { r.location <= NSMaxRange(part) && NSMaxRange(r) >= part.location }
 
-  override func drawBackground(in rect: NSRect) {
+  open override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
     guard isLive, let tc = textContainer else { return }
     let o = textContainerOrigin, part = shown(in: rect)
@@ -1161,7 +1191,7 @@ class LiveTextView: AnchoredTextView {
     }
   }
 
-  override func draw(_ dirty: NSRect) {
+  public override func draw(_ dirty: NSRect) {
     super.draw(dirty)
     guard isLive, let tc = textContainer else { return }
     let o = textContainerOrigin, part = shown(in: dirty)
@@ -1258,9 +1288,9 @@ class LiveTextView: AnchoredTextView {
   }
 
   /* a match in a table or a listing is where the picture draws it, not at the object's folded lines */
-  override func paintsMark(_ r: NSRange) -> Bool { !isLive || !blocks.contains { NSIntersectionRange($0.range, r).length > 0 } }
+  package override func paintsMark(_ r: NSRange) -> Bool { !isLive || !blocks.contains { NSIntersectionRange($0.range, r).length > 0 } }
 
-  override func revealBox(_ range: NSRange) -> NSRect {
+  package override func revealBox(_ range: NSRange) -> NSRect {
     if isLive, let b = blocks.first(where: { NSLocationInRange(range.location, $0.range) }), let f = b.found, let offset = f.offset,
        let line = place(of: b.range.location)?.box, let tc = textContainer,
        let inside = f.rect?(NSRange(location: range.location - b.range.location - offset, length: range.length)) {
@@ -1271,7 +1301,7 @@ class LiveTextView: AnchoredTextView {
     return super.revealBox(range)
   }
 
-  override func didMark() {
+  package override func didMark() {
     var changed = false
     let now = markedPlace
     for b in blocks {
@@ -1297,11 +1327,11 @@ class LiveTextView: AnchoredTextView {
 
   /* ---------- the writing helpers (Writing.swift) ---------- while typing, a change is made as typing makes one, one
      undo step with the rest of the insert; else one undo step of its own */
-  override func keyDown(with event: NSEvent) {
+  open override func keyDown(with event: NSEvent) {
     if writingKey(event) { return }
     super.keyDown(with: event)
   }
-  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+  open override func performKeyEquivalent(with event: NSEvent) -> Bool {
     if window?.firstResponder === self, event.type == .keyDown, writingKey(event) { return true }
     return super.performKeyEquivalent(with: event)
   }
@@ -1338,19 +1368,24 @@ class LiveTextView: AnchoredTextView {
   }
 
   /* ---------- a picture pasted or dropped (Pictures.swift) ---------- */
-  override func paste(_ sender: Any?) {
-    if insertPictures(from: .general, at: nil) { return }
+  public override func paste(_ sender: Any?) {
+    if insertPictures(from: Self.pasteboard, at: nil) { return }
     super.paste(sender)
   }
+  /* a plain text view enables Paste only for a type it reads itself, which a picture's data (a screenshot) is not */
+  public override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+    if item.action == #selector(paste(_:)), isEditable, keepPicture != nil, !Pictures.read(Self.pasteboard).isEmpty { return true }
+    return super.validateUserInterfaceItem(item)
+  }
   private func dropsPictures(_ s: NSDraggingInfo) -> Bool { keepPicture != nil && !Pictures.read(s.draggingPasteboard).isEmpty }
-  override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { dropsPictures(s) ? .copy : super.draggingEntered(s) }
-  override func draggingUpdated(_ s: NSDraggingInfo) -> NSDragOperation {
+  public override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { dropsPictures(s) ? .copy : super.draggingEntered(s) }
+  public override func draggingUpdated(_ s: NSDraggingInfo) -> NSDragOperation {
     guard dropsPictures(s) else { return super.draggingUpdated(s) }
     let at = characterIndexForInsertion(at: convert(s.draggingLocation, from: nil))
     setSelectedRange(NSRange(location: at, length: 0))
     return .copy
   }
-  override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
+  public override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
     if dropsPictures(s) {
       window?.makeFirstResponder(self)
       return insertPictures(from: s.draggingPasteboard, at: characterIndexForInsertion(at: convert(s.draggingLocation, from: nil)))
@@ -1359,21 +1394,21 @@ class LiveTextView: AnchoredTextView {
   }
 
   private func copyRect(_ block: NSRect) -> NSRect { NSRect(x: block.maxX - 30, y: block.minY + 20, width: 22, height: 22) }
-  override func updateTrackingAreas() {
+  public override func updateTrackingAreas() {
     super.updateTrackingAreas()
     for t in trackingAreas where t.userInfo?["live"] != nil { removeTrackingArea(t) }
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: ["live": true]))
   }
-  override func mouseMoved(with e: NSEvent) {
+  public override func mouseMoved(with e: NSEvent) {
     super.mouseMoved(with: e)
     let p = convert(e.locationInWindow, from: nil)
     let now = isLive ? shownBlocks.first(where: { $0.value.contains(p) })?.key : nil
     if now != hovered { hovered = now; needsDisplay = true }
     if let at = now, let b = shownBlocks[at], copyRect(b).contains(p) { NSCursor.pointingHand.set() }
   }
-  override func mouseExited(with e: NSEvent) { super.mouseExited(with: e); if hovered != nil { hovered = nil; needsDisplay = true } }
+  public override func mouseExited(with e: NSEvent) { super.mouseExited(with: e); if hovered != nil { hovered = nil; needsDisplay = true } }
 
-  override func mouseDown(with e: NSEvent) {
+  open override func mouseDown(with e: NSEvent) {
     let p = convert(e.locationInWindow, from: nil)
     if isLive, let b = shownBlocks.first(where: { copyRect($0.value).contains(p) }).map({ (at: $0.key, rect: $0.value) }), b.at == hovered, let code = codes[b.at] {
       NSPasteboard.general.clearContents(); NSPasteboard.general.setString(code, forType: .string)
@@ -1397,7 +1432,7 @@ class LiveTextView: AnchoredTextView {
     return true
   }
   /// In the screen's coordinates, for Click with keyboard: the accessibility tree does not hold them.
-  func taskBoxesShown() -> [(rect: NSRect, tick: () -> Void)] {
+  package func taskBoxesShown() -> [(rect: NSRect, tick: () -> Void)] {
     guard isLive, let w = window else { return [] }
     let o = textContainerOrigin, shown = visibleRect
     var out: [(rect: NSRect, tick: () -> Void)] = []
@@ -1420,24 +1455,24 @@ class LiveTextView: AnchoredTextView {
 }
 
 /* what a search found inside an object drawn in place, in the object's own text (`raw` a table's, the code a listing's) */
-final class ObjectMarks {
-  var marks: [NSRange] = [], current: NSRange?
+package final class ObjectMarks {
+  package var marks: [NSRange] = [], current: NSRange?
   /// A formula or a picture, whose source is not what is drawn: a ring around it while it holds a match.
-  let whole: Bool
-  var holds = false
+  package let whole: Bool
+  package var holds = false
   /// Set as the picture is made.
-  var rect: ((NSRange) -> NSRect?)?
+  package var rect: ((NSRange) -> NSRect?)?
   /// Where the object's text begins in its lines; nil when it is not found there, and nothing is marked in it.
-  let offset: Int?
-  init(within lines: String, _ text: String) {
+  package let offset: Int?
+  package init(within lines: String, _ text: String) {
     let r = text.isEmpty ? NSRange(location: 0, length: 0) : (lines as NSString).range(of: text)
     offset = r.location == NSNotFound ? nil : r.location
     whole = false
   }
-  init(whole: Void) { offset = nil; self.whole = true }
+  package init(whole: Void) { offset = nil; self.whole = true }
   /// `map`: each character's place in the object's text (a table's cells drop its marks); nil, the text is the object's
   /// own.
-  func marking(_ s: NSAttributedString, map: [Int]?) -> NSAttributedString {
+  package func marking(_ s: NSAttributedString, map: [Int]?) -> NSAttributedString {
     guard offset != nil, !marks.isEmpty || current != nil else { return s }
     let m = NSMutableAttributedString(attributedString: s), n = m.length
     func runs(_ r: NSRange) -> [NSRange] {

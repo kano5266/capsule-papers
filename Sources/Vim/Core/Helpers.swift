@@ -90,7 +90,7 @@ private struct SentenceIndex {
 }
 
 extension Vim {
-  func clipCursorToContent(_ cm: Editor, _ cur: Pos, _ oldCur: Pos? = nil) -> Pos {
+  package func clipCursorToContent(_ cm: Editor, _ cur: Pos, _ oldCur: Pos? = nil) -> Pos {
     let vim = cm.state.vim!
     let includeLineBreak = vim.insertMode || vim.visualMode
     let line = min(max(cm.firstLine(), cur.line), cm.lastLine())
@@ -108,16 +108,16 @@ extension Vim {
     }
     return Pos(line, ch)
   }
-  func copyArgs(_ args: Args) -> Args {
+  package func copyArgs(_ args: Args) -> Args {
     args.copy()
   }
-  func offsetCursor(_ cur: Pos, _ offsetLine: Int, _ offsetCh: Int) -> Pos {
+  package func offsetCursor(_ cur: Pos, _ offsetLine: Int, _ offsetCh: Int) -> Pos {
     Pos(cur.line + offsetLine, cur.ch + offsetCh)
   }
-  func offsetCursor(_ cur: Pos, _ offset: Pos) -> Pos {
+  package func offsetCursor(_ cur: Pos, _ offset: Pos) -> Pos {
     Pos(cur.line + offset.line, cur.ch + offset.ch)
   }
-  func commandMatches(_ keys: String, _ keyMap: [KeyCommand], _ context: String, _ inputState: InputState) -> (partial: [KeyCommand], full: [KeyCommand]) {
+  package func commandMatches(_ keys: String, _ keyMap: [KeyCommand], _ context: String, _ inputState: InputState) -> (partial: [KeyCommand], full: [KeyCommand]) {
     // a partial match is not applied: it keeps the key buffer, the keys so far beginning a valid sequence
     var context = context
     if let op = inputState.operator, !op.isEmpty { context = "operatorPending" }
@@ -139,7 +139,7 @@ extension Vim {
     return (partial: partial, full: full)
   }
   /// "full", "partial", or nil (JavaScript's false).
-  func commandMatch(_ pressed: String, _ mapped: String) -> String? {
+  package func commandMatch(_ pressed: String, _ mapped: String) -> String? {
     let isLastCharacter = mapped.slice(-11) == "<character>"
     let isLastRegister = mapped.slice(-10) == "<register>"
     if isLastCharacter || isLastRegister {
@@ -153,7 +153,7 @@ extension Vim {
         mapped.indexOf(pressed) == 0 ? "partial" : nil
     }
   }
-  func lastChar(_ keys: String) -> String {
+  package func lastChar(_ keys: String) -> String {
     let match = RegExp(lit: #"^.*(<[^>]+>)$"#).exec(keys)
     var selectedCharacter = match != nil ? (match![1] ?? "") : keys.slice(-1)
     if selectedCharacter.length > 1 {
@@ -169,7 +169,7 @@ extension Vim {
     return selectedCharacter
   }
   /// fn returns false when it had nothing left to do. Vim's undo and redo stop there; vim.js's loop goes on.
-  func repeatFn(_ cm: Editor, _ fn: @escaping (Editor) -> Bool, _ repeat: Int) -> () -> Void {
+  package func repeatFn(_ cm: Editor, _ fn: @escaping (Editor) -> Bool, _ repeat: Int) -> () -> Void {
     return {
       var i = 0
       while i < `repeat` {
@@ -178,13 +178,13 @@ extension Vim {
       }
     }
   }
-  func copyCursor(_ cur: Pos) -> Pos {
+  package func copyCursor(_ cur: Pos) -> Pos {
     Pos(cur.line, cur.ch)
   }
-  func cursorEqual(_ cur1: Pos, _ cur2: Pos) -> Bool {
+  package func cursorEqual(_ cur1: Pos, _ cur2: Pos) -> Bool {
     cur1.ch == cur2.ch && cur1.line == cur2.line
   }
-  func cursorIsBefore(_ cur1: Pos, _ cur2: Pos) -> Bool {
+  package func cursorIsBefore(_ cur1: Pos, _ cur2: Pos) -> Bool {
     if cur1.line < cur2.line {
       return true
     }
@@ -193,33 +193,33 @@ extension Vim {
     }
     return false
   }
-  func cursorMin(_ cur1: Pos, _ cur2: Pos) -> Pos {
+  package func cursorMin(_ cur1: Pos, _ cur2: Pos) -> Pos {
     cursorIsBefore(cur1, cur2) ? cur1 : cur2
   }
-  func cursorMax(_ cur1: Pos, _ cur2: Pos) -> Pos {
+  package func cursorMax(_ cur1: Pos, _ cur2: Pos) -> Pos {
     cursorIsBefore(cur1, cur2) ? cur2 : cur1
   }
-  func cursorIsBetween(_ cur1: Pos, _ cur2: Pos, _ cur3: Pos) -> Bool {
+  package func cursorIsBetween(_ cur1: Pos, _ cur2: Pos, _ cur3: Pos) -> Bool {
     let cur1before2 = cursorIsBefore(cur1, cur2)
     let cur2before3 = cursorIsBefore(cur2, cur3)
     return cur1before2 && cur2before3
   }
-  func lineLength(_ cm: Editor, _ lineNum: Int) -> Int {
+  package func lineLength(_ cm: Editor, _ lineNum: Int) -> Int {
     cm.getLine(lineNum).length
   }
-  func trim(_ s: String) -> String {
+  package func trim(_ s: String) -> String {
     s.trim()
   }
-  func escapeRegex(_ s: String) -> String {
+  package func escapeRegex(_ s: String) -> String {
     s.replace(RegExp(lit: #"([.?*+$\[\]\/\\(){}|\-])"#, "g"), "\\$1")
   }
-  func extendLineToColumn(_ cm: Editor, _ lineNum: Int, _ column: Int) {
+  package func extendLineToColumn(_ cm: Editor, _ lineNum: Int, _ column: Int) {
     let endCh = lineLength(cm, lineNum)
     let spaces = String(repeating: " ", count: max(0, column - endCh))
     cm.setCursor(Pos(lineNum, endCh))
     cm.replaceRange(spaces, cm.getCursor())
   }
-  func selectBlock(_ cm: Editor, _ selectionEnd: Pos) -> Pos {
+  package func selectBlock(_ cm: Editor, _ selectionEnd: Pos) -> Pos {
     var selections: [CMRange] = []
     let ranges = cm.listSelections()
     let head = copyCursor(cm.clipPos(selectionEnd))
@@ -258,7 +258,7 @@ extension Vim {
     base.ch = baseCh
     return base
   }
-  func selectForInsert(_ cm: Editor, _ head: Pos, _ height: Int) {
+  package func selectForInsert(_ cm: Editor, _ head: Pos, _ height: Int) {
     var sel: [CMRange] = []
     var i = 0
     while i < height {
@@ -268,7 +268,7 @@ extension Vim {
     }
     cm.setSelections(sel, 0)
   }
-  func getIndex(_ ranges: [CMRange], _ cursor: Pos, _ end: String? = nil) -> Int {
+  package func getIndex(_ ranges: [CMRange], _ cursor: Pos, _ end: String? = nil) -> Int {
     for i in 0..<ranges.count {
       let atAnchor = end != "head" && cursorEqual(ranges[i].anchor, cursor)
       let atHead = end != "anchor" && cursorEqual(ranges[i].head, cursor)
@@ -278,7 +278,7 @@ extension Vim {
     }
     return -1
   }
-  func getSelectedAreaRange(_ cm: Editor, _ vim: VimState) -> (Pos, Pos) {
+  package func getSelectedAreaRange(_ cm: Editor, _ vim: VimState) -> (Pos, Pos) {
     let selections = cm.listSelections()
     let start = selections[0]
     let end = selections[selections.count - 1]
@@ -287,7 +287,7 @@ extension Vim {
     return (selectionStart, selectionEnd)
   }
   // only in visual mode
-  func updateLastSelection(_ cm: Editor, _ vim: VimState) {
+  package func updateLastSelection(_ cm: Editor, _ vim: VimState) {
     let anchor = vim.sel.anchor
     var head = vim.sel.head
     if let lastPastedText = vim.lastPastedText, !lastPastedText.isEmpty {
@@ -302,7 +302,7 @@ extension Vim {
                                       anchor: copyCursor(anchor),
                                       head: copyCursor(head))
   }
-  func expandSelection(_ cm: Editor, _ start: Pos, _ end: Pos, _ move: Bool? = nil) -> (Pos, Pos) {
+  package func expandSelection(_ cm: Editor, _ start: Pos, _ end: Pos, _ move: Bool? = nil) -> (Pos, Pos) {
     var start = start, end = end
     let sel = cm.state.vim!.sel
     var head = move == true ? start : sel.head
@@ -325,7 +325,7 @@ extension Vim {
     }
     return (anchor, head)
   }
-  func updateCmSelection(_ cm: Editor, _ sel: Sel? = nil, _ mode: String? = nil) {
+  package func updateCmSelection(_ cm: Editor, _ sel: Sel? = nil, _ mode: String? = nil) {
     let vim = cm.state.vim!
     let sel = sel ?? vim.sel
     var mode = mode ?? ""
@@ -335,7 +335,7 @@ extension Vim {
     let cmSel = makeCmSelection(cm, sel, mode)
     cm.setSelections(cmSel.ranges, cmSel.primary)
   }
-  func makeCmSelection(_ cm: Editor, _ sel: Sel, _ mode: String, _ exclusive: Bool? = nil) -> (ranges: [CMRange], primary: Int) {
+  package func makeCmSelection(_ cm: Editor, _ sel: Sel, _ mode: String, _ exclusive: Bool? = nil) -> (ranges: [CMRange], primary: Int) {
     var head = copyCursor(sel.head)
     var anchor = copyCursor(sel.anchor)
     if mode == "char" {
@@ -377,7 +377,7 @@ extension Vim {
     }
     fatalError("never happens")
   }
-  func getHead(_ cm: Editor) -> Pos {
+  package func getHead(_ cm: Editor) -> Pos {
     var cur = cm.getCursor("head")
     if cm.getSelection().length == 1 {
       // one character selected: the real head is the left of head and anchor
@@ -387,7 +387,7 @@ extension Vim {
   }
 
   /// moveHead false leaves the selection, and the cursor, to the caller.
-  func exitVisualMode(_ cm: Editor, _ moveHead: Bool? = nil) {
+  package func exitVisualMode(_ cm: Editor, _ moveHead: Bool? = nil) {
     let vim = cm.state.vim!
     if moveHead != false {
       cm.setCursor(clipCursorToContent(cm, vim.sel.head))
@@ -400,7 +400,7 @@ extension Vim {
   }
 
   /// From the line's last word, dw deletes the word but not the newline that w moves past.
-  func clipToLine(_ cm: Editor, _ curStart: Pos, _ curEnd: Pos) {
+  package func clipToLine(_ cm: Editor, _ curStart: Pos, _ curEnd: Pos) {
     let selection = cm.getRange(curStart, curEnd)
     if RegExp(lit: #"\n\s*$"#).test(selection) {
       var lines = selection.split("\n")
@@ -421,13 +421,13 @@ extension Vim {
     }
   }
 
-  func expandSelectionToLine(_ cm: Editor, _ curStart: Pos, _ curEnd: Pos) {
+  package func expandSelectionToLine(_ cm: Editor, _ curStart: Pos, _ curEnd: Pos) {
     curStart.ch = 0
     curEnd.ch = 0
     curEnd.line += 1
   }
 
-  func findFirstNonWhiteSpaceCharacter(_ text: String?) -> Int {
+  package func findFirstNonWhiteSpaceCharacter(_ text: String?) -> Int {
     guard let text, !text.isEmpty else {
       return 0
     }
@@ -435,7 +435,7 @@ extension Vim {
     return firstNonWS == -1 ? text.length : firstNonWS
   }
 
-  func expandWordUnderCursor(_ cm: Editor, inclusive: Bool? = nil, innerWord: Bool? = nil, bigWord: Bool? = nil, noSymbol: Bool? = nil,
+  package func expandWordUnderCursor(_ cm: Editor, inclusive: Bool? = nil, innerWord: Bool? = nil, bigWord: Bool? = nil, noSymbol: Bool? = nil,
                              multiline: Bool? = nil, _ cursor: Pos? = nil) -> (start: Pos, end: Pos)? {
     let cur = cursor ?? getHead(cm)
     let line = cm.getLine(cur.line)
@@ -500,24 +500,24 @@ extension Vim {
   }
 
   /// A no-op: it needs CodeMirror's xml folding (findMatchingTag, findEnclosingTag), which this editor lacks.
-  func expandTagUnderCursor(_ cm: Editor, _ head: Pos, _ inclusive: Bool? = nil) -> (start: Pos, end: Pos) {
+  package func expandTagUnderCursor(_ cm: Editor, _ head: Pos, _ inclusive: Bool? = nil) -> (start: Pos, end: Pos) {
     let cur = head
     return (start: cur, end: cur)
   }
 
-  func recordJumpPosition(_ cm: Editor, _ oldCur: Pos, _ newCur: Pos) {
+  package func recordJumpPosition(_ cm: Editor, _ oldCur: Pos, _ newCur: Pos) {
     if !cursorEqual(oldCur, newCur) {
       vimGlobalState.jumpList.add(cm, oldCur, newCur)
     }
   }
 
-  func recordLastCharacterSearch(_ increment: Int, _ args: Args) {
+  package func recordLastCharacterSearch(_ increment: Int, _ args: Args) {
     vimGlobalState.lastCharacterSearch.increment = increment
     vimGlobalState.lastCharacterSearch.forward = args.forward ?? false
     vimGlobalState.lastCharacterSearch.selectedCharacter = args.selectedCharacter ?? ""
   }
 
-  func findSymbol(_ cm: Editor, _ repeat: Int, _ forward: Bool?, _ symb: String) -> Pos {
+  package func findSymbol(_ cm: Editor, _ repeat: Int, _ forward: Bool?, _ symb: String) -> Pos {
     var `repeat` = `repeat`
     let cur = copyCursor(cm.getCursor())
     let increment = forward == true ? 1 : -1
@@ -566,7 +566,7 @@ extension Vim {
   }
 
   /// From the middle of a word, the rest of it; nil when there are no more words. bigWord counts punctuation in a word.
-  func findWord(_ cm: Editor, _ cur: Pos, _ forward: Bool, _ bigWord: Bool?, _ emptyLineIsWord: Bool?) -> (from: Int, to: Int, line: Int)? {
+  package func findWord(_ cm: Editor, _ cur: Pos, _ forward: Bool, _ bigWord: Bool?, _ emptyLineIsWord: Bool?) -> (from: Int, to: Int, line: Int)? {
     var lineNum = cur.line
     var pos = cur.ch
     var line = cm.getLine(lineNum)
@@ -625,7 +625,7 @@ extension Vim {
     }
   }
 
-  func moveToWord(_ cm: Editor, _ cur: Pos, _ repeat: Int, _ forward: Bool, _ wordEnd: Bool, _ bigWord: Bool) -> Pos? {
+  package func moveToWord(_ cm: Editor, _ cur: Pos, _ repeat: Int, _ forward: Bool, _ wordEnd: Bool, _ bigWord: Bool) -> Pos? {
     var cur = cur, `repeat` = `repeat`
     let curStart = copyCursor(cur)
     var words: [(from: Int, to: Int, line: Int)] = []
@@ -667,7 +667,7 @@ extension Vim {
     }
   }
 
-  func moveToEol(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ keepHPos: Bool) -> Pos {
+  package func moveToEol(_ cm: Editor, _ head: Pos, _ motionArgs: Args, _ vim: VimState, _ keepHPos: Bool) -> Pos {
     let cur = head
     let retval = Pos(cur.line + (motionArgs.repeat ?? 1) - 1, Int.max / 2)
     let end = cm.clipPos(retval)
@@ -679,7 +679,7 @@ extension Vim {
     return retval
   }
 
-  func moveToCharacter(_ cm: Editor, _ repeat: Int, _ forward: Bool?, _ character: String?, _ head: Pos?) -> Pos? {
+  package func moveToCharacter(_ cm: Editor, _ repeat: Int, _ forward: Bool?, _ character: String?, _ head: Pos?) -> Pos? {
     guard let character, !character.isEmpty else { return nil }
     let cur = head ?? cm.getCursor()
     var start = cur.ch
@@ -700,13 +700,13 @@ extension Vim {
     return nil
   }
 
-  func moveToColumn(_ cm: Editor, _ repeat: Int) -> Pos {
+  package func moveToColumn(_ cm: Editor, _ repeat: Int) -> Pos {
     // repeat is at least 1
     let line = cm.getCursor().line
     return clipCursorToContent(cm, Pos(line, `repeat` - 1))
   }
 
-  func updateMark(_ cm: Editor, _ vim: VimState, _ markName: String, _ pos: Pos) {
+  package func updateMark(_ cm: Editor, _ vim: VimState, _ markName: String, _ pos: Pos) {
     let validMarks = ["<", ">"]
     let latinCharRegex = RegExp(lit: #"^\w$"#)
     if !validMarks.contains(markName) && !latinCharRegex.test(markName) {
@@ -718,7 +718,7 @@ extension Vim {
     vim.marks[markName] = cm.setBookmark(pos)
   }
 
-  func charIdxInLine(_ start: Int, _ line: String, _ character: String?, _ forward: Bool?, _ includeChar: Bool?) -> Int? {
+  package func charIdxInLine(_ start: Int, _ line: String, _ character: String?, _ forward: Bool?, _ includeChar: Bool?) -> Int? {
     let character = character ?? "undefined"
     var idx: Int
     if forward == true {
@@ -735,7 +735,7 @@ extension Vim {
     return idx
   }
 
-  func findParagraph(_ cm: Editor, _ head: Pos, _ repeat: Int, _ dir: Int, _ inclusive: Bool? = nil) -> (start: Pos, end: Pos) {
+  package func findParagraph(_ cm: Editor, _ head: Pos, _ repeat: Int, _ dir: Int, _ inclusive: Bool? = nil) -> (start: Pos, end: Pos) {
     var `repeat` = `repeat`, inclusive = inclusive
     var line = head.line
     let min = cm.firstLine()
@@ -789,7 +789,7 @@ extension Vim {
 
   /// The sentence under the cursor, with (a) or without (i) its whitespace; findSentence, whose inner functions share
   /// these names, crosses lines to jump between sentences.
-  func getSentence(_ cm: Editor, _ cur: Pos, _ repeat: Int, _ dir: Int, _ inclusive: Bool) -> Pos {
+  package func getSentence(_ cm: Editor, _ cur: Pos, _ repeat: Int, _ dir: Int, _ inclusive: Bool) -> Pos {
     var `repeat` = `repeat`
     func isWhiteSpace(_ k: String?) -> Bool { k.map { isWhiteSpaceString($0) } ?? false }
     func isEndOfSentence(_ k: String?) -> Bool { k.map { isEndOfSentenceSymbol($0) } ?? false }
@@ -894,7 +894,7 @@ extension Vim {
     return Pos(curr_index.ln, curr_index.pos)
   }
 
-  func findSentence(_ cm: Editor, _ cur: Pos, _ repeat: Int, _ dir: Int) -> Pos {
+  package func findSentence(_ cm: Editor, _ cur: Pos, _ repeat: Int, _ dir: Int) -> Pos {
     var `repeat` = `repeat`
     func isWhiteSpace(_ k: String?) -> Bool { k.map { isWhiteSpaceString($0) } ?? false }
     func isEndOfSentence(_ k: String?) -> Bool { k.map { isEndOfSentenceSymbol($0) } ?? false }
@@ -1021,7 +1021,7 @@ extension Vim {
     return Pos(curr_index.ln, curr_index.pos)
   }
 
-  func selectCompanionObject(_ cm: Editor, _ head: Pos, _ symb: String, _ inclusive: Bool) -> (start: Pos, end: Pos)? {
+  package func selectCompanionObject(_ cm: Editor, _ head: Pos, _ symb: String, _ inclusive: Bool) -> (start: Pos, end: Pos)? {
     let cur = head
 
     let bracketRegexp: RegExp? = [
@@ -1060,7 +1060,7 @@ extension Vim {
   }
 
   // text objects whose opening and closing symbols are the same, on one line only
-  func findBeginningAndEnd(_ cm: Editor, _ head: Pos, _ symb: String, _ inclusive: Bool) -> (start: Pos, end: Pos) {
+  package func findBeginningAndEnd(_ cm: Editor, _ head: Pos, _ symb: String, _ inclusive: Bool) -> (start: Pos, end: Pos) {
     let cur = copyCursor(head)
     let line = cm.getLine(cur.line)
     let chars = line.split("")

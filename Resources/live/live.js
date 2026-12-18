@@ -55,6 +55,16 @@ window.NOTES_LIVE = function (CM, opts) {
     toDOM() { const s = document.createElement("span"); try { katex.render(this.tex, s, { throwOnError: false }); } catch (e) { s.textContent = this.tex; } return s; }
     ignoreEvent() { return false; }
   }
+  class PictureWidget extends WidgetType {   /* a picture in a paragraph's words */
+    constructor(src, alt) { super(); this.src = src; this.alt = alt; }
+    eq(w) { return w.src === this.src && w.alt === this.alt; }
+    toDOM(v) {
+      const i = document.createElement("img"); i.className = "lv-pic"; i.src = this.src; i.alt = this.alt;
+      i.addEventListener("load", () => v.requestMeasure());
+      return i;
+    }
+    ignoreEvent() { return false; }
+  }
   class CiteWidget extends WidgetType {   /* drawn by the host (opts.cites) */
     constructor(keys) { super(); this.keys = keys; }
     eq(w) { return w.keys.join(";") === this.keys.join(";"); }
@@ -299,6 +309,10 @@ window.NOTES_LIVE = function (CM, opts) {
         const a = place(n.from), b = place(n.to), near = touches(a, b);
         if (n.kind === "math") {
           out.push(near || doc.lineAt(a).number !== doc.lineAt(b).number ? WORDS.code.range(a, b) : Decoration.replace({ widget: new MathWidget(n.tex) }).range(a, b));
+          return;
+        }
+        if (n.kind === "image" && !near && doc.lineAt(a).number === doc.lineAt(b).number) {
+          out.push(Decoration.replace({ widget: new PictureWidget(LANGUAGE.src(n.url, opts.path()), text.slice(n.content[0], n.content[1])) }).range(a, b));
           return;
         }
         if (n.kind === "cite") {

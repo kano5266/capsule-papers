@@ -543,7 +543,7 @@ final class CiteWork {
     private func search(_ url: URL) -> CiteSearch? {
         if copy?.url != url {
             copy?.save()
-            let doc = reading.flatMap(PDFDocument.init(data:)) ?? PDFDocument(url: url); reading = nil
+            let doc = reading.flatMap { SpaceWidths.document(data: $0, url: url) } ?? SpaceWidths.document(at: url); reading = nil
             copy = doc.map { CiteSearch($0, url: url, saving: CiteWork.saving) }
         }
         return copy

@@ -2,7 +2,7 @@
 import Foundation
 
 extension Vim {
-  func setUpActions() {
+  package func setUpActions() {
     actions["jumpListWalk"] = { [unowned self] in self.action_jumpListWalk($0, $1, $2) }
     actions["scroll"] = { [unowned self] in self.action_scroll($0, $1, $2) }
     actions["scrollToCursor"] = { [unowned self] in self.action_scrollToCursor($0, $1, $2) }
@@ -45,7 +45,7 @@ extension Vim {
     return String(utf16CodeUnits: out, count: out.count)
   }
 
-  func action_jumpListWalk(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_jumpListWalk(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     if vim.visualMode {
       return
     }
@@ -57,7 +57,7 @@ extension Vim {
     let markPos = mark?.find() ?? cm.getCursor()
     cm.setCursor(markPos)
   }
-  func action_scroll(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_scroll(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     if vim.visualMode {
       return
     }
@@ -90,7 +90,7 @@ extension Vim {
       }
     }
   }
-  func action_scrollToCursor(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_scrollToCursor(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let lineNum = cm.getCursor().line
     let charCoords = cm.charCoords(Pos(lineNum, 0), "local")
     let height = cm.getScrollInfo().clientHeight
@@ -106,7 +106,7 @@ extension Vim {
     }
     cm.scrollTo(nil, y)
   }
-  func action_replayMacro(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_replayMacro(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     var registerName = actionArgs.selectedCharacter ?? ""
     var `repeat` = (actionArgs.repeat ?? 0) != 0 ? actionArgs.repeat! : 1
     let macroModeState = vimGlobalState.macroModeState
@@ -122,14 +122,14 @@ extension Vim {
       executeMacroRegister(cm, vim, macroModeState, registerName)
     }
   }
-  func action_enterMacroRecordMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_enterMacroRecordMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let macroModeState = vimGlobalState.macroModeState
     let registerName = actionArgs.selectedCharacter
     if vimGlobalState.registerController.isValidRegister(registerName) {
       macroModeState.enterMacroRecordMode(cm, registerName!)
     }
   }
-  func action_toggleOverwrite(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_toggleOverwrite(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     if !cm.state.overwrite {
       cm.toggleOverwrite(true)
       cm.setOption("keyMap", .string("vim-replace"))
@@ -140,7 +140,7 @@ extension Vim {
       cm.signal("vim-mode-change", ModeChange(mode: "insert"))
     }
   }
-  func action_enterInsertMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_enterInsertMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     if cm.getOption("readOnly")?.truthy == true { return }
     vim.insertMode = true
     vim.insertModeRepeat = (actionArgs.repeat ?? 0) != 0 ? actionArgs.repeat! : 1
@@ -218,7 +218,7 @@ extension Vim {
     }
     selectForInsert(cm, head, height)
   }
-  func action_toggleVisualMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_toggleVisualMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let `repeat` = actionArgs.repeat ?? 1
     let anchor = cm.getCursor()
     let head: Pos
@@ -247,7 +247,7 @@ extension Vim {
       exitVisualMode(cm)
     }
   }
-  func action_reselectLastSelection(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_reselectLastSelection(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let lastSelection = vim.lastSelection
     if vim.visualMode {
       updateLastSelection(cm, vim)
@@ -271,7 +271,7 @@ extension Vim {
                  vim.visualBlock ? "blockwise" : ""))
     }
   }
-  func action_joinLines(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_joinLines(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     var curStart: Pos, curEnd: Pos
     if vim.visualMode {
       curStart = cm.getCursor("anchor")
@@ -314,7 +314,7 @@ extension Vim {
     }
     cm.setCursor(curFinalPos)
   }
-  func action_newLineAndEnterInsertMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_newLineAndEnterInsertMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     vim.insertMode = true
     let insertAt = copyCursor(cm.getCursor())
     if insertAt.line == cm.firstLine() && actionArgs.after != true {
@@ -331,7 +331,7 @@ extension Vim {
     }
     actions["enterInsertMode"]!(cm, Args(repeat: actionArgs.repeat), vim)
   }
-  func action_paste(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_paste(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let register = vimGlobalState.registerController.getRegister(
       actionArgs.registerName)
     if actionArgs.registerName == "+" {
@@ -343,7 +343,7 @@ extension Vim {
     }
   }
   /// Not in the table's shape, so called directly.
-  func action_continuePaste(_ cm: Editor, _ actionArgs: Args, _ vim: VimState, _ text: String, _ register: Register) {
+  package func action_continuePaste(_ cm: Editor, _ actionArgs: Args, _ vim: VimState, _ text: String, _ register: Register) {
     var text = text
     let cur = copyCursor(cm.getCursor())
     if text.isEmpty {
@@ -477,19 +477,19 @@ extension Vim {
     }
     cm.setCursor(curPosFinal)
   }
-  func action_undo(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_undo(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     cm.operation {
       repeatFn(cm, { $0.runHistory(true) }, actionArgs.repeat ?? 0)()
       cm.setCursor(clipCursorToContent(cm, cm.getCursor("start")))
     }
   }
-  func action_redo(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_redo(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     repeatFn(cm, { $0.runHistory(false) }, actionArgs.repeat ?? 0)()
   }
-  func action_setRegister(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_setRegister(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     vim.inputState.registerName = actionArgs.selectedCharacter
   }
-  func action_insertRegister(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_insertRegister(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let registerName = actionArgs.selectedCharacter
     let register = vimGlobalState.registerController.getRegister(registerName)
     let text = register.toString()
@@ -497,7 +497,7 @@ extension Vim {
       cm.replaceSelection(text)
     }
   }
-  func action_oneNormalCommand(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_oneNormalCommand(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     exitInsertMode(cm, true)
     vim.insertModeReturn = true
     var handler: Listener?
@@ -518,11 +518,11 @@ extension Vim {
     }
     cm.on("vim-command-done", handler!)
   }
-  func action_setMark(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_setMark(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let markName = actionArgs.selectedCharacter
     if let markName, !markName.isEmpty { updateMark(cm, vim, markName, cm.getCursor()) }
   }
-  func action_replace(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_replace(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let replaceWith = actionArgs.selectedCharacter ?? ""
     var curStart = cm.getCursor()
     var replaceTo: Int
@@ -571,7 +571,7 @@ extension Vim {
       }
     }
   }
-  func action_incrementNumberToken(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_incrementNumberToken(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     let cur = cm.getCursor()
     let lineStr = cm.getLine(cur.line)
     let re = RegExp(lit: #"(-?)(?:(0x)([\da-f]+)|(0b|0|)(\d+))"#, "gi")
@@ -616,7 +616,7 @@ extension Vim {
       return
     }
   }
-  func action_repeatLastEdit(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_repeatLastEdit(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     guard let lastEditInputState = vim.lastEditInputState else { return }
     var `repeat` = actionArgs.repeat
     if let r = `repeat`, r != 0, actionArgs.repeatIsExplicit == true {
@@ -626,10 +626,10 @@ extension Vim {
     }
     repeatLastEdit(cm, vim, `repeat` ?? 0, false /** repeatForInsert */)
   }
-  func action_indent(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_indent(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     cm.indentLine(cm.getCursor().line, actionArgs.indentRight == true)
   }
-  func action_exitInsertMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
+  package func action_exitInsertMode(_ cm: Editor, _ actionArgs: Args, _ vim: VimState) {
     exitInsertMode(cm)
   }
 }

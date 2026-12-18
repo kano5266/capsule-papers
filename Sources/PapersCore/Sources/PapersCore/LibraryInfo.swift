@@ -1,6 +1,5 @@
 /* what belongs to the library and to no paper; a paper's record is only in its own.bib. Written with its keys in order
-   and only when it changes, so two devices write the same file. An export is a copy, never read back, written read-only
-   so an editor warns before it is changed; one changed anyway is kept aside before it is written again */
+   and only when it changes, so two devices write the same file */
 import Foundation
 import CommonRules
 
@@ -22,15 +21,9 @@ public struct LibraryInfo: Codable, Equatable {
       byHand == true ? Suggest.Words(byHand: phrases ?? [], off: suggest == false) : Suggest.Words(written: phrases ?? [], off: suggest == false)
     }
   }
-  public struct Export: Codable, Equatable {
-    public var tag: String?     /* nil: every paper */
-    public var path: String     /* where it is written, ~ for the home folder */
-    public init(tag: String?, path: String) { self.tag = tag; self.path = path }
-  }
   /* nil: the default's */
   public var name: String?
   public var tags: [String: Tag] = [:]
-  public var exports: [Export] = []
   public var venues: [String: String]?   /* short names set by hand, by the venue's name as published */
   /* a dropped file that read as another paper's, by "<key>/<file>", until it is settled */
   public struct Doubt: Codable, Equatable {
@@ -67,8 +60,6 @@ public struct LibraryInfo: Codable, Equatable {
     if (try? Data(contentsOf: url)) == data { return }
     try data.write(to: url, options: .atomic)
   }
-
-  public func export(for tag: String?) -> Export? { exports.first { $0.tag == tag } }
 
   /* ---------- the library's tags ---------- */
 
@@ -121,53 +112,7 @@ public struct LibraryInfo: Codable, Equatable {
 }
 
 extension Library {
-  public func papers(for tag: String?) -> [Paper] {
-    guard let tag else { return papers }
-    return papers.filter { $0.carries(tag) }
-  }
-
-  public static func expand(_ path: String) -> URL { URL(fileURLWithPath: (path as NSString).expandingTildeInPath) }
   public static func abbreviate(_ url: URL) -> String { (url.path as NSString).abbreviatingWithTildeInPath }
-
-  func exportText(_ e: LibraryInfo.Export) -> String {
-    let file = Self.expand(e.path).lastPathComponent
-    let what = e.tag.map { "the papers tagged \($0)" } ?? "every paper in the library"
-    return "% \(file): \(what), written by Capsule Papers from each paper's own .bib.\n"
-      + "% Change a paper in Papers or in its own .bib, never here: this file is written again whenever one changes.\n\n"
-      + papers(for: e.tag).sorted { $0.key < $1.key }.map(\.shared).joined(separator: "\n")
-  }
-
-  /* `known`: a hash of what this device last wrote at each path, to tell a stale export from one changed by hand */
-  /* `touching`: only the exports these tags' papers are in, and the whole library's; nil, every one */
-  public func writeExports(known: [String: String], touching: Set<String>? = nil) -> (known: [String: String], keptAside: [URL]) {
-    var known = known, aside: [URL] = []
-    let fm = FileManager.default
-    for e in info.exports where touching.map({ t in e.tag.map { tag in t.contains { TagName.within($0, tag) } } ?? true }) ?? true {
-      let url = Self.expand(e.path), text = exportText(e)
-      if let old = try? String(contentsOf: url, encoding: .utf8) {
-        if old == text { known[url.path] = Self.hash(text); continue }
-        let ours = known[url.path].map { $0 == Self.hash(old) } ?? old.hasPrefix("% \(url.lastPathComponent): ") && old.contains("written by Capsule Papers")
-        if !ours, let kept = try? keepAside(url) { aside.append(kept) }
-      }
-      guard (try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil else { continue }
-      try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
-      guard (try? Data(text.utf8).write(to: url, options: .atomic)) != nil else { continue }
-      try? fm.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
-      known[url.path] = Self.hash(text)
-    }
-    return (known, aside)
-  }
-
-  private func keepAside(_ url: URL) throws -> URL {
-    let dir = url.deletingLastPathComponent(), base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
-    let day = ZoteroItem.today()
-    let dest = dir.appendingPathComponent(Names.free("\(base).edited-\(day).\(ext)", { "\(base).edited-\(day)-\($0).\(ext)" }) {
-      FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path)
-    })
-    try FileManager.default.moveItem(at: url, to: dest)
-    try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dest.path)
-    return dest
-  }
 
   /* FNV-1a: Swift's own hash differs between runs */
   public static func hash(_ s: String) -> String {

@@ -62,6 +62,9 @@
   "updated": {
     "message": "已更新"
   },
+  "unchanged": {
+    "message": "已在文献库中"
+  },
   "published": {
     "message": "已更新为正式发表版本"
   },

@@ -1,15 +1,15 @@
 import AppKit
 import SwiftUI
 
-struct TabChip: View {
-  let title: String, on: Bool, over: Bool, ruled: Bool
-  var height: CGFloat = Frame.button
-  var quietInset: CGFloat = Frame.tabQuietInset
-  var closes = true
-  let close: () -> Void
+package struct TabChip: View {
+  package let title: String, on: Bool, over: Bool, ruled: Bool
+  package var height: CGFloat = Frame.button
+  package var quietInset: CGFloat = Frame.tabQuietInset
+  package var closes = true
+  package let close: () -> Void
   /* a tab chosen, by a click or a key, in every app: lit in place, never sliding across the tabs between */
-  static let choose = Animation.easeOut(duration: 0.15)
-  var body: some View {
+  package static let choose = Animation.easeOut(duration: 0.15)
+  package var body: some View {
     ZStack {
       Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
         .foregroundStyle(on || over ? .primary : .secondary)
@@ -29,13 +29,23 @@ struct TabChip: View {
     .contentShape(Capsule())
     .zIndex(on ? 1 : 0)
   }
+  package init(title: String, on: Bool, over: Bool, ruled: Bool, height: CGFloat = Frame.button, quietInset: CGFloat = Frame.tabQuietInset, closes: Bool = true, close: @escaping () -> Void) {
+    self.title = title
+    self.on = on
+    self.over = over
+    self.ruled = ruled
+    self.height = height
+    self.quietInset = quietInset
+    self.closes = closes
+    self.close = close
+  }
 }
 
 extension View {
   /// a tab's right-click menu, as Safari's. Several tabs are closed from the right end, so that an app closing a tab by
   /// its place finds those still to close where they were, and the tab clicked is shown first when the one shown is
   /// among them, so that no tab is shown between.
-  func tabMenu(at i: Int, of n: Int, shown: Int?, show: @escaping () -> Void, close: @escaping (Int) -> Void) -> some View {
+  package func tabMenu(at i: Int, of n: Int, shown: Int?, show: @escaping () -> Void, close: @escaping (Int) -> Void) -> some View {
     contextMenu {
       Button("Close Tab") { close(i) }
       Button("Close Other Tabs") {
@@ -54,14 +64,15 @@ extension View {
 
 /// Chromium's tab strip: after a tab's close mark is clicked the tabs keep their width, so the next tab's mark comes
 /// under the pointer, until the pointer leaves the tabs or a tab is added. `closing()` before a close by the mouse.
-struct TabHold {
-  var width: CGFloat?
+package struct TabHold {
+  package var width: CGFloat?
   fileprivate var seen: CGFloat = 0
-  mutating func closing() { if width == nil, seen > 0 { width = seen } }
+  package mutating func closing() { if width == nil, seen > 0 { width = seen } }
+  package init(width: CGFloat? = nil) { self.width = width }
 }
 extension View {
   /// on the TabTrack: its tabs' width measured while nothing is held, and the hold let go
-  func holdingTabs(_ hold: Binding<TabHold>, count: Int) -> some View {
+  package func holdingTabs(_ hold: Binding<TabHold>, count: Int) -> some View {
     onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
       if hold.wrappedValue.width == nil, count > 0 { hold.wrappedValue.seen = max(TabTrack.narrowest, w / CGFloat(count)) }
     }
@@ -76,32 +87,32 @@ extension View {
    copy handed between the window and a panel showed a frame of none, or of two ---------- */
 
 /// a drag a scrolling strip (TabScroll) scrolls under at its edges
-protocol TabScrolling: AnyObject {
+package protocol TabScrolling: AnyObject {
   var pointer: CGPoint? { get }
   var out: Bool { get }
   func scroll(by: CGFloat)
 }
 
-final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
-  @Published private(set) var id: ID?
-  @Published private(set) var slot = 0
+package final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
+  @Published package private(set) var id: ID?
+  @Published package private(set) var slot = 0
   /// pulled up or down out of the strip: the others close up and a faded card shows in the tab's slot
-  @Published private(set) var out = false
-  @Published private(set) var card = false
+  @Published package private(set) var out = false
+  @Published package private(set) var card = false
   /// the tab taken from its slot, a frame after its copy is up over it
-  @Published private(set) var gap = false
+  @Published package private(set) var gap = false
   private var from = 0, count = 0, pitch: CGFloat = 1, height: CGFloat = 0, grab = CGPoint.zero, home = NSPoint.zero
   /// the pointer in the global space, and how far a scrolling strip has moved under it since the press
-  var pointer: CGPoint?
+  package var pointer: CGPoint?
   private var shift: CGFloat = 0, last = CGSize.zero
   /// the others' slide, measured within a frame of the reorderable containers'
-  static var spring: Animation { .smooth(duration: 0.5) }
+  package static var spring: Animation { .smooth(duration: 0.5) }
   /// the copy's opacity, measured from the containers' drag image: a title of 235 over a ground of 111 drawn at 224
-  static var lifted: Double { 0.91 }
-  var dragging: Bool { id != nil }
+  package static var lifted: Double { 0.91 }
+  package var dragging: Bool { id != nil }
 
   /// `on`, `over`: the tab's look at the press, which its copy keeps
-  func begin(_ id: ID, at i: Int, of n: Int, frame: CGRect, start: CGPoint, moved t: CGSize, title: String, on: Bool, over: Bool) {
+  package func begin(_ id: ID, at i: Int, of n: Int, frame: CGRect, start: CGPoint, moved t: CGSize, title: String, on: Bool, over: Bool) {
     self.id = id; from = i; slot = i; count = n; pitch = max(frame.width, 1); height = frame.height
     shift = 0; last = t
     grab = CGPoint(x: start.x - frame.minX, y: start.y - frame.minY)
@@ -115,8 +126,8 @@ final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
       withTransaction(cut) { self.gap = true }
     }
   }
-  func scroll(by d: CGFloat) { shift += d; moved(last) }
-  func moved(_ t: CGSize) {
+  package func scroll(by d: CGFloat) { shift += d; moved(last) }
+  package func moved(_ t: CGSize) {
     last = t
     TabFloat.shared.follow()
     let y = grab.y + t.height, nowOut = y < -10 || y > height + 10
@@ -135,20 +146,20 @@ final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
     if nearest != slot { withAnimation(Self.spring) { slot = nearest } }
   }
   /// the others one place aside for the dragged tab; the dragged one stays in its slot, a gap or a card
-  func offset(_ tab: ID, at i: Int) -> CGSize {
+  package func offset(_ tab: ID, at i: Int) -> CGSize {
     guard id != nil, tab != id else { return .zero }
     if from < slot, i > from, i <= slot { return CGSize(width: -pitch, height: 0) }
     if slot < from, i >= slot, i < from { return CGSize(width: pitch, height: 0) }
     return .zero
   }
-  func opacity(_ tab: ID) -> Double {
+  package func opacity(_ tab: ID) -> Double {
     guard tab == id, gap else { return 1 }
     return card ? 0.53 : 0
   }
   /// let go: inside the strip the copy glides into the tab's new place on the others' spring; outside it, home in 0.22
   /// s and faded away on the slot over 0.25 s, as AppKit returns a drag image nothing took; then the tab back in its
   /// slot
-  func settle(_ ids: [ID], move: @escaping ([ID], ID?) -> Void) {
+  package func settle(_ ids: [ID], move: @escaping ([ID], ID?) -> Void) {
     let to = NSPoint(x: home.x + CGFloat(out ? 0 : slot - from) * pitch - shift, y: home.y)
     let finish = { [weak self] in
       guard let self else { return }
@@ -165,12 +176,13 @@ final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
     if out { TabFloat.shared.flyAndFade(to: to, then: finish) } else { TabFloat.shared.glide(to: to, then: finish) }
   }
   /// let go away from the strip where something takes the tab (another window, or a window of its own): no way home
-  func dropped() {
+  package func dropped() {
     var cut = Transaction(); cut.disablesAnimations = true
     withTransaction(cut) { reset() }
     TabFloat.shared.close()
   }
   private func reset() { id = nil; out = false; card = false; gap = false; pointer = nil }
+  package init() {}
 }
 
 private struct TabDragging<ID: Hashable>: ViewModifier {
@@ -203,23 +215,23 @@ extension View {
   /// a tab of a strip dragged by the strip (TabDrag); `on` and `over` its look now, which its copy keeps; `leaves`,
   /// tabs that are files: let go away from the strip, `ended` is given the point on the screen; the strip clears and
   /// holds its hover while `drag.dragging`
-  func tabDragged<ID: Hashable>(_ id: ID, at index: Int, of count: Int, title: String, on: Bool, over: Bool, leaves: Bool = false,
+  package func tabDragged<ID: Hashable>(_ id: ID, at index: Int, of count: Int, title: String, on: Bool, over: Bool, leaves: Bool = false,
                                 drag: TabDrag<ID>, ended: @escaping (ID, NSPoint?) -> Void) -> some View {
     modifier(TabDragging(id: id, index: index, count: count, title: title, on: on, over: over, leaves: leaves, drag: drag, ended: ended))
   }
   /// where tabs pulled out of another window's strip can land: a strip, or a window's title while it has one tab;
   /// `take` is given them and their place, nil the end
-  func tabsTarget(count: Int, take: @escaping ([AnyHashable], Int?) -> Void) -> some View {
+  package func tabsTarget(count: Int, take: @escaping ([AnyHashable], Int?) -> Void) -> some View {
     background(TabTarget(count: count, take: take))
   }
 }
 
 /* the dragged tab's one copy, a panel of its own above the window so it can go beyond it, the grab point under the pointer */
-final class TabFloat {
-  static let shared = TabFloat()
+package final class TabFloat {
+  package static let shared = TabFloat()
   private var panel: NSPanel?
   private var grab = CGPoint.zero, size = CGSize.zero
-  func prepare(_ title: String, on: Bool, over: Bool, size: CGSize, grab: CGPoint) {
+  package func prepare(_ title: String, on: Bool, over: Bool, size: CGSize, grab: CGPoint) {
     close()
     self.grab = grab; self.size = size
     let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -231,7 +243,7 @@ final class TabFloat {
     follow()
     p.orderFront(nil)
   }
-  func follow() {
+  package func follow() {
     guard let p = panel else { return }
     let m = NSEvent.mouseLocation
     p.setFrameOrigin(NSPoint(x: m.x - grab.x, y: m.y - (size.height - grab.y)))
@@ -247,7 +259,7 @@ final class TabFloat {
     }, forMode: .common)   /* AppKit may still be tracking the mouse in its own mode when the tab is let go */
   }
   /// AppKit's drag image going home, measured: 0.22 s easing out, then faded away on the slot over 0.25 s
-  func flyAndFade(to origin: NSPoint, then done: @escaping () -> Void) {
+  package func flyAndFade(to origin: NSPoint, then done: @escaping () -> Void) {
     move(to: origin, seconds: 0.22, curve: { s in let f = min(1, s / 0.22); return 1 - (1 - f) * (1 - f) }) { [weak self] in
       guard let p = self?.panel else { done(); return }
       let fade = Date()
@@ -259,28 +271,28 @@ final class TabFloat {
     }
   }
   /// into the new place on the others' spring: no bounce, response 0.5 s, as SwiftUI's.smooth(duration: 0.5)
-  func glide(to origin: NSPoint, then done: @escaping () -> Void) {
+  package func glide(to origin: NSPoint, then done: @escaping () -> Void) {
     let w = 2 * Double.pi / 0.5
     move(to: origin, seconds: 0.55, curve: { s in 1 - (1 + w * s) * exp(-w * s) }, then: done)
   }
-  func close() { panel?.orderOut(nil); panel = nil }
+  package func close() { panel?.orderOut(nil); panel = nil }
 }
 
-final class TabTargetView: NSView {
-  static let all = NSHashTable<TabTargetView>.weakObjects()
-  var count = 0
-  var take: ([AnyHashable], Int?) -> Void = { _, _ in }
-  override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { Self.all.add(self) } else { Self.all.remove(self) } }
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-  var screenFrame: NSRect? { window.map { $0.convertToScreen(convert(bounds, to: nil)) } }
+package final class TabTargetView: NSView {
+  package static let all = NSHashTable<TabTargetView>.weakObjects()
+  package var count = 0
+  package var take: ([AnyHashable], Int?) -> Void = { _, _ in }
+  package override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { Self.all.add(self) } else { Self.all.remove(self) } }
+  package override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  package var screenFrame: NSRect? { window.map { $0.convertToScreen(convert(bounds, to: nil)) } }
   /// the place a point on the screen falls at among its tabs
-  func place(_ p: NSPoint) -> Int? {
+  package func place(_ p: NSPoint) -> Int? {
     guard let f = screenFrame, count > 0, f.width > 0 else { return nil }
     let i = Int(((p.x - f.minX) / f.width * CGFloat(count)).rounded())
     return i < count ? max(0, i) : nil
   }
   /// the target under a point on the screen, in the frontmost window there; a strip's height grown so a near miss lands
-  static func at(_ p: NSPoint) -> TabTargetView? {
+  package static func at(_ p: NSPoint) -> TabTargetView? {
     let order = NSApp.orderedWindows
     return all.allObjects
       .filter { v in v.window?.isVisible == true && v.screenFrame.map { $0.insetBy(dx: 0, dy: -12).contains(p) } == true }
@@ -295,7 +307,7 @@ private struct TabTarget: NSViewRepresentable {
 }
 
 extension Array {
-  func moving<ID: Hashable>(_ ids: [ID], before: ID?, id: (Element) -> ID) -> [Element] {
+  package func moving<ID: Hashable>(_ ids: [ID], before: ID?, id: (Element) -> ID) -> [Element] {
     let set = Set(ids)
     if let before, set.contains(before) { return self }
     var rest = filter { !set.contains(id($0)) }
@@ -307,38 +319,43 @@ extension Array {
 }
 
 /* the room shared alike and every tab narrowed alike down to `narrowest`, as Chrome's and Firefox's tab strips do */
-struct TabTrack: Layout {
-  static let narrowest: CGFloat = Frame.tabLeast
-  var height: CGFloat = Frame.button
-  var widest: CGFloat = Frame.tabMost
+package struct TabTrack: Layout {
+  package static let narrowest: CGFloat = Frame.tabLeast
+  package var height: CGFloat = Frame.button
+  package var widest: CGFloat = Frame.tabMost
   /// while set, every tab this wide (TabHold)
-  var held: CGFloat? = nil
+  package var held: CGFloat? = nil
   private func width(_ n: Int, _ room: CGFloat?) -> CGFloat {
     guard n > 0 else { return 0 }
     if let held { return held }
     guard let room, room.isFinite else { return widest }
     return max(Self.narrowest, min(widest, room / CGFloat(n)))
   }
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+  package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     CGSize(width: width(subviews.count, proposal.width) * CGFloat(subviews.count), height: height)
   }
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+  package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let w = width(subviews.count, bounds.width)
     for (i, s) in subviews.enumerated() {
       s.place(at: CGPoint(x: bounds.minX + w * CGFloat(i), y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: w, height: height))
     }
   }
+  package init(height: CGFloat = Frame.button, widest: CGFloat = Frame.tabMost, held: CGFloat? = nil) {
+    self.height = height
+    self.widest = widest
+    self.held = held
+  }
 }
 
 /// TabTrack in `room`, scrolling once its tabs are at `narrowest`, as Bonsplit's tab bar (MIT): an edge with more
 /// beyond it faded, with an arrow that scrolls a strip's width, the tab shown scrolled clear of the fades
-struct TabScroll<Content: View>: View {
-  let count: Int, room: CGFloat, shown: Int?
-  var height: CGFloat = Frame.button, widest: CGFloat = Frame.tabMost, held: CGFloat? = nil
-  var drag: (any TabScrolling)? = nil
-  var dragging = false
-  @ViewBuilder let content: Content
-  static var fade: CGFloat { 48 }
+package struct TabScroll<Content: View>: View {
+  package let count: Int, room: CGFloat, shown: Int?
+  package var height: CGFloat = Frame.button, widest: CGFloat = Frame.tabMost, held: CGFloat? = nil
+  package var drag: (any TabScrolling)? = nil
+  package var dragging = false
+  @ViewBuilder package let content: Content
+  package static var fade: CGFloat { 48 }
   @State private var position = ScrollPosition()
   @State private var x: CGFloat = 0
   @State private var over = false
@@ -349,9 +366,9 @@ struct TabScroll<Content: View>: View {
   @State private var edgeTimer: Timer?
   private var each: CGFloat { held ?? TabTrack.narrowest }
   private var total: CGFloat { each * CGFloat(count) }
-  var scrolls: Bool { room > 0 && CGFloat(count) * TabTrack.narrowest > room }
+  package var scrolls: Bool { room > 0 && CGFloat(count) * TabTrack.narrowest > room }
 
-  var body: some View {
+  package var body: some View {
     if !scrolls {
       TabTrack(height: height, widest: widest, held: held) { content }
     } else {
@@ -461,26 +478,37 @@ struct TabScroll<Content: View>: View {
     guard abs(to - x) > 0.5 else { return }
     withAnimation(.smooth(duration: 0.25)) { position.scrollTo(x: to) }
   }
+  package init(count: Int, room: CGFloat, shown: Int?, height: CGFloat = Frame.button, widest: CGFloat = Frame.tabMost, held: CGFloat? = nil, drag: (any TabScrolling)? = nil, dragging: Bool = false, @ViewBuilder content: () -> Content) {
+    self.count = count
+    self.room = room
+    self.shown = shown
+    self.height = height
+    self.widest = widest
+    self.held = held
+    self.drag = drag
+    self.dragging = dragging
+    self.content = content()
+  }
 }
 
 /// A window's tabs that are files, in its header in the title's place: Notes' track, the one shown raised, on the app's
 /// glass as the header's buttons are; dragged into another order, out into a window of their own, or onto another
 /// window's tabs (TabDrag, tabsTarget).
-struct FileTabs<ID: Hashable>: View {
-  let ids: [ID]
-  let shown: ID?
-  var height: CGFloat = 32
-  let title: (ID) -> String
-  let help: (ID) -> String
-  let show: (ID) -> Void
-  let close: (ID) -> Void
-  let order: ([ID]) -> Void
-  let tearOff: ([ID], NSPoint) -> Void
-  let take: ([ID], ID?) -> Void
+package struct FileTabs<ID: Hashable>: View {
+  package let ids: [ID]
+  package let shown: ID?
+  package var height: CGFloat = 32
+  package let title: (ID) -> String
+  package let help: (ID) -> String
+  package let show: (ID) -> Void
+  package let close: (ID) -> Void
+  package let order: ([ID]) -> Void
+  package let tearOff: ([ID], NSPoint) -> Void
+  package let take: ([ID], ID?) -> Void
   @State private var hovered: ID?
   @StateObject private var drag = TabDrag<ID>()
 
-  var body: some View {
+  package var body: some View {
     TabTrack(height: height) {
       ForEach(ids, id: \.self) { u in tab(u) }
     }
@@ -521,13 +549,25 @@ struct FileTabs<ID: Hashable>: View {
       if inside { hovered = u } else if hovered == u { hovered = nil }
     }
   }
+  package init(ids: [ID], shown: ID?, height: CGFloat = 32, title: @escaping (ID) -> String, help: @escaping (ID) -> String, show: @escaping (ID) -> Void, close: @escaping (ID) -> Void, order: @escaping ([ID]) -> Void, tearOff: @escaping ([ID], NSPoint) -> Void, take: @escaping ([ID], ID?) -> Void) {
+    self.ids = ids
+    self.shown = shown
+    self.height = height
+    self.title = title
+    self.help = help
+    self.show = show
+    self.close = close
+    self.order = order
+    self.tearOff = tearOff
+    self.take = take
+  }
 }
 
 extension View {
   /// A tab's own ground: raised while it is shown, the pointer's fill while it is under it
-  func tabGround(on: Bool, over: Bool) -> some View { modifier(TabGround(on: on, over: over)) }
+  package func tabGround(on: Bool, over: Bool) -> some View { modifier(TabGround(on: on, over: over)) }
   /// The capsule behind a window's tabs, every strip's: the app's glass
-  func tabTrackGround() -> some View { modifier(TabTrackGround()) }
+  package func tabTrackGround() -> some View { modifier(TabTrackGround()) }
 }
 private struct TabTrackGround: ViewModifier {
   func body(content: Content) -> some View {

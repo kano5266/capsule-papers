@@ -1,9 +1,9 @@
 import SwiftUI
 
-struct Flow: Layout {
-  var spacing: CGFloat = 6
-  var centered = false   /* as a paper's first page sets its authors */
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+package struct Flow: Layout {
+  package var spacing: CGFloat = 6
+  package var centered = false   /* as a paper's first page sets its authors */
+  package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? .infinity
     var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
     for s in subviews {
@@ -13,7 +13,7 @@ struct Flow: Layout {
     }
     return CGSize(width: min(widest, width), height: y + line)
   }
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+  package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     var lines: [(views: [(LayoutSubview, CGSize)], width: CGFloat, height: CGFloat)] = [([], 0, 0)]
     for s in subviews {
       let size = s.sizeThatFits(.unspecified)
@@ -30,4 +30,5 @@ struct Flow: Layout {
       y += l.height + spacing
     }
   }
+  package init(spacing: CGFloat = 6, centered: Bool = false) { self.spacing = spacing; self.centered = centered }
 }

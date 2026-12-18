@@ -82,7 +82,8 @@ public enum Lookup {
   }
 
   /* the nearest year, as a paper may be reprinted (NeRF's ECCV chapter of 2020, in CACM in 2022); DBLP has the venues
-     that deposit no DOI (ICML, NeurIPS, ICLR, JMLR, TMLR, USENIX's) */
+     that deposit no DOI (ICML, NeurIPS, ICLR, JMLR, TMLR, USENIX's). The first author and the year are asked of every
+     record, so a short title is told too (Same.leastNamed) */
   public static func published(_ pre: BibEntry, crossrefAsked: Bool = false, added: String) async -> BibEntry? {
     let title = BibTeX.plain(pre["title"] ?? "")
     guard let p = Int(pre["year"] ?? "") else { return nil }
@@ -96,13 +97,13 @@ public enum Lookup {
     }
     if !crossrefAsked, let data = try? await get(address("https://api.crossref.org/works", ["query.bibliographic": title, "rows": "5", "select": "DOI,title,subtitle"])) {
       var found: [(entry: BibEntry, year: Int)] = []
-      for hit in crossrefHits(data) where Same.titles(hit.title, title) && !isArXivDOI(hit.doi) {
+      for hit in crossrefHits(data) where Same.titles(hit.title, title, least: Same.leastNamed) && !isArXivDOI(hit.doi) {
         if let pub = try? await byDOI(hit.doi, added: added, raise: false)?.entry, let y = fits(pub) { found.append((pub, y)) }
       }
       if let pub = nearest(found) { return pub }
     }
     var found: [(entry: BibEntry, year: Int)] = []
-    for r in await dblpRecords(title: title) { if let pub = dblpEntry(await dblpRecord(r), added: added), let y = fits(pub) { found.append((pub, y)) } }
+    for r in await dblpRecords(title: title, least: Same.leastNamed) { if let pub = dblpEntry(await dblpRecord(r), added: added), let y = fits(pub) { found.append((pub, y)) } }
     return nearest(found)
   }
 
@@ -118,7 +119,8 @@ public enum Lookup {
      reuse its words; DBLP has what the other two lack (Raft at USENIX, WGAN at ICML, LSTM, LDA, k-means++) */
   /* Crossref's record first, as the fullest, then arXiv's, then DBLP's, all three asked at once: the wait the slowest
      needed, not their sum; those no longer needed are cancelled as the scope ends */
-  static func byTitle(_ title: String, author: String? = nil, added: String) async -> Found? {
+  static func byTitle(_ given: String, author: String? = nil, added: String) async -> Found? {
+    let title = unbroken(given)
     Saving.tell?(nil, .searchingTitles)
     return await Saving.$tell.withValue(nil) {
       async let crossref = titleAtCrossref(title, author: author, added: added)
@@ -131,16 +133,18 @@ public enum Lookup {
   }
 
   private static func titleAtCrossref(_ title: String, author: String?, added: String) async -> Found? {
-    guard let data = try? await get(address("https://api.crossref.org/works", ["query.bibliographic": title, "rows": "5", "select": "DOI,title,subtitle", "filter": works])) else { return nil }
+    guard let data = try? await get(address("https://api.crossref.org/works", ["query.bibliographic": searchable(title), "rows": "5", "select": "DOI,title,subtitle", "filter": works])) else { return nil }
     for hit in crossrefHits(data) where Same.titles(hit.title, title) {
       if let found = try? await byDOI(hit.doi, added: added), Same.author(Same.firstAuthor(found.entry), author) { return found }
     }
     return nil
   }
 
+  /* a phrase between the words a soft hyphen leaves uncertain */
   private static func titleAtArXiv(_ title: String, author: String?, added: String) async -> Found? {
-    let words = title.replacingOccurrences(of: "[^\\p{L}\\p{N} ]", with: " ", options: .regularExpression)
-    guard let data = try? await get(address("https://export.arxiv.org/api/query", ["search_query": "ti:\"\(words)\"", "max_results": "5"])),
+    let phrases = title.replacingOccurrences(of: "\\S*\u{AD}\\S*", with: "\u{1}", options: .regularExpression).components(separatedBy: "\u{1}")
+      .map { $0.replacingOccurrences(of: "[^\\p{L}\\p{N} ]", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    guard !phrases.isEmpty, let data = try? await get(address("https://export.arxiv.org/api/query", ["search_query": phrases.map { "ti:\"\($0)\"" }.joined(separator: " AND "), "max_results": "5"])),
           let hit = arxivEntries(data, added: added).first(where: { Same.titles(BibTeX.plain($0.entry["title"] ?? ""), title) && Same.author(Same.firstAuthor($0.entry), author) })
     else { return nil }
     return try? await byArXiv(hit.entry["eprint"]!, added: added, crossrefAsked: true)
@@ -149,11 +153,24 @@ public enum Lookup {
   static func byDBLP(_ title: String, author: String?, added: String) async -> Found? {
     var found: [BibEntry] = []
     for r in await dblpRecords(title: title) {
-      if let e = dblpEntry(await dblpRecord(r), added: added), Same.titles(BibTeX.plain(e["title"] ?? ""), title), Same.author(Same.firstAuthor(e), author) { found.append(e) }
+      if let e = dblpEntry(await dblpRecord(r), added: added), Same.author(Same.firstAuthor(e), author) { found.append(e) }
     }
     guard let e = found.min(by: { ($0.type == "article" ? 0 : 1, Int($0["year"] ?? "") ?? 9999) < ($1.type == "article" ? 0 : 1, Int($1["year"] ?? "") ?? 9999) }) else { return nil }
     if let d = e["doi"], let f = try? await byDOI(d, added: added, stated: false) { return f }
     return Found(entry: e)
+  }
+
+  /* a soft hyphen stands where a line ended in a hyphen (ProofCore's CiteFinder.joined): the word is one broken there
+     ("expla-nations") or two joined by their own hyphen ("Model-agnostic"); a PDF's text pasted keeps a space after it */
+  public static func unbroken(_ s: String) -> String {
+    s.replacingOccurrences(of: "(\\p{L})[-\u{2010}]\\s+(\\p{Ll})", with: "$1\u{AD}$2", options: .regularExpression)
+  }
+  /* for a search that scores each word, as Crossref's: both readings of each */
+  static func searchable(_ s: String) -> String {
+    guard s.contains("\u{AD}") else { return s }
+    return s.components(separatedBy: " ").map { w in
+      w.contains("\u{AD}") ? w.replacingOccurrences(of: "\u{AD}", with: "") + " " + w.replacingOccurrences(of: "\u{AD}", with: "-") : w
+    }.joined(separator: " ")
   }
 
   public static let works = ["journal-article", "proceedings-article", "book-chapter", "book", "monograph", "edited-book", "reference-book", "report", "dissertation", "posted-content"]

@@ -4,7 +4,7 @@ import Foundation
 private struct DispatcherParseError: Error { let message: String }
 
 extension Vim {
-  func matchCommand(_ keys: String, _ keyMap: [KeyCommand], _ inputState: InputState, _ context: String) -> CommandMatch {
+  package func matchCommand(_ keys: String, _ keyMap: [KeyCommand], _ inputState: InputState, _ context: String) -> CommandMatch {
     let matches = commandMatches(keys, keyMap, context, inputState)
     guard let bestMatch = matches.full.first else {
       if !matches.partial.isEmpty {
@@ -23,7 +23,7 @@ extension Vim {
     return CommandMatch(type: "full", command: bestMatch)
   }
 
-  func processCommand(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
+  package func processCommand(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
     vim.inputState.repeatOverride = command.repeatOverride
     switch command.type {
     case "motion":
@@ -43,13 +43,13 @@ extension Vim {
     }
   }
 
-  func processMotion(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
+  package func processMotion(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
     vim.inputState.motion = command.motion
     vim.inputState.motionArgs = command.motionArgs.map(copyArgs) ?? Args()
     evalInput(cm, vim)
   }
 
-  func processOperator(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
+  package func processOperator(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
     let inputState = vim.inputState
     if inputState.operator != nil {
       if inputState.operator == command.operator {
@@ -75,7 +75,7 @@ extension Vim {
     }
   }
 
-  func processOperatorMotion(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
+  package func processOperatorMotion(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
     let visualMode = vim.visualMode
     let operatorMotionArgs = command.operatorMotionArgs.map(copyArgs) ?? Args()
     if visualMode && operatorMotionArgs.visualLine == true {
@@ -87,7 +87,7 @@ extension Vim {
     }
   }
 
-  func processAction(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
+  package func processAction(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
     let inputState = vim.inputState
     let `repeat` = inputState.getRepeat()
     let repeatIsExplicit = `repeat` != 0
@@ -116,7 +116,7 @@ extension Vim {
     actions[command.action!]!(cm, actionArgs, vim)
   }
 
-  func processSearch(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
+  package func processSearch(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
     let searchArgs = command.searchArgs ?? Args()
     let forward = searchArgs.forward
     let wholeWordOnly = searchArgs.wholeWordOnly
@@ -255,7 +255,7 @@ extension Vim {
     }
   }
 
-  func processEx(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
+  package func processEx(_ cm: Editor, _ vim: VimState, _ command: KeyCommand) {
     func onPromptClose(_ input: String) {
       vimGlobalState.exCommandHistoryController.pushInput(input)
       vimGlobalState.exCommandHistoryController.reset()
@@ -334,7 +334,7 @@ extension Vim {
     }
   }
 
-  func evalInput(_ cm: Editor, _ vim: VimState) {
+  package func evalInput(_ cm: Editor, _ vim: VimState) {
     let inputState = vim.inputState
     let motion = inputState.motion
     let motionArgs = inputState.motionArgs ?? Args(repeat: 1)
@@ -519,7 +519,7 @@ extension Vim {
     }
   }
 
-  func recordLastEdit(_ vim: VimState, _ inputState: InputState, _ actionCommand: KeyCommand? = nil) {
+  package func recordLastEdit(_ vim: VimState, _ inputState: InputState, _ actionCommand: KeyCommand? = nil) {
     let macroModeState = vimGlobalState.macroModeState
     if macroModeState.isPlaying {
       macroModeState.playedEdit = (inputState, actionCommand)

@@ -132,6 +132,7 @@ final class DiffView: NSView {
             s.backgroundColor = .clear
             s.pageBreakMargins = NSEdgeInsets(top: 0, left: 0, bottom: 8, right: 0)
             addSubview(s)
+            AnnotationWatch.watch(s)
         }
         rule.wantsLayer = true; rule.layer?.cornerRadius = Self.ruleWidth / 2
         addSubview(rule)
@@ -590,26 +591,12 @@ final class DiffView: NSView {
         settling = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
-    /// The sidebar's slide told to the sides as a live resize: outside one PDFKit begins its tiles again at every zoom,
-    /// and on a dense page parts of a side go white for up to 190 ms (measured: 2 tiles drawn of 19); inside one it
-    /// stretches its tiles and draws them again once, at the end. Never while the window is in one, which AppKit tells.
-    private var lastRoom: (CGFloat, CGFloat)?, roomResize: DispatchWorkItem?
-    private func roomChanged() {
-        guard window?.inLiveResize != true else { return }
-        func tell(_ v: NSView, _ on: Bool) { if on { v.viewWillStartLiveResize() } else { v.viewDidEndLiveResize() }; for c in v.subviews { tell(c, on) } }
-        if roomResize == nil { for s in [before, now] { tell(s, true) } } else { roomResize?.cancel() }
-        let end = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.roomResize = nil
-            for s in [self.before, self.now] { tell(s, false) }
-        }
-        roomResize = end
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: end)
-    }
+    private var lastRoom: (CGFloat, CGFloat)?
+    private lazy var slide = LiveSlide { [weak self] in self.map { [$0.before, $0.now] } ?? [] }
     func layoutNow(settled: Bool = false) {
         let L = reader?.leftInset ?? 0, R = reader?.rightInset ?? 0
         if let r = lastRoom, row != nil, abs(r.0 - L) > 0.25 || abs(r.1 - R) > 0.25 {
-            roomChanged()
+            slide.step(in: window)
         }
         lastRoom = (L, R)
         let W = bounds.width - L - R, H = bounds.height, band = Self.band, t = Self.ruleWidth

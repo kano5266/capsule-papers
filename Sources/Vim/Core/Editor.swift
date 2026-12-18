@@ -7,7 +7,7 @@ import Foundation
 // MARK: the host
 
 /// Offsets in UTF-16 units; coordinates the view's own, top-left origin.
-protocol VimHost: AnyObject {
+package protocol VimHost: AnyObject {
   func text() -> String
   /// The view reports the change back (Editor.applyChange) before it returns.
   func replace(_ from: Int, _ to: Int, _ text: String)
@@ -41,62 +41,62 @@ protocol VimHost: AnyObject {
 }
 
 /// An editor's host once its view is gone.
-final class GoneHost: VimHost {
-  static let shared = GoneHost()
-  func text() -> String { "" }
-  func replace(_ from: Int, _ to: Int, _ text: String) {}
-  func setSelections(_ flat: [Int], _ primary: Int) {}
-  func coords(_ offset: Int) -> (left: Double, top: Double, bottom: Double) { (0, 0, 0) }
-  func offsetAt(_ x: Double, _ y: Double) -> Int { 0 }
-  func defaultLineHeight() -> Double { 1 }
-  func scrollInfo() -> [Double] { [0, 0, 0, 0, 0, 0] }
-  func scrollTo(_ x: Double?, _ y: Double?) {}
-  func scrollToOffset(_ offset: Int, _ margin: Double) {}
-  func undoChange() -> Bool { false }
-  func redoChange() -> Bool { false }
-  func highlight(_ flat: [Int]) {}
-  func openPrompt(prefix: String, value: String, description: String) {}
-  func setPromptValue(_ value: String) {}
-  func closePrompt() {}
-  func message(_ text: String, _ duration: Double) {}
-  func status(mode: String, keys: String, cursor: Int, style: String) {}
-  func setSize(_ width: Double?, _ height: Double?) {}
-  func save() {}
-  func focus() {}
+package final class GoneHost: VimHost {
+  package static let shared = GoneHost()
+  package func text() -> String { "" }
+  package func replace(_ from: Int, _ to: Int, _ text: String) {}
+  package func setSelections(_ flat: [Int], _ primary: Int) {}
+  package func coords(_ offset: Int) -> (left: Double, top: Double, bottom: Double) { (0, 0, 0) }
+  package func offsetAt(_ x: Double, _ y: Double) -> Int { 0 }
+  package func defaultLineHeight() -> Double { 1 }
+  package func scrollInfo() -> [Double] { [0, 0, 0, 0, 0, 0] }
+  package func scrollTo(_ x: Double?, _ y: Double?) {}
+  package func scrollToOffset(_ offset: Int, _ margin: Double) {}
+  package func undoChange() -> Bool { false }
+  package func redoChange() -> Bool { false }
+  package func highlight(_ flat: [Int]) {}
+  package func openPrompt(prefix: String, value: String, description: String) {}
+  package func setPromptValue(_ value: String) {}
+  package func closePrompt() {}
+  package func message(_ text: String, _ duration: Double) {}
+  package func status(mode: String, keys: String, cursor: Int, style: String) {}
+  package func setSize(_ width: Double?, _ height: Double?) {}
+  package func save() {}
+  package func focus() {}
 }
 
 /// vim's + register, reached without an editor; set once by the host.
-enum VimClipboard {
-  static var write: (String) -> Void = { _ in }
-  static var read: () -> String = { "" }
+package enum VimClipboard {
+  package static var write: (String) -> Void = { _ in }
+  package static var read: () -> String = { "" }
 }
 
 // MARK: positions, ranges, marks
 
 /// A column in UTF-16 units. A class, as in JavaScript: the engine changes a place it was handed and relies on whoever
 /// shares it seeing the change.
-final class Pos: CustomStringConvertible {
-  var line: Int
-  var ch: Int
-  var sticky: String?
+package final class Pos: CustomStringConvertible {
+  package var line: Int
+  package var ch: Int
+  package var sticky: String?
   /// Set by findPosV when a move ran into the text's top or bottom.
-  var hitSide = false
-  init(_ line: Int, _ ch: Int, _ sticky: String? = nil) { self.line = line; self.ch = ch; self.sticky = sticky }
-  var description: String { "Pos(\(line), \(ch))" }
+  package var hitSide = false
+  package init(_ line: Int, _ ch: Int, _ sticky: String? = nil) { self.line = line; self.ch = ch; self.sticky = sticky }
+  package var description: String { "Pos(\(line), \(ch))" }
 }
 
-final class CMRange {
-  var anchor: Pos
-  var head: Pos
-  init(anchor: Pos, head: Pos) { self.anchor = anchor; self.head = head }
+package final class CMRange {
+  package var anchor: Pos
+  package var head: Pos
+  package init(anchor: Pos, head: Pos) { self.anchor = anchor; self.head = head }
 }
 
-struct ORange: Equatable { var anchor: Int; var head: Int }
+package struct ORange: Equatable { package var anchor: Int; package var head: Int }
 private func rFrom(_ r: ORange) -> Int { min(r.anchor, r.head) }
 private func rTo(_ r: ORange) -> Int { max(r.anchor, r.head) }
 
 /// `removed` units at `from` replaced by `ins` units.
-struct ChangeDesc { let from: Int, removed: Int, ins: Int }
+package struct ChangeDesc { package let from: Int, removed: Int, ins: Int }
 
 private let SIMPLE = 0, TRACK_DEL = 1, TRACK_AFTER = 2
 /* as CodeMirror 6's ChangeDesc.mapPos; assoc is the side of an insertion at the offset it keeps to */
@@ -140,12 +140,12 @@ private func normalize(_ input: [ORange], _ mainIndex: Int) -> (ranges: [ORange]
 }
 
 /// Lost when the text around it is deleted.
-final class Marker {
-  weak var cm: Editor?
-  let id: Int
-  var offset: Int?
-  let assoc: Int
-  init(_ cm: Editor, _ offset: Int, _ assoc: Int) {
+package final class Marker {
+  package weak var cm: Editor?
+  package let id: Int
+  package var offset: Int?
+  package let assoc: Int
+  package init(_ cm: Editor, _ offset: Int, _ assoc: Int) {
     self.cm = cm
     id = cm.mid
     cm.mid += 1
@@ -153,50 +153,50 @@ final class Marker {
     self.assoc = assoc
     cm.marks[id] = self
   }
-  func clear() { cm?.marks[id] = nil }
-  func find() -> Pos? { offset.flatMap { cm?.posFromIndex($0) } }
-  func update(_ c: ChangeDesc) { if let o = offset { offset = mapPos(o, c, assoc, TRACK_DEL) } }
+  package func clear() { cm?.marks[id] = nil }
+  package func find() -> Pos? { offset.flatMap { cm?.posFromIndex($0) } }
+  package func update(_ c: ChangeDesc) { if let o = offset { offset = mapPos(o, c, assoc, TRACK_DEL) } }
 }
 
 /// Lost when its line is. Its offset is the editor's `handleOffsets[slot]`::g makes one a matching line, and every
 /// change moves them all.
-final class LineHandle {
-  let row: Int
-  let slot: Int
-  init(row: Int, slot: Int) { self.row = row; self.slot = slot }
+package final class LineHandle {
+  package let row: Int
+  package let slot: Int
+  package init(row: Int, slot: Int) { self.row = row; self.slot = slot }
 }
 
 /// As CodeMirror's change event: origin "+input" for typing; next, the change after it in the same operation.
-final class Change {
-  var text: [String]
-  var origin: String?
-  var next: Change?
-  init(text: [String], origin: String?) { self.text = text; self.origin = origin }
+package final class Change {
+  package var text: [String]
+  package var origin: String?
+  package var next: Change?
+  package init(text: [String], origin: String?) { self.text = text; self.origin = origin }
 }
 
-final class Operation {
-  var depth = 0
-  var isVimOp = false
-  var cursorActivityHandlers: [Listener]?
-  var cursorActivity = false
-  var lastChange: Change?
-  var change: Change?
-  var changeHandlers: [Listener]?
-  var changeStart: Int?
+package final class Operation {
+  package var depth = 0
+  package var isVimOp = false
+  package var cursorActivityHandlers: [Listener]?
+  package var cursorActivity = false
+  package var lastChange: Change?
+  package var change: Change?
+  package var changeHandlers: [Listener]?
+  package var changeStart: Int?
   /// The last scrollIntoView asked for inside the operation, made at its end, as CodeMirror makes it.
-  var scroll: (pos: Pos?, margin: Double)?
+  package var scroll: (pos: Pos?, margin: Double)?
 }
 
-final class EditorState {
-  var vim: VimState?
-  var dialog: Elt?
-  var currentNotificationClose: (() -> Void)?
-  var closeVimNotification: (() -> Void)?
-  var keyMap: String?
-  var overwrite = false
+package final class EditorState {
+  package var vim: VimState?
+  package var dialog: Elt?
+  package var currentNotificationClose: (() -> Void)?
+  package var closeVimNotification: (() -> Void)?
+  package var keyMap: String?
+  package var overwrite = false
 }
 
-enum OptionValue: Equatable, CustomStringConvertible {
+package enum OptionValue: Equatable, CustomStringConvertible {
   case bool(Bool)
   case number(Double)
   case string(String)
@@ -204,7 +204,7 @@ enum OptionValue: Equatable, CustomStringConvertible {
   case error(String)
 
   /// JavaScript's truthiness: false, 0, NaN and "" are false.
-  var truthy: Bool {
+  package var truthy: Bool {
     switch self {
     case .bool(let b): return b
     case .number(let n): return n != 0 && !n.isNaN
@@ -212,7 +212,7 @@ enum OptionValue: Equatable, CustomStringConvertible {
     case .error: return true
     }
   }
-  var number: Double? {
+  package var number: Double? {
     switch self {
     case .number(let n): return n
     case .bool(let b): return b ? 1 : 0
@@ -220,11 +220,11 @@ enum OptionValue: Equatable, CustomStringConvertible {
     case .error: return nil
     }
   }
-  var int: Int? { number.flatMap { $0.isFinite ? jsInt($0) : nil } }
-  var string: String? { if case .string(let s) = self { return s }; return nil }
-  var isError: Bool { if case .error = self { return true }; return false }
+  package var int: Int? { number.flatMap { $0.isFinite ? jsInt($0) : nil } }
+  package var string: String? { if case .string(let s) = self { return s }; return nil }
+  package var isError: Bool { if case .error = self { return true }; return false }
   /// String(value), as JavaScript writes it.
-  var description: String {
+  package var description: String {
     switch self {
     case .bool(let b): return b ? "true" : "false"
     case .number(let n): return jsString(n)
@@ -235,16 +235,16 @@ enum OptionValue: Equatable, CustomStringConvertible {
 }
 
 /// CodeMirror's openDialog options.
-struct DialogOptions {
+package struct DialogOptions {
   /// Before the dialog's own handling; true when it took the key.
-  var onKeyDown: ((KeyEvent, String, @escaping (String?) -> Void) -> Bool)?
-  var onKeyUp: ((KeyEvent, String, @escaping (String?) -> Void) -> Void)?
-  var onClose: ((Elt) -> Void)?
-  var closeOnEnter: Bool?
-  var bottom = false
-  var selectValueOnOpen = false
-  var value: String?
-  init(onKeyDown: ((KeyEvent, String, @escaping (String?) -> Void) -> Bool)? = nil,
+  package var onKeyDown: ((KeyEvent, String, @escaping (String?) -> Void) -> Bool)?
+  package var onKeyUp: ((KeyEvent, String, @escaping (String?) -> Void) -> Void)?
+  package var onClose: ((Elt) -> Void)?
+  package var closeOnEnter: Bool?
+  package var bottom = false
+  package var selectValueOnOpen = false
+  package var value: String?
+  package init(onKeyDown: ((KeyEvent, String, @escaping (String?) -> Void) -> Bool)? = nil,
               onKeyUp: ((KeyEvent, String, @escaping (String?) -> Void) -> Void)? = nil,
               onClose: ((Elt) -> Void)? = nil, closeOnEnter: Bool? = nil, bottom: Bool = false,
               selectValueOnOpen: Bool = false, value: String? = nil) {
@@ -253,13 +253,13 @@ struct DialogOptions {
   }
 }
 
-final class Dialog {
-  let template: Elt, input: Elt
-  let callback: ((String) -> Void)?
-  let options: DialogOptions
-  var closed = false
-  var close: (String?) -> Void = { _ in }
-  init(template: Elt, input: Elt, callback: ((String) -> Void)?, options: DialogOptions) {
+package final class Dialog {
+  package let template: Elt, input: Elt
+  package let callback: ((String) -> Void)?
+  package let options: DialogOptions
+  package var closed = false
+  package var close: (String?) -> Void = { _ in }
+  package init(template: Elt, input: Elt, callback: ((String) -> Void)?, options: DialogOptions) {
     self.template = template; self.input = input; self.callback = callback; self.options = options
   }
 }
@@ -268,35 +268,35 @@ private let wordChar = try! NSRegularExpression(pattern: "[\\w\\p{Alphabetic}\\p
 
 // MARK: the editor
 
-final class Editor {
+package final class Editor {
   /* the view owns the host, and an engine timer (the search's highlight, a message's close) can outlive both */
   private weak var liveHost: VimHost?
-  var host: VimHost { liveHost ?? GoneHost.shared }
-  let state = EditorState()
-  var marks: [Int: Marker] = [:]
-  var mid = 0
-  var curOp: Operation?
-  var options: [String: OptionValue] = [:]
-  var handlers: [String: [Listener]] = [:]
-  var lastChangeEndOffset = 0
-  var virtualSelection: (ranges: [ORange?], main: Int)?
+  package var host: VimHost { liveHost ?? GoneHost.shared }
+  package let state = EditorState()
+  package var marks: [Int: Marker] = [:]
+  package var mid = 0
+  package var curOp: Operation?
+  package var options: [String: OptionValue] = [:]
+  package var handlers: [String: [Listener]] = [:]
+  package var lastChangeEndOffset = 0
+  package var virtualSelection: (ranges: [ORange?], main: Int)?
   /// Each line handle's offset, -1 once its line is gone; nil while there are none.
   private var handleOffsets: [Int]?
   private let mirror: NSMutableString
   /// The text as it is now, for a search that must not copy it (getValue copies it after every change).
-  var buffer: NSString { mirror }
+  package var buffer: NSString { mirror }
   private var starts: [Int] = [0]
   private var snapshot: String?
-  var textValue: String {
+  package var textValue: String {
     if let snapshot { return snapshot }
     let s = (mirror.copy() as! NSString) as String
     snapshot = s
     return s
   }
-  var ranges: [ORange] = [ORange(anchor: 0, head: 0)]
-  var mainIndex = 0
+  package var ranges: [ORange] = [ORange(anchor: 0, head: 0)]
+  package var mainIndex = 0
   /// A cursor at the start while there is none, where JavaScript would read undefined (vim.js sets one before reading).
-  var mainRange: ORange { ranges.indices.contains(mainIndex) ? ranges[mainIndex] : ORange(anchor: 0, head: 0) }
+  package var mainRange: ORange { ranges.indices.contains(mainIndex) ? ranges[mainIndex] : ORange(anchor: 0, head: 0) }
   private var selDirty = false
   private var overlay: RegExp?
   private var overlayDirty = false
@@ -305,11 +305,11 @@ final class Editor {
   private var sticky: Elt?
   private var modeName = "normal"
   /// The field vim listens on for keydown (to record Backspace in insert mode) and paste.
-  let input = Elt("textarea")
-  let wrapper = Elt("div")
-  let vimEngine: Vim
+  package let input = Elt("textarea")
+  package let wrapper = Elt("div")
+  package let vimEngine: Vim
 
-  init(host: VimHost, vim: Vim = .shared) {
+  package init(host: VimHost, vim: Vim = .shared) {
     liveHost = host
     vimEngine = vim
     mirror = NSMutableString(string: host.text())
@@ -328,7 +328,7 @@ final class Editor {
   }
 
   /// As adapter.js's CodeMirror.$make.
-  static func make(host: VimHost, options: [String: OptionValue] = [:], vim: Vim = .shared) -> Editor {
+  package static func make(host: VimHost, options: [String: OptionValue] = [:], vim: Vim = .shared) -> Editor {
     let cm = Editor(host: host, vim: vim)
     for (k, v) in options { cm.options[k] = v }
     vim.enterVimMode(cm)
@@ -351,41 +351,41 @@ final class Editor {
   private func unit(_ i: Int) -> unichar { i >= 0 && i < mirror.length ? mirror.character(at: i) : 0 }
   private func substring(_ a: Int, _ b: Int) -> String { mirror.substring(with: NSRange(location: a, length: max(0, b - a))) }
 
-  func on(_ type: String, _ f: Listener) { addListener(&handlers, type, f) }
-  func off(_ type: String, _ f: Listener) { removeListener(&handlers, type, f) }
-  func signal(_ type: String, _ args: Any?...) {
+  package func on(_ type: String, _ f: Listener) { addListener(&handlers, type, f) }
+  package func off(_ type: String, _ f: Listener) { removeListener(&handlers, type, f) }
+  package func signal(_ type: String, _ args: Any?...) {
     guard let list = handlers[type] else { return }
     for h in list { h.fn(args) }
   }
 
-  func indexFromPos(_ pos: Pos) -> Int {
+  package func indexFromPos(_ pos: Pos) -> Int {
     let s = lineStarts()
     var line = pos.line, ch = pos.ch
     if line < 0 { line = 0; ch = 0 }
     if line >= s.count { line = s.count - 1; ch = Int.max / 2 }
     return min(s[line] + max(0, ch), lineEnd(line, s))
   }
-  func posFromIndex(_ offset: Int) -> Pos {
+  package func posFromIndex(_ offset: Int) -> Pos {
     let s = lineStarts(), o = max(0, min(offset, mirror.length))
     var lo = 0, hi = s.count - 1
     while lo < hi { let mid = (lo + hi + 1) >> 1; if s[mid] <= o { lo = mid } else { hi = mid - 1 } }
     return Pos(lo, o - s[lo])
   }
-  func foldCode(_ pos: Pos) {}
-  func firstLine() -> Int { 0 }
-  func lastLine() -> Int { lineStarts().count - 1 }
-  func lineCount() -> Int { lineStarts().count }
+  package func foldCode(_ pos: Pos) {}
+  package func firstLine() -> Int { 0 }
+  package func lastLine() -> Int { lineStarts().count - 1 }
+  package func lineCount() -> Int { lineStarts().count }
 
   /* ---------- the selection ---------- */
-  func setCursor(_ line: Int, _ ch: Int = 0) {
+  package func setCursor(_ line: Int, _ ch: Int = 0) {
     let offset = indexFromPos(Pos(line, ch)), outside = curOp == nil
     setRanges([ORange(anchor: offset, head: offset)], 0)
     if let op = curOp, !op.isVimOp, op.depth == 0 { onBeforeEndOperation() }
     /* as CodeMirror 6's setCursor */
     if outside { scrollIntoView() }
   }
-  func setCursor(_ pos: Pos) { setCursor(pos.line, pos.ch) }
-  func getCursor(_ p: String = "head") -> Pos {
+  package func setCursor(_ pos: Pos) { setCursor(pos.line, pos.ch) }
+  package func getCursor(_ p: String = "head") -> Pos {
     let r = mainRange
     switch p {
     case "anchor": return posFromIndex(r.anchor)
@@ -394,18 +394,18 @@ final class Editor {
     default: return posFromIndex(r.head)
     }
   }
-  func listSelections() -> [CMRange] {
+  package func listSelections() -> [CMRange] {
     ranges.map { CMRange(anchor: posFromIndex($0.anchor), head: posFromIndex($0.head)) }
   }
-  func setSelections(_ p: [CMRange], _ primIndex: Int? = nil) {
+  package func setSelections(_ p: [CMRange], _ primIndex: Int? = nil) {
     setRanges(p.map { ORange(anchor: indexFromPos($0.anchor), head: indexFromPos($0.head)) }, primIndex ?? 0)
     if let op = curOp, !op.isVimOp, op.depth == 0 { onBeforeEndOperation() }
   }
-  func setSelection(_ anchor: Pos, _ head: Pos? = nil, origin: String? = nil) {
+  package func setSelection(_ anchor: Pos, _ head: Pos? = nil, origin: String? = nil) {
     setSelections([CMRange(anchor: anchor, head: head ?? anchor)], 0)
     if origin == "*mouse" { onBeforeEndOperation() }
   }
-  func setRanges(_ r: [ORange], _ main: Int) {
+  package func setRanges(_ r: [ORange], _ main: Int) {
     let n = normalize(r, main)
     ranges = n.ranges
     mainIndex = n.main
@@ -418,24 +418,24 @@ final class Editor {
     host.setSelections(ranges.flatMap { [$0.anchor, $0.head] }, mainIndex)
   }
 
-  func getLine(_ row: Int) -> String {
+  package func getLine(_ row: Int) -> String {
     let s = lineStarts()
     guard row >= 0, row < s.count else { return "" }
     return substring(s[row], lineEnd(row, s))
   }
-  func getLineHandle(_ row: Int) -> LineHandle {
+  package func getLineHandle(_ row: Int) -> LineHandle {
     if handleOffsets == nil { handleOffsets = [] }
     handleOffsets!.append(indexFromPos(Pos(row, 0)))
     return LineHandle(row: row, slot: handleOffsets!.count - 1)
   }
-  func getLineNumber(_ handle: LineHandle) -> Int? {
+  package func getLineNumber(_ handle: LineHandle) -> Int? {
     guard let offsets = handleOffsets, handle.slot < offsets.count, offsets[handle.slot] >= 0 else { return nil }
     let pos = posFromIndex(offsets[handle.slot])
     return pos.ch == 0 ? pos.line : nil
   }
-  func releaseLineHandles() { handleOffsets = nil }
+  package func releaseLineHandles() { handleOffsets = nil }
 
-  func getRange(_ s: Pos, _ e: Pos) -> String {
+  package func getRange(_ s: Pos, _ e: Pos) -> String {
     let a = indexFromPos(s), b = indexFromPos(e)
     return substring(min(a, b), max(a, b))
   }
@@ -447,17 +447,17 @@ final class Editor {
     editing -= 1
     if let op = curOp, !op.isVimOp, op.depth == 0 { onBeforeEndOperation() }
   }
-  func replaceRange(_ text: String, _ s: Pos, _ e: Pos? = nil, _ origin: String? = nil) {
+  package func replaceRange(_ text: String, _ s: Pos, _ e: Pos? = nil, _ origin: String? = nil) {
     let a = indexFromPos(s), b = indexFromPos(e ?? s)
     replace(min(a, b), max(a, b), text)
   }
-  func replaceSelections(_ replacements: [String]) {
+  package func replaceSelections(_ replacements: [String]) {
     var order = ranges.enumerated().map { (from: rFrom($0.element), to: rTo($0.element), text: $0.offset < replacements.count ? replacements[$0.offset] : "") }
     order.sort { $0.from > $1.from }
     operation { for c in order { replace(c.from, c.to, c.text) } }
   }
   /// As CodeMirror 6's replaceSelection.
-  func replaceSelection(_ text: String) {
+  package func replaceSelection(_ text: String) {
     let rs = ranges.map { (from: rFrom($0), to: rTo($0)) }, main = mainIndex
     operation {
       for r in rs.reversed() { replace(r.from, r.to, text) }
@@ -469,11 +469,11 @@ final class Editor {
       }, main)
     }
   }
-  func getSelection() -> String { getSelections().joined(separator: "\n") }
-  func getSelections() -> [String] { ranges.map { substring(rFrom($0), rTo($0)) } }
-  func somethingSelected() -> Bool { ranges.contains { $0.anchor != $0.head } }
-  func getInputField() -> Elt { input }
-  func clipPos(_ p: Pos) -> Pos {
+  package func getSelection() -> String { getSelections().joined(separator: "\n") }
+  package func getSelections() -> [String] { ranges.map { substring(rFrom($0), rTo($0)) } }
+  package func somethingSelected() -> Bool { ranges.contains { $0.anchor != $0.head } }
+  package func getInputField() -> Elt { input }
+  package func clipPos(_ p: Pos) -> Pos {
     let s = lineStarts()
     var line = p.line, ch = p.ch
     if line < 0 { line = 0; ch = 0 }
@@ -481,20 +481,20 @@ final class Editor {
     ch = min(max(0, ch), lineEnd(line, s) - s[line])
     return Pos(line, ch)
   }
-  func getValue() -> String { textValue }
-  func setValue(_ text: String) {
+  package func getValue() -> String { textValue }
+  package func setValue(_ text: String) {
     replace(0, mirror.length, text)
     setRanges([ORange(anchor: 0, head: 0)], 0)
     syncSelection()
   }
-  private(set) var focused = false
-  func focus() { focused = true; host.focus() }
-  func blur() { focused = false }
-  func defaultTextHeight() -> Double { host.defaultLineHeight() }
+  package private(set) var focused = false
+  package func focus() { focused = true; host.focus() }
+  package func blur() { focused = false }
+  package func defaultTextHeight() -> Double { host.defaultLineHeight() }
 
   /* ---------- brackets, by scanning the text: there is no syntax tree to ask ---------- */
   private static let matching: [String: String] = ["(": ")>", ")": "(<", "[": "]>", "]": "[<", "{": "}>", "}": "{<", "<": ">>", ">": "<<"]
-  func findMatchingBracket(_ pos: Pos, bracketRegex: RegExp? = nil) -> Pos? {
+  package func findMatchingBracket(_ pos: Pos, bracketRegex: RegExp? = nil) -> Pos? {
     let line = getLine(pos.line), ch = line.charAt(pos.ch)
     let re = bracketRegex ?? RegExp(lit: "[(){}[\\]]")
     guard let match = Editor.matching[ch], re.test(ch) else { return nil }
@@ -503,10 +503,10 @@ final class Editor {
     if case .found(let p, let c)? = found, c == match.charAt(0) { return p }
     return nil
   }
-  enum BracketScan { case found(Pos, String), outOfRange }
+  package enum BracketScan { case found(Pos, String), outOfRange }
   /// The bracket that closes the run from `where` in direction `dir`; nil when the text ends first,.outOfRange when the
   /// scan stopped at its line limit (JavaScript's false and null, the other way round).
-  func scanForBracket(_ where_: Pos, _ dir: Int, maxScanLineLength: Int = 10000, maxScanLines: Int = 1000, bracketRegex: RegExp? = nil) -> BracketScan? {
+  package func scanForBracket(_ where_: Pos, _ dir: Int, maxScanLineLength: Int = 10000, maxScanLines: Int = 1000, bracketRegex: RegExp? = nil) -> BracketScan? {
     var stack: [String] = []
     let re = bracketRegex ?? RegExp(lit: "[(){}[\\]]")
     let lineEnd = dir > 0 ? min(where_.line + maxScanLines, lastLine() + 1) : max(firstLine() - 1, where_.line - maxScanLines)
@@ -533,7 +533,7 @@ final class Editor {
     return lineNo - dir == (dir > 0 ? lastLine() : firstLine()) ? nil : .outOfRange
   }
   /// By its whitespace alone; an empty line left as vim leaves it.
-  func indentLine(_ line: Int, _ more: Bool) {
+  package func indentLine(_ line: Int, _ more: Bool) {
     let text = getLine(line), ws = RegExp(lit: "^[ \\t]*").exec(text)?[0] ?? ""
     if more && ws.length == text.length { return }
     let tab = getOption("tabSize")?.int ?? 4, unit = getOption("indentUnit")?.int ?? 2
@@ -548,7 +548,7 @@ final class Editor {
       replace(start, start + ws.length, next)
     }
   }
-  func execCommand(_ name: String) {
+  package func execCommand(_ name: String) {
     if let command = Editor.commands[name] { command(self) }
     else if name == "goLineLeft" || name == "goLineRight" {
       /* the start or end of the line as it is displayed, wrapped */
@@ -558,16 +558,16 @@ final class Editor {
       setRanges([ORange(anchor: offset, head: offset)], 0)
     }
   }
-  func setBookmark(_ cursor: Pos, insertLeft: Bool = false) -> Marker {
+  package func setBookmark(_ cursor: Pos, insertLeft: Bool = false) -> Marker {
     Marker(self, indexFromPos(cursor), insertLeft ? 1 : -1)
   }
 
   /* ---------- the search's highlight ---------- */
-  func addOverlay(_ o: SearchOverlay) {
+  package func addOverlay(_ o: SearchOverlay) {
     overlay = o.query
     highlight()
   }
-  func removeOverlay(_ o: SearchOverlay? = nil) {
+  package func removeOverlay(_ o: SearchOverlay? = nil) {
     guard overlay != nil else { return }
     overlay = nil
     highlight()
@@ -586,19 +586,19 @@ final class Editor {
   }
 
   /// Matches over the mirror; backwards, the last match ending before the place, as CodeMirror 6's cursor.
-  func getSearchCursor(_ query: RegExp, _ pos: Pos) -> SearchCursor {
+  package func getSearchCursor(_ query: RegExp, _ pos: Pos) -> SearchCursor {
     SearchCursor(self, query, indexFromPos(pos))
   }
-  func getSearchCursor(_ text: String, _ pos: Pos) -> SearchCursor {
+  package func getSearchCursor(_ text: String, _ pos: Pos) -> SearchCursor {
     getSearchCursor(RegExp(lit: escapeForRegExp(text)), pos)
   }
   /// The search cursor from a line's end (JavaScript's {line, ch: undefined}).
-  func getSearchCursor(_ query: RegExp, line: Int) -> SearchCursor {
+  package func getSearchCursor(_ query: RegExp, line: Int) -> SearchCursor {
     SearchCursor(self, query, indexFromPos(Pos(line, Int.max / 2)))
   }
 
   /* ---------- geometry, asked of the view ---------- */
-  func findPosV(_ start: Pos, _ amount: Int, _ unit: String, _ goalColumn: Double? = nil) -> Pos {
+  package func findPosV(_ start: Pos, _ amount: Int, _ unit: String, _ goalColumn: Double? = nil) -> Pos {
     let offset = indexFromPos(start), len = mirror.length, c = host.coords(offset)
     let x = goalColumn ?? c.left, lineHeight = (c.bottom - c.top) > 0 ? c.bottom - c.top : defaultTextHeight()
     var y = (c.top + c.bottom) / 2
@@ -625,32 +625,32 @@ final class Editor {
        (amount > 0 && res == len && Double(pos.ch) != goalColumn && start.line == pos.line) { pos.hitSide = true }
     return pos
   }
-  func charCoords(_ pos: Pos, _ mode: String = "page") -> (left: Double, top: Double, bottom: Double) {
+  package func charCoords(_ pos: Pos, _ mode: String = "page") -> (left: Double, top: Double, bottom: Double) {
     host.coords(indexFromPos(pos))
   }
-  func coordsChar(left: Double, top: Double, _ mode: String = "page") -> Pos { posFromIndex(host.offsetAt(left, top)) }
-  struct ScrollInfo { let left, top, width, height, clientWidth, clientHeight: Double }
-  func getScrollInfo() -> ScrollInfo {
+  package func coordsChar(left: Double, top: Double, _ mode: String = "page") -> Pos { posFromIndex(host.offsetAt(left, top)) }
+  package struct ScrollInfo { package let left, top, width, height, clientWidth, clientHeight: Double }
+  package func getScrollInfo() -> ScrollInfo {
     let s = host.scrollInfo()
     return ScrollInfo(left: s[0], top: s[1], width: s[2], height: s[3], clientWidth: s[4], clientHeight: s[5])
   }
-  func scrollTo(_ x: Double?, _ y: Double?) { host.scrollTo(x, y) }
-  func scrollIntoView(_ pos: Pos? = nil, _ margin: Double = 0) {
+  package func scrollTo(_ x: Double?, _ y: Double?) { host.scrollTo(x, y) }
+  package func scrollIntoView(_ pos: Pos? = nil, _ margin: Double = 0) {
     if let op = curOp { op.scroll = (pos.map { Pos($0.line, $0.ch) }, margin); return }
     host.scrollToOffset(pos.map(indexFromPos) ?? mainRange.head, margin)
   }
-  func getWrapperElement() -> Elt { wrapper }
-  func getMode() -> String? { getOption("mode")?.description }
-  func setSize(_ w: Double?, _ h: Double?) { host.setSize(w, h) }
-  func refreshView() {}
-  func destroy() { removeOverlay() }
-  func getLastEditEnd() -> Pos { posFromIndex(lastChangeEndOffset) }
+  package func getWrapperElement() -> Elt { wrapper }
+  package func getMode() -> String? { getOption("mode")?.description }
+  package func setSize(_ w: Double?, _ h: Double?) { host.setSize(w, h) }
+  package func refreshView() {}
+  package func destroy() { removeOverlay() }
+  package func getLastEditEnd() -> Pos { posFromIndex(lastChangeEndOffset) }
 
   /* ---------- what the view did ---------- */
 
   /// Every change to the host's text, the engine's own included. origin: "+input" typing, "*compose" an input method
   /// composing (not recorded for the dot repeat), nil the engine's own.
-  func applyChange(_ fromIn: Int, _ removedIn: Int, _ textIn: String, _ origin: String?) {
+  package func applyChange(_ fromIn: Int, _ removedIn: Int, _ textIn: String, _ origin: String?) {
     /* the text storage widens what it reports to whole paragraphs (h typed before a line's end is "\n" becoming "h\n"):
        the ends alike are taken off, so that vim records what was typed */
     let new = textIn as NSString, newLength = new.length
@@ -701,7 +701,7 @@ final class Editor {
     if overlay != nil { overlayDirty = true }
   }
   /// The text holds it already, reported as composing, which vim does not record: only the engine hears it.
-  func commit(_ text: String) {
+  package func commit(_ text: String) {
     guard !text.isEmpty else { return }
     let op = curOp ?? Operation()
     curOp = op
@@ -710,7 +710,7 @@ final class Editor {
     if op.changeHandlers == nil { op.changeHandlers = handlers["change"] }
   }
   /// [location, length] pairs; a range the same as one kept keeps its direction.
-  func nativeSelection(_ flat: [Int]) {
+  package func nativeSelection(_ flat: [Int]) {
     let old = ranges
     var rs: [ORange] = []
     var i = 0
@@ -726,21 +726,21 @@ final class Editor {
     onSelectionChange()
   }
   /// Called by the host once the event is over.
-  func flush() {
+  package func flush() {
     if let op = curOp, !op.isVimOp { onBeforeEndOperation() }
     syncSelection()
     if overlayDirty { highlight() }
     refresh()
   }
 
-  func onSelectionChange() {
+  package func onSelectionChange() {
     let op = curOp ?? Operation()
     curOp = op
     if op.cursorActivityHandlers == nil { op.cursorActivityHandlers = handlers["cursorActivity"] }
     op.cursorActivity = true
   }
   @discardableResult
-  func operation<T>(_ fn: () throws -> T) rethrows -> T {
+  package func operation<T>(_ fn: () throws -> T) rethrows -> T {
     if curOp == nil { curOp = Operation() }
     curOp!.depth += 1
     defer {
@@ -751,7 +751,7 @@ final class Editor {
     }
     return try fn()
   }
-  func onBeforeEndOperation() {
+  package func onBeforeEndOperation() {
     var scroll = false
     var asked: (pos: Pos?, margin: Double)?
     if let op = curOp {
@@ -768,14 +768,14 @@ final class Editor {
     if let asked { scrollIntoView(asked.pos.map { clipPos($0) }, asked.margin) }
     if scroll { scrollIntoView() }
   }
-  func moveH(_ increment: Int, _ unit: String) {
+  package func moveH(_ increment: Int, _ unit: String) {
     if unit == "char" { let cur = getCursor(); setCursor(cur.line, cur.ch + increment) }
   }
-  func setOption(_ name: String, _ val: OptionValue?) {
+  package func setOption(_ name: String, _ val: OptionValue?) {
     options[name] = val
     if name == "keyMap" { state.keyMap = val?.string }
   }
-  func getOption(_ name: String) -> OptionValue? {
+  package func getOption(_ name: String) -> OptionValue? {
     switch name {
     case "firstLineNumber": return .number(1)
     case "tabSize": return options["tabSize"].flatMap { $0.truthy ? $0 : nil } ?? .number(4)
@@ -786,9 +786,9 @@ final class Editor {
     default: return options[name]
     }
   }
-  func toggleOverwrite(_ on: Bool) { state.overwrite = on; refresh() }
-  func getTokenTypeAt(_ pos: Pos) -> String { "" }
-  func overWriteSelection(_ text: String) {
+  package func toggleOverwrite(_ on: Bool) { state.overwrite = on; refresh() }
+  package func getTokenTypeAt(_ pos: Pos) -> String { "" }
+  package func overWriteSelection(_ text: String) {
     setRanges(ranges.map { r in
       if r.anchor == r.head && r.head < mirror.length && unit(r.head) != 0x0A { return ORange(anchor: r.head, head: r.head + 1) }
       return r
@@ -797,9 +797,9 @@ final class Editor {
   }
 
   /* ---------- several selections, as visual block makes ---------- */
-  func isInMultiSelectMode() -> Bool { ranges.count > 1 }
-  func virtualSelectionMode() -> Bool { virtualSelection != nil }
-  func forEachSelection(_ command: () -> Void) {
+  package func isInMultiSelectMode() -> Bool { ranges.count > 1 }
+  package func virtualSelectionMode() -> Bool { virtualSelection != nil }
+  package func forEachSelection(_ command: () -> Void) {
     virtualSelection = (ranges.map { Optional($0) }, mainIndex)
     var i = 0
     while i < virtualSelection!.ranges.count {
@@ -815,7 +815,7 @@ final class Editor {
     setRanges(v.ranges.compactMap { $0 }, v.main)
   }
   @discardableResult
-  func hardWrap(from: Int, to: Int, column: Int? = nil, allowMerge: Bool = true) -> Int {
+  package func hardWrap(from: Int, to: Int, column: Int? = nil, allowMerge: Bool = true) -> Int {
     /* tw=1e999 wraps nothing, as in adapter.js */
     let width = getOption("textwidth")?.number ?? 0
     let max = column ?? (width > 0 ? Int(Swift.min(width, Double(Int.max / 2))) : 80)
@@ -865,7 +865,7 @@ final class Editor {
   /* ---------- what the host calls ---------- */
 
   /// As the CodeMirror 6 plugin's handleKey; false sends the key on to the view.
-  func handleKey(_ e: KeyEvent) -> Bool {
+  package func handleKey(_ e: KeyEvent) -> Bool {
     input.listeners["keydown"]?.forEach { $0.fn([e]) }
     guard var vim = state.vim else { return false }
     guard let key = vimEngine.vimKeyFromEvent(e, vim) else { return false }
@@ -892,7 +892,7 @@ final class Editor {
     return result
   }
   /// As the CodeMirror 6 adapter's dialog; true when vim stopped the key.
-  func promptKey(_ type: String, _ e: KeyEvent, _ value: String) -> Bool {
+  package func promptKey(_ type: String, _ e: KeyEvent, _ value: String) -> Bool {
     guard let d = dialog else { return false }
     e.keyCode = e.key == "Enter" ? 13 : e.key == "Escape" ? 27 : 0
     d.input.value = value
@@ -907,7 +907,7 @@ final class Editor {
     flush()
     return e.defaultPrevented
   }
-  func refresh() {
+  package func refresh() {
     let vim = state.vim, r = mainRange
     var head = r.head, style = "bar"
     if let vim, !vim.insertMode || state.overwrite {
@@ -917,17 +917,17 @@ final class Editor {
     let status = vim.map { !$0.insertMode ? $0.status : "" } ?? ""
     host.status(mode: modeName, keys: status, cursor: head, style: style)
   }
-  var isPromptOpen: Bool { dialog != nil }
-  var promptValue: String? { dialog?.input.value }
+  package var isPromptOpen: Bool { dialog != nil }
+  package var promptValue: String? { dialog?.input.value }
   /// Read by a test as the page's.cm-vim-message.
-  var messageText: String? { (message ?? sticky)?.textContent }
+  package var messageText: String? { (message ?? sticky)?.textContent }
 
   /* ---------- prompts and messages, shown by the view ---------- */
   private func closeNotification(_ next: (() -> Void)?) {
     state.currentNotificationClose?()
     state.currentNotificationClose = next
   }
-  func openNotification(_ template: Elt, bottom: Bool = false, duration: Double? = nil) -> () -> Void {
+  package func openNotification(_ template: Elt, bottom: Bool = false, duration: Double? = nil) -> () -> Void {
     var closed = false, timer = 0
     let duration = duration ?? 5000
     var close: () -> Void = {}
@@ -946,7 +946,7 @@ final class Editor {
     return close
   }
   /// A template with no input ("recording @a") is a message that stays until it is closed.
-  func openDialog(_ template: Elt, _ callback: ((String) -> Void)?, _ options: DialogOptions = DialogOptions()) -> (String?) -> Void {
+  package func openDialog(_ template: Elt, _ callback: ((String) -> Void)?, _ options: DialogOptions = DialogOptions()) -> (String?) -> Void {
     closeNotification(nil)
     wrapper.appendChild(template)
     guard let input = template.getElementsByTagName("input").first else {
@@ -998,7 +998,7 @@ final class Editor {
   /* ---------- the constructor's statics ---------- */
 
   /* undo and redo are the view's; the cursor goes to where the change began, as vim's */
-  @discardableResult func runHistory(_ undo: Bool) -> Bool {
+  @discardableResult package func runHistory(_ undo: Bool) -> Bool {
     curOp?.changeStart = nil
     let stepped = undo ? host.undoChange() : host.redoChange()
     if let start = curOp?.changeStart { setRanges([ORange(anchor: start, head: start)], 0) }
@@ -1022,9 +1022,9 @@ final class Editor {
     }
   }
 
-  static let isMac = true
+  package static let isMac = true
   /// CodeMirror's commands, as far as vim calls them.
-  static var commands: [String: (Editor) -> Void] = [
+  package static var commands: [String: (Editor) -> Void] = [
     "undo": { $0.runHistory(true) },
     "redo": { $0.runHistory(false) },
     /* a new line keeps the indentation of the one it breaks, as CodeMirror 6 does with no language */
@@ -1038,17 +1038,17 @@ final class Editor {
     "save": { $0.host.save() },
   ]
   /// As vim sends them on (Backspace and Delete at several carets).
-  static let keys: [String: (Editor) -> Void] = [
+  package static let keys: [String: (Editor) -> Void] = [
     "Backspace": { $0.deleteBy(-1) },
     "Delete": { $0.deleteBy(1) },
     "Left": { cm in let h = max(0, cm.mainRange.head - 1); cm.setRanges([ORange(anchor: h, head: h)], 0) },
     "Right": { cm in let h = min(cm.mirror.length, cm.mainRange.head + 1); cm.setRanges([ORange(anchor: h, head: h)], 0) },
   ]
-  static func isWordChar(_ ch: String) -> Bool {
+  package static func isWordChar(_ ch: String) -> Bool {
     !ch.isEmpty && wordChar.firstMatch(in: ch, range: NSRange(location: 0, length: ch.length)) != nil
   }
   /// CodeMirror.lookupKey, for vim's insert-mode keys.
-  static func lookupKey(_ key: String, _ handle: ((Editor) -> Void) -> Void) {
+  package static func lookupKey(_ key: String, _ handle: ((Editor) -> Void) -> Void) {
     var result = keys[key]
     if result == nil, key.hasPrefix("Arrow") { result = keys[String(key.dropFirst(5))] }
     if let result { handle(result) }
@@ -1056,7 +1056,7 @@ final class Editor {
 }
 
 /// As CodeMirror's search cursor: backwards, the last match ending before the place.
-final class SearchCursor {
+package final class SearchCursor {
   private let cm: Editor
   private let re: RegExp
   private let firstOffset: Int
@@ -1064,7 +1064,7 @@ final class SearchCursor {
   private var lastPos: (from: Pos, to: Pos, match: RegExpMatch)?
   private var afterEmptyMatch = false
 
-  init(_ cm: Editor, _ query: RegExp, _ firstOffset: Int) {
+  package init(_ cm: Editor, _ query: RegExp, _ firstOffset: Int) {
     self.cm = cm
     re = query.with(flags: query.flags.replacingOccurrences(of: "g", with: "") + "g")
     self.firstOffset = firstOffset
@@ -1091,10 +1091,10 @@ final class SearchCursor {
       size += 1
     }
   }
-  @discardableResult func findNext() -> RegExpMatch? { find(false) }
-  @discardableResult func findPrevious() -> RegExpMatch? { find(true) }
+  @discardableResult package func findNext() -> RegExpMatch? { find(false) }
+  @discardableResult package func findPrevious() -> RegExpMatch? { find(true) }
   @discardableResult
-  func find(_ back: Bool) -> RegExpMatch? {
+  package func find(_ back: Bool) -> RegExpMatch? {
     let found: (Int, Int, RegExpMatch)?
     if back { found = prevMatch(last.map { afterEmptyMatch ? $0.to - 1 : $0.from } ?? firstOffset) }
     else { found = nextMatch(last.map { afterEmptyMatch ? $0.to + 1 : $0.to } ?? firstOffset) }
@@ -1103,64 +1103,64 @@ final class SearchCursor {
     afterEmptyMatch = last.map { $0.from == $0.to } ?? false
     return last?.match
   }
-  func from() -> Pos? { lastPos?.from }
-  func to() -> Pos? { lastPos?.to }
-  func replace(_ text: String) {
+  package func from() -> Pos? { lastPos?.from }
+  package func to() -> Pos? { lastPos?.to }
+  package func replace(_ text: String) {
     guard let l = last else { return }
     cm.replaceRange(text, cm.posFromIndex(l.from), cm.posFromIndex(l.to))
     last!.to = l.from + text.length
     if lastPos != nil { lastPos!.to = cm.posFromIndex(last!.to) }
   }
-  var match: RegExpMatch? { lastPos?.match }
+  package var match: RegExpMatch? { lastPos?.match }
 }
 
 /// CodeMirror 5's StringStream, which the ex command parser reads with.
-final class StringStream {
-  var pos = 0, start = 0
-  let string: String
-  let tabSize: Int
-  var lineStart = 0
-  init(_ string: String, _ tabSize: Int = 8) { self.string = string; self.tabSize = tabSize }
-  func eol() -> Bool { pos >= string.length }
-  func sol() -> Bool { pos == lineStart }
-  func peek() -> String? { string.at(pos) }
-  @discardableResult func next() -> String? {
+package final class StringStream {
+  package var pos = 0, start = 0
+  package let string: String
+  package let tabSize: Int
+  package var lineStart = 0
+  package init(_ string: String, _ tabSize: Int = 8) { self.string = string; self.tabSize = tabSize }
+  package func eol() -> Bool { pos >= string.length }
+  package func sol() -> Bool { pos == lineStart }
+  package func peek() -> String? { string.at(pos) }
+  @discardableResult package func next() -> String? {
     guard pos < string.length else { return nil }
     let c = string.charAt(pos); pos += 1; return c
   }
-  @discardableResult func eat(_ match: String) -> String? {
+  @discardableResult package func eat(_ match: String) -> String? {
     let ch = string.charAt(pos)
     if !ch.isEmpty && ch == match { pos += 1; return ch }
     return nil
   }
-  @discardableResult func eat(_ match: RegExp) -> String? {
+  @discardableResult package func eat(_ match: RegExp) -> String? {
     let ch = string.charAt(pos)
     if !ch.isEmpty && match.test(ch) { pos += 1; return ch }
     return nil
   }
-  @discardableResult func eat(_ match: (String) -> Bool) -> String? {
+  @discardableResult package func eat(_ match: (String) -> Bool) -> String? {
     let ch = string.charAt(pos)
     if !ch.isEmpty && match(ch) { pos += 1; return ch }
     return nil
   }
-  @discardableResult func eatWhile(_ match: String) -> Bool { let s = pos; while eat(match) != nil {}; return pos > s }
-  @discardableResult func eatWhile(_ match: RegExp) -> Bool { let s = pos; while eat(match) != nil {}; return pos > s }
-  @discardableResult func eatWhile(_ match: (String) -> Bool) -> Bool { let s = pos; while eat(match) != nil {}; return pos > s }
-  @discardableResult func eatSpace() -> Bool {
+  @discardableResult package func eatWhile(_ match: String) -> Bool { let s = pos; while eat(match) != nil {}; return pos > s }
+  @discardableResult package func eatWhile(_ match: RegExp) -> Bool { let s = pos; while eat(match) != nil {}; return pos > s }
+  @discardableResult package func eatWhile(_ match: (String) -> Bool) -> Bool { let s = pos; while eat(match) != nil {}; return pos > s }
+  @discardableResult package func eatSpace() -> Bool {
     let s = pos
     while RegExp(lit: "[\\s\\u00a0]").test(string.charAt(pos)) { pos += 1 }
     return pos > s
   }
-  func skipToEnd() { pos = string.length }
-  @discardableResult func skipTo(_ ch: String) -> Bool {
+  package func skipToEnd() { pos = string.length }
+  @discardableResult package func skipTo(_ ch: String) -> Bool {
     let found = string.indexOf(ch, pos)
     if found > -1 { pos = found; return true }
     return false
   }
-  func backUp(_ n: Int) { pos -= n }
-  func column() -> Int { countColumn(string, start, tabSize) }
-  func indentation() -> Int { countColumn(string, (RegExp(lit: "^\\s*").exec(string)?[0] ?? "").length, tabSize) }
-  @discardableResult func match(_ pattern: String, _ consume: Bool = true, _ caseInsensitive: Bool = false) -> Bool {
+  package func backUp(_ n: Int) { pos -= n }
+  package func column() -> Int { countColumn(string, start, tabSize) }
+  package func indentation() -> Int { countColumn(string, (RegExp(lit: "^\\s*").exec(string)?[0] ?? "").length, tabSize) }
+  @discardableResult package func match(_ pattern: String, _ consume: Bool = true, _ caseInsensitive: Bool = false) -> Bool {
     let cased: (String) -> String = { caseInsensitive ? $0.lowercased() : $0 }
     if cased(string.substr(pos, pattern.length)) == cased(pattern) {
       if consume { pos += pattern.length }
@@ -1169,7 +1169,7 @@ final class StringStream {
     return false
   }
   /// A match only if one starts at the place.
-  @discardableResult func match(_ pattern: RegExp, _ consume: Bool = true) -> RegExpMatch? {
+  @discardableResult package func match(_ pattern: RegExp, _ consume: Bool = true) -> RegExpMatch? {
     let rest = string.slice(pos)
     pattern.lastIndex = 0
     guard let m = pattern.global ? pattern.firstMatch(rest, from: 0) : pattern.exec(rest) else { return nil }
@@ -1177,7 +1177,7 @@ final class StringStream {
     if consume { pos += (m[0] ?? "").length }
     return m
   }
-  func current() -> String { string.slice(start, pos) }
+  package func current() -> String { string.slice(start, pos) }
 }
 
 private func countColumn(_ string: String, _ end: Int, _ tabSize: Int) -> Int {
@@ -1186,6 +1186,6 @@ private func countColumn(_ string: String, _ end: Int, _ tabSize: Int) -> Int {
   return n
 }
 
-func escapeForRegExp(_ s: String) -> String {
+package func escapeForRegExp(_ s: String) -> String {
   s.replace(RegExp(lit: "[-[\\]/{}()*+?.\\\\^$|]", "g"), "\\$&")
 }

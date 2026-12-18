@@ -2,15 +2,15 @@
 import AppKit
 import Carbon
 
-enum Writing {
+package enum Writing {
   /// `range` in the text as it was, nil for a caret moved alone; `selection` in the text as it is then.
-  struct Change { var range: NSRange?; var text = ""; var selection: [NSRange] }
-  enum Outcome { case pass, spent, change(Change) }
-  enum Kind { case bold, italic, highlight; var mark: String { self == .bold ? "**" : self == .italic ? "*" : "==" } }
+  package struct Change { package var range: NSRange?; package var text = ""; package var selection: [NSRange] }
+  package enum Outcome { case pass, spent, change(Change) }
+  package enum Kind { case bold, italic, highlight; package var mark: String { self == .bold ? "**" : self == .italic ? "*" : "==" } }
 
   /// The pairs and the wraps act only then, never on what an input method (Japanese) is about to turn into its own
   /// characters.
-  nonisolated(unsafe) static var romanTyping: () -> Bool = {
+  package nonisolated(unsafe) static var romanTyping: () -> Bool = {
     guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
           let p = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsASCIICapable) else { return true }
     return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(p).takeUnretainedValue())
@@ -72,7 +72,7 @@ enum Writing {
   }
 
   /// `key` the characters a key types ("\r" Return, "\t" Tab, "\u{7f}" Backspace). Pass: the key is the view's own.
-  static func key(_ t: NSString, _ selection: [NSRange], key: String, shift: Bool) -> Outcome {
+  package static func key(_ t: NSString, _ selection: [NSRange], key: String, shift: Bool) -> Outcome {
     guard let main = selection.first else { return .pass }
     let l = line(t, at: NSMaxRange(main)), out = helped(t, selection, key: key, shift: shift)
     /* asked only of a key that would be helped: it reads every line above */
@@ -183,7 +183,7 @@ enum Writing {
   }
   private static func isWord(_ s: String) -> Bool { s.unicodeScalars.first.map { CharacterSet.alphanumerics.contains($0) } ?? false }
   /// vim's normal mode, where the cursor covers a character.
-  static func word(_ t: NSString, at i: Int) -> NSRange? {
+  package static func word(_ t: NSString, at i: Int) -> NSRange? {
     guard isWord(slice(t, i, i + 1)) else { return nil }
     let l = line(t, at: i)
     var a = i, b = i + 1
@@ -191,7 +191,7 @@ enum Writing {
     while b < l.to && isWord(slice(t, b, b + 1)) { b += 1 }
     return NSRange(location: a, length: b - a)
   }
-  static func emphasize(_ t: NSString, _ selection: [NSRange], _ kind: Kind, word byWord: Bool = false) -> Outcome {
+  package static func emphasize(_ t: NSString, _ selection: [NSRange], _ kind: Kind, word byWord: Bool = false) -> Outcome {
     if selection.contains(where: { inListing(t, line(t, at: $0.location).from) }) { return .spent }
     let m = kind.mark, ml = len(m)
     var edits: [(NSRange, String)] = [], out: [NSRange] = [], shift = 0

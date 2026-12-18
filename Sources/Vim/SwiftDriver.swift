@@ -2,11 +2,11 @@
    the same primitive the JavaScript engine is lent (VimTextView's makeHost) */
 import AppKit
 
-final class SwiftVimDriver: VimDriver, VimHost {
-  unowned let view: VimTextView
-  private(set) var editor: Editor!
+package final class SwiftVimDriver: VimDriver, VimHost {
+  package unowned let view: VimTextView
+  package private(set) var editor: Editor!
 
-  init(view: VimTextView, options: [String: Any]) {
+  package init(view: VimTextView, options: [String: Any]) {
     self.view = view
     var opts: [String: OptionValue] = [:]
     for (k, v) in options {
@@ -28,57 +28,57 @@ final class SwiftVimDriver: VimDriver, VimHost {
 
    // MARK: the view calls the engine
 
-  static func keyEvent(_ e: [String: Any]) -> KeyEvent {
+  package static func keyEvent(_ e: [String: Any]) -> KeyEvent {
     KeyEvent(key: e["key"] as? String ?? "", code: e["code"] as? String ?? "", ctrlKey: e["ctrlKey"] as? Bool ?? false,
              altKey: e["altKey"] as? Bool ?? false, metaKey: e["metaKey"] as? Bool ?? false, shiftKey: e["shiftKey"] as? Bool ?? false)
   }
-  func handleKey(_ event: [String: Any]) -> Bool { editor.handleKey(SwiftVimDriver.keyEvent(event)) }
-  func promptKey(_ type: String, _ event: [String: Any], _ value: String) -> Bool {
+  package func handleKey(_ event: [String: Any]) -> Bool { editor.handleKey(SwiftVimDriver.keyEvent(event)) }
+  package func promptKey(_ type: String, _ event: [String: Any], _ value: String) -> Bool {
     editor.promptKey(type, SwiftVimDriver.keyEvent(event), value)
   }
-  func applyChange(_ from: Int, _ removed: Int, _ text: String, _ origin: String) {
+  package func applyChange(_ from: Int, _ removed: Int, _ text: String, _ origin: String) {
     editor.applyChange(from, removed, text, origin.isEmpty ? nil : origin)
   }
-  func commit(_ text: String) { editor.commit(text) }
-  func nativeSelection(_ flat: [Int]) { editor.nativeSelection(flat) }
-  func flush() { editor.flush() }
-  func setCursor(_ line: Int, _ ch: Int) { editor.setCursor(line, ch) }
-  var cursor: (line: Int, ch: Int) { let p = editor.getCursor(); return (p.line, p.ch) }
-  var engineEditor: AnyObject { editor }
-  var uncaughtError: String? { nil }
-  func clearError() {}
-  var followsVim: Bool { true }
-  func ex(_ command: String) { Vim.shared.handleEx(editor, command) }
+  package func commit(_ text: String) { editor.commit(text) }
+  package func nativeSelection(_ flat: [Int]) { editor.nativeSelection(flat) }
+  package func flush() { editor.flush() }
+  package func setCursor(_ line: Int, _ ch: Int) { editor.setCursor(line, ch) }
+  package var cursor: (line: Int, ch: Int) { let p = editor.getCursor(); return (p.line, p.ch) }
+  package var engineEditor: AnyObject { editor }
+  package var uncaughtError: String? { nil }
+  package func clearError() {}
+  package var followsVim: Bool { true }
+  package func ex(_ command: String) { Vim.shared.handleEx(editor, command) }
 
    // MARK: the engine calls the view
 
-  func text() -> String { view.string }
-  func replace(_ from: Int, _ to: Int, _ text: String) { view.engineReplace(from, to, text) }
-  func setSelections(_ flat: [Int], _ primary: Int) { view.engineSelect(flat, primary) }
-  func coords(_ offset: Int) -> (left: Double, top: Double, bottom: Double) {
+  package func text() -> String { view.string }
+  package func replace(_ from: Int, _ to: Int, _ text: String) { view.engineReplace(from, to, text) }
+  package func setSelections(_ flat: [Int], _ primary: Int) { view.engineSelect(flat, primary) }
+  package func coords(_ offset: Int) -> (left: Double, top: Double, bottom: Double) {
     let r = view.caretRect(offset)
     return (Double(r.minX), Double(r.minY), Double(r.maxY))
   }
-  func offsetAt(_ x: Double, _ y: Double) -> Int { view.offset(at: NSPoint(x: x, y: y)) }
-  func defaultLineHeight() -> Double { Double(view.textLineHeight) }
-  func scrollInfo() -> [Double] { view.scrollInfo() }
-  func scrollTo(_ x: Double?, _ y: Double?) { view.engineScroll(x ?? .nan, y ?? .nan) }
-  func scrollToOffset(_ offset: Int, _ margin: Double) {
+  package func offsetAt(_ x: Double, _ y: Double) -> Int { view.offset(at: NSPoint(x: x, y: y)) }
+  package func defaultLineHeight() -> Double { Double(view.textLineHeight) }
+  package func scrollInfo() -> [Double] { view.scrollInfo() }
+  package func scrollTo(_ x: Double?, _ y: Double?) { view.engineScroll(x ?? .nan, y ?? .nan) }
+  package func scrollToOffset(_ offset: Int, _ margin: Double) {
     view.engine { view.reveal(range: NSRange(location: offset, length: 0), margin: CGFloat(margin)) }
   }
-  func undoChange() -> Bool { view.engine { view.vimUndo.step(undo: true) } }
-  func redoChange() -> Bool { view.engine { view.vimUndo.step(undo: false) } }
-  func highlight(_ flat: [Int]) { view.highlightMatches(flat) }
-  func openPrompt(prefix: String, value: String, description: String) {
+  package func undoChange() -> Bool { view.engine { view.vimUndo.step(undo: true) } }
+  package func redoChange() -> Bool { view.engine { view.vimUndo.step(undo: false) } }
+  package func highlight(_ flat: [Int]) { view.highlightMatches(flat) }
+  package func openPrompt(prefix: String, value: String, description: String) {
     view.chrome?.vimOpenPrompt(prefix: prefix, value: value, description: description)
   }
-  func setPromptValue(_ value: String) { view.chrome?.vimSetPromptValue(value) }
-  func closePrompt() { view.chrome?.vimClosePrompt() }
-  func message(_ text: String, _ duration: Double) { view.chrome?.vimMessage(text, duration: duration) }
-  func status(mode: String, keys: String, cursor: Int, style: String) {
+  package func setPromptValue(_ value: String) { view.chrome?.vimSetPromptValue(value) }
+  package func closePrompt() { view.chrome?.vimClosePrompt() }
+  package func message(_ text: String, _ duration: Double) { view.chrome?.vimMessage(text, duration: duration) }
+  package func status(mode: String, keys: String, cursor: Int, style: String) {
     view.engineStatus(mode: mode, keys: keys, cursor: cursor, style: style)
   }
-  func setSize(_ width: Double?, _ height: Double?) { view.engineSetSize(width ?? .nan, height ?? .nan) }
-  func save() { view.chrome?.vimSave() }
-  func focus() { view.engineFocus() }
+  package func setSize(_ width: Double?, _ height: Double?) { view.engineSetSize(width ?? .nan, height ?? .nan) }
+  package func save() { view.chrome?.vimSave() }
+  package func focus() { view.engineFocus() }
 }

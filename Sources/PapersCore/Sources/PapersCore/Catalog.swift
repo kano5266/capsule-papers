@@ -4,12 +4,12 @@ import CommonRules
 
 /* a tag not pinned is not a list but a filter over whichever list is open */
 public enum Place: Hashable, RawRepresentable {
-  case all, recent, starred, noPDF, untagged, people, strays, trash
+  case all, recent, starred, noPDF, retracted, untagged, people, strays, trash
   case tag(String)
 
   /* spelt out, not looked up: a RawRepresentable's == compares raw values, so a rawValue that compared places would
      call itself */
-  private static let fixed: [String: Place] = ["all": .all, "recent": .recent, "starred": .starred, "noPDF": .noPDF,
+  private static let fixed: [String: Place] = ["all": .all, "recent": .recent, "starred": .starred, "noPDF": .noPDF, "retracted": .retracted,
                                                "untagged": .untagged, "people": .people, "strays": .strays, "trash": .trash]
   public init?(rawValue: String) {
     if rawValue.hasPrefix("tag:") { self = .tag(String(rawValue.dropFirst(4))) } else if let p = Self.fixed[rawValue] { self = p } else { return nil }
@@ -20,6 +20,7 @@ public enum Place: Hashable, RawRepresentable {
     case .recent: "recent"
     case .starred: "starred"
     case .noPDF: "noPDF"
+    case .retracted: "retracted"
     case .untagged: "untagged"
     case .people: "people"
     case .strays: "strays"
@@ -34,6 +35,7 @@ public enum Place: Hashable, RawRepresentable {
     case .recent: String(localized: "Recently Added")
     case .starred: String(localized: "Starred")
     case .noPDF: String(localized: "No PDF")
+    case .retracted: String(localized: "Retracted")
     case .untagged: String(localized: "Untagged")
     case .people: String(localized: "People")
     case .strays: String(localized: "Not Papers")
@@ -48,6 +50,7 @@ public enum Place: Hashable, RawRepresentable {
     case .recent: Day.since(p.added) <= 30
     case .starred: p.starred
     case .noPDF: !p.hasPDF
+    case .retracted: p.entry["retraction"] != nil   /* as Crossref records it */
     case .untagged: p.tags.isEmpty
     case .tag(let t): p.carries(t)
     }
@@ -253,7 +256,7 @@ public final class Catalog {
     return true
   }
 
-  private static let lists: [Place] = [.all, .recent, .starred, .noPDF, .untagged]
+  private static let lists: [Place] = [.all, .recent, .starred, .noPDF, .retracted, .untagged]
   private static func tags(_ p: Paper) -> Set<String> { Set(p.tags.flatMap(TagName.paths)) }
   private static func row(_ p: Paper, venues: [String: String], fileDay: @escaping (String, String) -> String) -> Row {
     Row(paper: p, venues: venues, fileDays: { f in fileDay(p.key, f) })

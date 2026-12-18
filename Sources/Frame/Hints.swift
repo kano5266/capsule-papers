@@ -51,7 +51,7 @@ import SwiftUI
   nonisolated public static let defaultAlphabet = "sadfjklewcmpgh"
   /// The letters labels are made of, those easiest to reach first; fewer than two different letters, the default.
   public var alphabet = Hints.defaultAlphabet
-  static func letters(_ alphabet: String) -> [Character] {
+  package static func letters(_ alphabet: String) -> [Character] {
     var seen = Set<Character>()
     let l = alphabet.lowercased().filter { $0.isLetter && seen.insert($0).inserted }
     return l.count >= 2 ? Array(l) : Array(defaultAlphabet)
@@ -87,7 +87,7 @@ import SwiftUI
     }
   }
   /// Whether letters typed are the responder's own: a text being edited, or a web page, whose scripts may take them.
-  static func takesLetters(_ r: NSResponder?) -> Bool {
+  package static func takesLetters(_ r: NSResponder?) -> Bool {
     if let t = r as? NSText, t.isEditable { return true }
     guard let web = NSClassFromString("WKWebView") else { return false }
     var v = r as? NSView
@@ -174,7 +174,7 @@ import SwiftUI
     type(c, shift: mods.contains(.shift))
     return nil
   }
-  func type(_ c: Character, shift: Bool = false) {
+  package func type(_ c: Character, shift: Bool = false) {
     guard letters.contains(c) else { return }
     let t = typed + String(c)
     guard targets.contains(where: { $0.label.hasPrefix(t) }) else { return }   /* as Vimium does */
@@ -193,7 +193,7 @@ import SwiftUI
   }
 
   /* ---------- the labels: Vimium's hintStrings (link_hints.js) ---------- */
-  static func labels(_ n: Int, from alphabet: [Character] = Array(defaultAlphabet)) -> [String] {
+  package static func labels(_ n: Int, from alphabet: [Character] = Array(defaultAlphabet)) -> [String] {
     guard n > 0 else { return [] }
     var hints = [""], offset = 0
     while hints.count - offset < n || hints.count == 1 {
@@ -205,13 +205,13 @@ import SwiftUI
 
   /* ---------- the walk ---------- */
 
-  static let controls: Set<String> = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXDisclosureTriangle",
+  package static let controls: Set<String> = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXDisclosureTriangle",
                                       "AXLink", "AXComboBox", "AXSlider", "AXIncrementor", "AXColorWell"]
-  static let fields: Set<String> = ["AXTextField", "AXSearchField"]
+  package static let fields: Set<String> = ["AXTextField", "AXSearchField"]
   /* the system's keys reach these (⌘W, ⌘M, the arrows) */
-  static let passedOver: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton",
+  package static let passedOver: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton",
                                         "AXIncrementPage", "AXDecrementPage", "AXIncrementArrow", "AXDecrementArrow"]
-  static let notEntered: Set<String> = ["AXScrollBar", "AXMenuBar", "AXMenu", "AXTextArea", "AXStaticText", "AXImage", "AXValueIndicator"]
+  package static let notEntered: Set<String> = ["AXScrollBar", "AXMenuBar", "AXMenu", "AXTextArea", "AXStaticText", "AXImage", "AXValueIndicator"]
 
   /* SwiftUI makes its elements only for an assistive client (8 ms to ask for them on a test window); put back after the
      press, as an element pressed once they are let go may no longer answer, and as JUMP puts it back on a browser */
@@ -229,7 +229,7 @@ import SwiftUI
     if !before { NSApp.accessibilitySetValue(false, forAttribute: Self.enhanced) }
   }
 
-  func find(in w: NSWindow) -> [Target] {
+  package func find(in w: NSWindow) -> [Target] {
     var out: [Target] = []
     /* a segmented control lists its segments twice */
     var seen = Set<String>()
@@ -294,7 +294,7 @@ import SwiftUI
   }
 
   /* a toolbar item's element answers for the whole toolbar's height; its button is a view of its own inside */
-  static func toolbarItem(_ e: NSObject) -> NSRect? {
+  package static func toolbarItem(_ e: NSObject) -> NSRect? {
     guard let v = e as? NSView, String(describing: Swift.type(of: v)).contains("ToolbarItemViewer"),
           let inner = v.subviews.first(where: { !$0.isHidden && $0.frame.height > 4 }), let w = v.window else { return nil }
     return w.convertToScreen(inner.convert(inner.bounds, to: nil))
@@ -309,17 +309,17 @@ import SwiftUI
     if e.responds(to: NSSelectorFromString(k)), let v = e.value(forKey: k) { return v }
     return old[k].flatMap { e.accessibilityAttributeValue($0) }
   }
-  static func string(_ e: NSObject, _ k: String) -> String? { (value(e, k) as? String).flatMap { $0.isEmpty ? nil : $0 } }
-  static func bool(_ e: NSObject, _ k: String) -> Bool? { (value(e, k) as? NSNumber)?.boolValue }
-  static func name(_ e: NSObject) -> String { string(e, "accessibilityLabel") ?? string(e, "accessibilityTitle") ?? "" }
-  static func frame(_ e: NSObject) -> NSRect {
+  package static func string(_ e: NSObject, _ k: String) -> String? { (value(e, k) as? String).flatMap { $0.isEmpty ? nil : $0 } }
+  package static func bool(_ e: NSObject, _ k: String) -> Bool? { (value(e, k) as? NSNumber)?.boolValue }
+  package static func name(_ e: NSObject) -> String { string(e, "accessibilityLabel") ?? string(e, "accessibilityTitle") ?? "" }
+  package static func frame(_ e: NSObject) -> NSRect {
     if let f = (value(e, "accessibilityFrame") as? NSValue)?.rectValue, f.width > 0 || f.height > 0 { return f }
     guard let p = (e.accessibilityAttributeValue(.position) as? NSValue)?.pointValue,
           let z = (e.accessibilityAttributeValue(.size) as? NSValue)?.sizeValue else { return .zero }
     /* asked from inside, the old interface's position is in AppKit's coordinates; an outside client gets it flipped */
     return NSRect(origin: p, size: z)
   }
-  static func children(_ e: NSObject) -> [NSObject] {
+  package static func children(_ e: NSObject) -> [NSObject] {
     var out = (value(e, "accessibilityChildren") as? [NSObject]) ?? []
     for k in (e.accessibilityAttributeValue(.children) as? [NSObject]) ?? [] where !out.contains(where: { $0 === k }) { out.append(k) }
     return out
@@ -327,7 +327,7 @@ import SwiftUI
 
   /* ---------- pressing ---------- */
 
-  static func press(_ e: NSObject, kind: Target.Kind, at f: NSRect, in w: NSWindow) {
+  package static func press(_ e: NSObject, kind: Target.Kind, at f: NSRect, in w: NSWindow) {
     switch kind {
     case .field:
       if e.accessibilityIsAttributeSettable(.focused) { e.accessibilitySetValue(true, forAttribute: .focused) } else { click(w, at: NSPoint(x: f.midX, y: f.midY)) }
@@ -344,14 +344,14 @@ import SwiftUI
     return unsafeBitCast(method_getImplementation(m), to: Press.self)(e, sel)
   }
   /* read at the row's middle: a row's element is a mock one, reused, which may stand for another row by the press */
-  static func row(of e: NSObject, at f: NSRect, in w: NSWindow) -> (NSTableView, Int)? {
+  package static func row(of e: NSObject, at f: NSRect, in w: NSWindow) -> (NSTableView, Int)? {
     var p: NSObject? = e
     while let x = p, !(x is NSTableView) { p = x.accessibilityAttributeValue(.parent) as? NSObject }
     guard let table = p as? NSTableView else { return nil }
     let i = table.row(at: table.convert(w.convertPoint(fromScreen: NSPoint(x: f.midX, y: f.midY)), from: nil))
     return i >= 0 ? (table, i) : nil
   }
-  static func choose(_ table: NSTableView, _ i: Int, in w: NSWindow, shifted: ((NSTableView, Int) -> Void)? = nil) {
+  package static func choose(_ table: NSTableView, _ i: Int, in w: NSWindow, shifted: ((NSTableView, Int) -> Void)? = nil) {
     guard (0..<table.numberOfRows).contains(i) else { return }
     if let shifted { shifted(table, i); return }
     /* as a row chosen by a key leaves the keys in the list; else they stay with what the choice replaces, which may go
@@ -361,7 +361,7 @@ import SwiftUI
     table.scrollRowToVisible(i)
   }
   /// The point is on the screen; the pointer never moves.
-  static func click(_ w: NSWindow, at screen: NSPoint) {
+  package static func click(_ w: NSWindow, at screen: NSPoint) {
     let p = w.convertPoint(fromScreen: screen)
     for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
       guard let e = NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -374,13 +374,13 @@ import SwiftUI
 
 /* ---------- the labels drawn ---------- */
 
-final class HintsView: NSView {
-  var places: [(label: String, rect: NSRect, kind: Hints.Target.Kind)] = [] { didSet { refresh() } }
-  var typed = "" { didSet { refresh() } }
-  var tone: NSColor = .systemBlue { didSet { recolour() } }
-  var style = Hints.Style() { didSet { model.style = style; recolour() } }
-  override var isFlipped: Bool { false }
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+package final class HintsView: NSView {
+  package var places: [(label: String, rect: NSRect, kind: Hints.Target.Kind)] = [] { didSet { refresh() } }
+  package var typed = "" { didSet { refresh() } }
+  package var tone: NSColor = .systemBlue { didSet { recolour() } }
+  package var style = Hints.Style() { didSet { model.style = style; recolour() } }
+  package override var isFlipped: Bool { false }
+  package override func hitTest(_ point: NSPoint) -> NSView? { nil }
   private let model = HintLabelsModel()
   private var host: NSHostingView<HintLabels>?
 
@@ -413,9 +413,9 @@ final class HintsView: NSView {
     guard l < least else { return c }
     return c.blended(withFraction: (least - l) / (1 - l), of: .white) ?? c
   }
-  static let dark = NSColor(srgbRed: 0.17, green: 0.11, blue: 0, alpha: 1)
+  package static let dark = NSColor(srgbRed: 0.17, green: 0.11, blue: 0, alpha: 1)
   /* the higher contrast ratio of WCAG 2's, by relative luminance */
-  static func ink(on c: NSColor) -> NSColor {
+  package static func ink(on c: NSColor) -> NSColor {
     func luminance(_ c: NSColor) -> CGFloat {
       let c = c.usingColorSpace(.sRGB) ?? c
       func lin(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
@@ -441,19 +441,22 @@ final class HintsView: NSView {
 
 /* ---------- the labels in coloured glass, or solid ---------- */
 
-struct HintLabel: Identifiable {
-  let id: String, typed: String, rest: String
-  let frame: CGRect   /* in the labels' view, its origin at the top */
+package struct HintLabel: Identifiable {
+  package let id: String, typed: String, rest: String
+  package let frame: CGRect   /* in the labels' view, its origin at the top */
+  package init(id: String, typed: String, rest: String, frame: CGRect) { self.id = id; self.typed = typed; self.rest = rest; self.frame = frame }
 }
-@MainActor final class HintLabelsModel: ObservableObject {
-  @Published var labels: [HintLabel] = []
-  @Published var tone: Color = .blue
-  @Published var ink: Color = .white
-  @Published var style = Hints.Style()
+@MainActor package final class HintLabelsModel: ObservableObject {
+  @Published package var labels: [HintLabel] = []
+  @Published package var tone: Color = .blue
+  @Published package var ink: Color = .white
+  @Published package var style = Hints.Style()
+  package init() {}
 }
-struct HintLabels: View {
-  @ObservedObject var model: HintLabelsModel
-  var body: some View {
+package struct HintLabels: View {
+  @ObservedObject package var model: HintLabelsModel
+  package init(model: HintLabelsModel) { self.model = model }
+  package var body: some View {
     ZStack(alignment: .topLeading) {
       ForEach(model.labels) { l in
         letters(l)
@@ -473,9 +476,9 @@ struct HintLabels: View {
   }
 }
 
-struct LabelGround: ViewModifier {
-  let style: Hints.Style, tone: Color, ink: Color
-  @ViewBuilder func body(content: Content) -> some View {
+package struct LabelGround: ViewModifier {
+  package let style: Hints.Style, tone: Color, ink: Color
+  @ViewBuilder package func body(content: Content) -> some View {
     if style.drawsGlass, #available(macOS 26, *) {
       content.glassEffect(Glass.clear.tint(tone.opacity(0.85)), in: shape)
     } else {
@@ -494,7 +497,7 @@ struct LabelGround: ViewModifier {
 }
 
 extension Hints.Style {
-  var drawsGlass: Bool {
+  package var drawsGlass: Bool {
     if #available(macOS 26, *) { material == .glass } else { false }
   }
 }

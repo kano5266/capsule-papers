@@ -569,56 +569,16 @@ struct NewDot: View {
 }
 
 struct StarButton: View {
-  enum Look { case cell, header }
   let on: Bool
-  var look: Look = .cell
   let toggle: () -> Void
-  @State private var over = false
 
   var body: some View {
-    switch look {
-    case .cell:
-      Button(action: toggle) {
-        Image(systemName: symbol)
-          .foregroundStyle(on ? AnyShapeStyle(Color.yellow) : AnyShapeStyle(.tertiary))
-          .opacity(on || over ? 1 : 0)
-          .frame(width: 16).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .onHover { over = $0 }
-      .help(Text(help)).accessibilityLabel(Text(name)).accessibilityAddTraits(.isToggle)
-    case .header:
-      CardButton(symbol: symbol, help: help, name: name, tint: on ? .yellow : nil, action: toggle)
-        .accessibilityAddTraits(.isToggle)
-    }
+    CardButton(symbol: symbol, help: help, name: name, tint: on ? .yellow : nil, action: toggle)
+      .accessibilityAddTraits(.isToggle)
   }
   private var symbol: String { on ? "star.fill" : "star" }
   private var help: LocalizedStringResource { on ? "Unstar (⇧⌘L)" : LocalizedStringResource("Star (⇧⌘L)", comment: "verb") }
   private var name: LocalizedStringResource { on ? "Starred" : "Not starred" }
-}
-
-struct ReadingChip: View {
-  let reading: Reading?
-  let turn: () -> Void
-  @State private var over = false
-
-  var body: some View {
-    let shown = reading ?? .toRead
-    let ink: AnyShapeStyle = reading == .toRead ? AnyShapeStyle(Color.orange) : reading == .read ? AnyShapeStyle(Color(nsColor: .systemGray)) : AnyShapeStyle(.tertiary)
-    Button(action: turn) {
-      Text(shown.label)
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(ink)
-        .padding(.horizontal, 7).frame(height: 18)
-        .overlay(Capsule().strokeBorder(ink, lineWidth: 1.2))
-        .opacity(reading != nil || over ? 1 : 0)
-        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .onHover { over = $0 }
-    .help(reading == nil ? String(localized: "Mark as To Read") : reading == .toRead ? String(localized: "Mark as Read") : String(localized: "Clear Reading Status"))
-    .accessibilityLabel(reading.map { String(localized: "Reading Status: \($0.label)") } ?? String(localized: "No Reading Status"))
-  }
 }
 
 struct ReadingMenu: View {

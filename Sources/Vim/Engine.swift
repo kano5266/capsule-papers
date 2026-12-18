@@ -3,18 +3,18 @@
 import AppKit
 import JavaScriptCore
 
-final class VimEngine {
-  static let shared = VimEngine()
+package final class VimEngine {
+  package static let shared = VimEngine()
 
-  let context: JSContext
-  private(set) var codeMirror: JSValue!
-  var lastError: String?
+  package let context: JSContext
+  package private(set) var codeMirror: JSValue!
+  package var lastError: String?
   private var reporting = false
   private var timers: [Int: Timer] = [:]
   private var nextTimer = 1
 
   /// CAPSULE_VIM_ENGINE=js in the environment: views attaching vim run vim.js.
-  static func install() {
+  package static func install() {
     VimTextView.usesSwiftEngine = ProcessInfo.processInfo.environment["CAPSULE_VIM_ENGINE"] != "js"
   }
 
@@ -50,7 +50,7 @@ final class VimEngine {
   }
 
   /// From the bundle, or, for a binary run outside it, this source's folder.
-  static func resource(_ name: String) -> String {
+  package static func resource(_ name: String) -> String {
     var urls: [URL] = []
     if let url = Bundle.main.url(forResource: name, withExtension: "js") { urls.append(url) }
     urls.append(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("\(name).js"))
@@ -58,7 +58,7 @@ final class VimEngine {
     fatalError("\(name).js is missing from the app's resources")
   }
 
-  func makeEditor(host: JSValue, options: [String: Any]) -> JSValue {
+  package func makeEditor(host: JSValue, options: [String: Any]) -> JSValue {
     codeMirror.invokeMethod("$make", withArguments: [host, options])
   }
 
@@ -80,28 +80,28 @@ final class VimEngine {
 }
 
 /// adapter.js's CodeMirror.
-final class JSVimDriver: VimDriver {
-  let editor: JSValue
-  init(_ editor: JSValue) { self.editor = editor }
-  var engineEditor: AnyObject { editor }
-  var uncaughtError: String? { VimEngine.shared.lastError }
-  func clearError() { VimEngine.shared.lastError = nil }
-  var followsVim: Bool { false }
-  func ex(_ command: String) {
+package final class JSVimDriver: VimDriver {
+  package let editor: JSValue
+  package init(_ editor: JSValue) { self.editor = editor }
+  package var engineEditor: AnyObject { editor }
+  package var uncaughtError: String? { VimEngine.shared.lastError }
+  package func clearError() { VimEngine.shared.lastError = nil }
+  package var followsVim: Bool { false }
+  package func ex(_ command: String) {
     VimEngine.shared.codeMirror.forProperty("Vim").invokeMethod("handleEx", withArguments: [editor, command])
   }
-  func handleKey(_ event: [String: Any]) -> Bool { editor.invokeMethod("$handleKey", withArguments: [event])?.toBool() ?? false }
-  func promptKey(_ type: String, _ event: [String: Any], _ value: String) -> Bool {
+  package func handleKey(_ event: [String: Any]) -> Bool { editor.invokeMethod("$handleKey", withArguments: [event])?.toBool() ?? false }
+  package func promptKey(_ type: String, _ event: [String: Any], _ value: String) -> Bool {
     editor.invokeMethod("$promptKey", withArguments: [type, event, value])?.toBool() ?? false
   }
-  func applyChange(_ from: Int, _ removed: Int, _ text: String, _ origin: String) {
+  package func applyChange(_ from: Int, _ removed: Int, _ text: String, _ origin: String) {
     editor.invokeMethod("$applyChange", withArguments: [from, removed, text, origin])
   }
-  func commit(_ text: String) { editor.invokeMethod("$commit", withArguments: [text]) }
-  func nativeSelection(_ flat: [Int]) { editor.invokeMethod("$nativeSelection", withArguments: [flat]) }
-  func flush() { _ = editor.invokeMethod("$flush", withArguments: []) }
-  func setCursor(_ line: Int, _ ch: Int) { editor.invokeMethod("setCursor", withArguments: [line, ch]) }
-  var cursor: (line: Int, ch: Int) {
+  package func commit(_ text: String) { editor.invokeMethod("$commit", withArguments: [text]) }
+  package func nativeSelection(_ flat: [Int]) { editor.invokeMethod("$nativeSelection", withArguments: [flat]) }
+  package func flush() { _ = editor.invokeMethod("$flush", withArguments: []) }
+  package func setCursor(_ line: Int, _ ch: Int) { editor.invokeMethod("setCursor", withArguments: [line, ch]) }
+  package var cursor: (line: Int, ch: Int) {
     let pos = editor.invokeMethod("getCursor", withArguments: [])!
     return (Int(pos.forProperty("line").toInt32()), Int(pos.forProperty("ch").toInt32()))
   }
@@ -109,7 +109,7 @@ final class JSVimDriver: VimDriver {
 
 extension VimTextView {
   /// false: views attaching vim from now on run vim.js.
-  static var usesSwiftEngine: Bool {
+  package static var usesSwiftEngine: Bool {
     get { makeDriver == nil }
     set {
       makeDriver = newValue ? nil : { view, options in

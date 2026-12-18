@@ -111,10 +111,6 @@ extension Shelf {
     edit(off ? "Remove Tag" : "Add Tag", ps) { p in p.tags = off ? p.tags.filter { $0 != t } : (p.tags.contains(t) ? p.tags : p.tags + [t]) }
     return true
   }
-  func keepBibliography(_ tag: String?, at url: URL) {
-    change { i in i.exports.removeAll { $0.tag == tag }; i.exports.append(.init(tag: tag, path: Library.abbreviate(url))) }
-  }
-  func stopKeeping(_ tag: String?) { change { $0.exports.removeAll { $0.tag == tag } } }
   func pin(_ tag: String, _ on: Bool) { change(on ? "Pin Tag" : "Unpin Tag") { $0.tags[tag, default: .init()].pinned = on ? true : nil } }
 
   func newTag(_ name: String) {

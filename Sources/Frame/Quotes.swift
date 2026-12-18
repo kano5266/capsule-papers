@@ -6,20 +6,20 @@ import Foundation
 import PDFKit
 
 /* words without their quote marks; paper nil, the PDF in front; page from 1 */
-struct ChatCite: Hashable {
-  let words: String
-  let quoted: Bool
-  let paper: String?
-  let page: Int
+package struct ChatCite: Hashable {
+  package let words: String
+  package let quoted: Bool
+  package let paper: String?
+  package let page: Int
   /// a range's last page, [pp. 9–10](page:9-10)
-  var to: Int? = nil
+  package var to: Int? = nil
   /// a link to a page or pages, not to words on it: its text only a page reference ("p. 9", "pp. 9–10")
-  var wholePage: Bool { !quoted && words.range(of: #"^(p|pp|pages?)\.?\s*\d+(\s*[-–—]\s*\d+)?$"#, options: [.regularExpression, .caseInsensitive]) != nil }
+  package var wholePage: Bool { !quoted && words.range(of: #"^(p|pp|pages?)\.?\s*\d+(\s*[-–—]\s*\d+)?$"#, options: [.regularExpression, .caseInsensitive]) != nil }
 
   private static let marks: Set<Character> = ["\"", "“", "”", "'", "‘", "’", "«", "»"]
   private static let web: Set<String> = ["http", "https", "mailto", "file", "ftp"]
 
-  static func from(_ url: URL, text: String) -> ChatCite? {
+  package static func from(_ url: URL, text: String) -> ChatCite? {
     let s = url.absoluteString
     guard let colon = s.firstIndex(of: ":") else { return nil }
     let scheme = String(s[..<colon]), rest = s[s.index(after: colon)...]
@@ -33,26 +33,37 @@ struct ChatCite: Hashable {
     guard !w.isEmpty else { return nil }
     return ChatCite(words: w, quoted: quoted, paper: scheme.lowercased() == "page" ? nil : scheme, page: n, to: to)
   }
+  package init(words: String, quoted: Bool, paper: String?, page: Int, to: Int? = nil) {
+    self.words = words
+    self.quoted = quoted
+    self.paper = paper
+    self.page = page
+    self.to = to
+  }
 }
 
-struct ChatCites {
+package struct ChatCites {
   /// nil while not known (CiteChecks)
-  var found: (ChatCite) -> Bool?
-  var open: (ChatCite) -> Void
+  package var found: (ChatCite) -> Bool?
+  package var open: (ChatCite) -> Void
+  package init(found: @escaping (ChatCite) -> Bool?, open: @escaping (ChatCite) -> Void) {
+    self.found = found
+    self.open = open
+  }
 }
 
 /* quotes checked against their PDF off the main thread, each PDF opened once for its quotes and apart from one shown:
    checked on the main thread, a long conversation's first showing held it 2.8 s */
-@MainActor final class CiteChecks: ObservableObject {
-  static let shared = CiteChecks()
+@MainActor package final class CiteChecks: ObservableObject {
+  package static let shared = CiteChecks()
   /// changes as results come, gathered for 0.1 s so a conversation's quotes redraw it a few times, not once each
-  @Published private(set) var told = 0
+  @Published package private(set) var told = 0
   private var known: [String: [ChatCite: Bool]] = [:]
   private var asked: [String: Set<ChatCite>] = [:]
   private var telling = false
   private nonisolated let queue = DispatchQueue(label: "capsule.quotes", qos: .userInitiated)
 
-  func found(_ c: ChatCite, in pdf: URL) -> Bool? {
+  package func found(_ c: ChatCite, in pdf: URL) -> Bool? {
     let path = pdf.path
     if let k = known[path]?[c] { return k }
     guard asked[path, default: []].insert(c).inserted else { return nil }
@@ -79,12 +90,12 @@ struct ChatCites {
   }
 }
 
-enum Quotes {
-  final class Folded {
-    let text: [Character]
-    let at: [NSRange]
-    let source: NSString
-    init(_ s: String) {
+package enum Quotes {
+  package final class Folded {
+    package let text: [Character]
+    package let at: [NSRange]
+    package let source: NSString
+    package init(_ s: String) {
       let ns = s as NSString
       var text: [Character] = [], at: [NSRange] = []
       ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byComposedCharacterSequences) { sub, r, _, _ in
@@ -95,7 +106,7 @@ enum Quotes {
     }
   }
 
-  static func fold(_ s: String) -> [Character] {
+  package static func fold(_ s: String) -> [Character] {
     s.precomposedStringWithCompatibilityMapping
       .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
       .filter { $0.isLetter || $0.isNumber }
@@ -104,7 +115,7 @@ enum Quotes {
   /* read on the main thread by a reader and off it by CiteChecks */
   private nonisolated(unsafe) static let cache = NSMapTable<PDFPage, Folded>.weakToStrongObjects()
   private static let lock = NSLock()
-  static func folded(_ page: PDFPage) -> Folded {
+  package static func folded(_ page: PDFPage) -> Folded {
     if let f = lock.withLock({ cache.object(forKey: page) }) { return f }
     let f = Folded(page.string ?? "")
     lock.withLock { cache.setObject(f, forKey: page) }
@@ -112,13 +123,13 @@ enum Quotes {
   }
 
   /* a label (Figure 1) at a line's start first: there is its caption, not a mention */
-  static func find(_ words: String, on page: PDFPage, label: Bool = false) -> [PDFSelection] {
+  package static func find(_ words: String, on page: PDFPage, label: Bool = false) -> [PDFSelection] {
     places(words, on: page, label: label).compactMap { page.selection(for: $0.range) }
   }
 
   /* from and to: in the folded letters */
-  struct Place { let range: NSRange; let from: Int; let to: Int }
-  static func places(_ words: String, on page: PDFPage, label: Bool = false) -> [Place] {
+  package struct Place { package let range: NSRange; package let from: Int; package let to: Int }
+  package static func places(_ words: String, on page: PDFPage, label: Bool = false) -> [Place] {
     let q = fold(words)
     guard q.count >= 3 else { return [] }
     let f = folded(page)
@@ -138,7 +149,7 @@ enum Quotes {
     return out.map(\.place)
   }
 
-  static func around(_ p: Place, on page: PDFPage, _ n: Int = 50) -> (before: String, after: String) {
+  package static func around(_ p: Place, on page: PDFPage, _ n: Int = 50) -> (before: String, after: String) {
     let f = folded(page), ns = f.source
     let start = max(0, p.range.location - n), end = min(ns.length, NSMaxRange(p.range) + n)
     func line(_ s: String) -> String { s.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces) }
@@ -147,7 +158,7 @@ enum Quotes {
   }
 
   /* pages from 1 */
-  static func places(_ words: String, in doc: PDFDocument, page: Int? = nil, before: String? = nil, after: String? = nil) -> [(page: Int, place: Place)] {
+  package static func places(_ words: String, in doc: PDFDocument, page: Int? = nil, before: String? = nil, after: String? = nil) -> [(page: Int, place: Place)] {
     let b = before.map(fold) ?? [], a = after.map(fold) ?? []
     var out: [(page: Int, place: Place)] = []
     for i in page.map({ [$0 - 1] }) ?? Array(0..<doc.pageCount) {
@@ -163,7 +174,7 @@ enum Quotes {
   }
 
   /* the pages beside its own next: a page number off by one or two is the commonest slip */
-  static func find(_ cite: ChatCite, in doc: PDFDocument) -> [PDFSelection] {
+  package static func find(_ cite: ChatCite, in doc: PDFDocument) -> [PDFSelection] {
     let n = doc.pageCount
     guard n > 0 else { return [] }
     let at = min(max(cite.page - 1, 0), n - 1)

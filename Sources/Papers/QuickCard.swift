@@ -261,6 +261,7 @@ private final class QuickCardView: NSView {
     p.backgroundColor = .clear
     p.pageShadowsEnabled = false
     p.wantsLayer = true
+    AnnotationWatch.watch(p)
     return p
   }()
   let look: QLPreviewView = GlanceLook(frame: .zero, style: .normal) ?? QLPreviewView()

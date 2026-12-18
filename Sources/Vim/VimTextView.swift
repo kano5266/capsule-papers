@@ -4,7 +4,7 @@
    pause of half a second, an edit away from the last one). */
 import AppKit
 
-protocol VimChrome: AnyObject {
+package protocol VimChrome: AnyObject {
   func vimStatus(mode: String, keys: String)
   /// A message: shown for `duration` milliseconds, until replaced when -1, cleared when 0.
   func vimMessage(_ text: String, duration: Double)
@@ -14,7 +14,7 @@ protocol VimChrome: AnyObject {
   func vimSave()
 }
 
-protocol VimDriver: AnyObject {
+package protocol VimDriver: AnyObject {
   /// A key as the KeyboardEvent the engine reads; true when vim took it.
   func handleKey(_ event: [String: Any]) -> Bool
   /// A key in the command line, keydown or keyup; true when vim stopped it.
@@ -36,36 +36,36 @@ protocol VimDriver: AnyObject {
 }
 
 /// A group opened only by a registration: NSUndoManager keeps an empty group as a step that undoes nothing.
-final class VimUndoManager: UndoManager {
-  weak var view: NSTextView?
+package final class VimUndoManager: UndoManager {
+  package weak var view: NSTextView?
 
-  func cut() {
+  package func cut() {
     while groupingLevel > 0 { endUndoGrouping() }
     view?.breakUndoCoalescing()
   }
   private func open() {
     if groupingLevel == 0 && !isUndoing && !isRedoing { beginUndoGrouping() }
   }
-  override func registerUndo(withTarget target: Any, selector: Selector, object anObject: Any?) {
+  package override func registerUndo(withTarget target: Any, selector: Selector, object anObject: Any?) {
     open()
     super.registerUndo(withTarget: target, selector: selector, object: anObject)
   }
-  override func prepare(withInvocationTarget target: Any) -> Any {
+  package override func prepare(withInvocationTarget target: Any) -> Any {
     open()
     return super.prepare(withInvocationTarget: target)
   }
-  override func undo() {
+  package override func undo() {
     cut()
     if canUndo { super.undo() }
     view?.breakUndoCoalescing()
   }
-  override func redo() {
+  package override func redo() {
     cut()
     if canRedo { super.redo() }
     view?.breakUndoCoalescing()
   }
   /// One undo or redo, as undo() and redo() take it; false when there was no step to take.
-  func step(undo: Bool) -> Bool {
+  package func step(undo: Bool) -> Bool {
     cut()
     let stepped = undo ? canUndo : canRedo
     if undo { self.undo() } else { self.redo() }
@@ -83,14 +83,14 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   }
 
   /// nil while vim is off.
-  private(set) var driver: VimDriver?
+  package private(set) var driver: VimDriver?
   /// nil while vim is off.
-  var editor: AnyObject? { driver?.engineEditor }
+  package var editor: AnyObject? { driver?.engineEditor }
   /// Whether vim's keys are on.
   public var hasVim: Bool { driver != nil }
   /// Another engine in place of the Swift one, for views attaching vim from now on.
-  static var makeDriver: ((VimTextView, [String: Any]) -> VimDriver)?
-  static var setDriverOption: ((String, Bool) -> Void)?
+  package static var makeDriver: ((VimTextView, [String: Any]) -> VimDriver)?
+  package static var setDriverOption: ((String, Bool) -> Void)?
   /// What vim's + register reads and writes.
   public static var pasteboard = NSPasteboard.general
   /// An option that is on or off, for every view, as `:set` would set it. The only one is `pcre`, on by default: when
@@ -98,7 +98,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   public static func setOption(_ name: String, _ value: Bool) {
     if let set = setDriverOption { set(name, value) } else { _ = Vim.shared.setOption(name, .bool(value)) }
   }
-  weak var chrome: VimChrome?
+  package weak var chrome: VimChrome?
   /// Every change to the characters, whoever made it: the range the old text held and its new text, in UTF-16 offsets.
   public var onEdit: ((NSRange, String) -> Void)?
   /// Every change of the selection, whoever made it.
@@ -106,7 +106,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   public var onModeChange: ((Mode) -> Void)?
   /// The block cursor's colour, in normal and visual mode.
   public var blockCursorColor: NSColor = .controlAccentColor
-  let vimUndo = VimUndoManager()
+  package let vimUndo = VimUndoManager()
   public private(set) var mode = Mode.normal
   /// In insert or replace mode, where keys type.
   public var isInserting: Bool { mode == .insert || mode == .replace }
@@ -183,8 +183,8 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   /* ⌘Z and ⇧⌘Z left to the window reach its own undo manager, which the text never writes to. With vim on they are
      vim's undo, as gvim's Edit menu gives it: u in normal mode, after <C-o> in insert mode, after Esc in visual mode
      (where u lowercases); NSUndoManager alone would leave its restored selection to be read as the user's */
-  @objc func undo(_ sender: Any?) { menuUndo(redo: false) }
-  @objc func redo(_ sender: Any?) { menuUndo(redo: true) }
+  @objc package func undo(_ sender: Any?) { menuUndo(redo: false) }
+  @objc package func redo(_ sender: Any?) { menuUndo(redo: true) }
   private func menuUndo(redo: Bool) {
     guard let driver else { redo ? vimUndo.redo() : vimUndo.undo(); return }
     func key(_ k: String, ctrl: Bool = false) -> [String: Any] {
@@ -209,7 +209,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
     attachVim(options: ["tabSize": tabSize, "indentUnit": indentUnit])
   }
   /// The engine's own options, as vim_test.js gives them.
-  func attachVim(options: [String: Any]) {
+  package func attachVim(options: [String: Any]) {
     driver = VimTextView.makeDriver?(self, options) ?? SwiftVimDriver(view: self, options: options)
   }
 
@@ -332,7 +332,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
 
   /// From the VimBar; true when vim stopped it (preventDefault).
   @discardableResult
-  func promptKey(_ type: String, event: [String: Any], value: String) -> Bool {
+  package func promptKey(_ type: String, event: [String: Any], value: String) -> Bool {
     vimUndo.cut()
     inEvent += 1
     let stopped = driver?.promptKey(type, event, value) ?? false
@@ -347,9 +347,9 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   private var isTyping: Bool { driver == nil || isInserting }
   private var lastTyped: (from: Int, to: Int, at: TimeInterval)?
   /// CodeMirror's newGroupDelay.
-  static let undoPause: TimeInterval = 0.5
+  package static let undoPause: TimeInterval = 0.5
 
-  static func movesCaret(_ event: NSEvent) -> Bool {
+  package static func movesCaret(_ event: NSEvent) -> Bool {
     guard let key = event.specialKey else { return false }
     return [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end, .pageUp, .pageDown].contains(key)
   }
@@ -396,13 +396,13 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   }
 
   /// Where the engine fires CodeMirror's change and cursorActivity events.
-  func flush() {
+  package func flush() {
     flushQueued = false
     driver?.flush()
   }
 
   /// What the view does inside is not reported back to the engine as typing.
-  func engine<T>(_ body: () -> T) -> T {
+  package func engine<T>(_ body: () -> T) -> T {
     engineCall += 1
     defer { engineCall -= 1 }
     return body()
@@ -411,12 +411,12 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
    // MARK: the block cursor
 
   /// Set by a view whose text has backgrounds; its layout manager then calls drawCursor() after drawing them.
-  var cursorAfterBackgrounds = false
+  package var cursorAfterBackgrounds = false
   open override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
     if !cursorAfterBackgrounds { drawCursor() }
   }
-  func drawCursor() {
+  package func drawCursor() {
     guard driver != nil, cursorStyle != "bar" else { return }
     var r = caretRect(cursorOffset)
     if cursorStyle == "half" { r.origin.y += r.height / 2; r.size.height /= 2 }
@@ -431,7 +431,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
     }
   }
 
-  func setCursor(_ offset: Int, style: String) {
+  package func setCursor(_ offset: Int, style: String) {
     guard offset != cursorOffset || style != cursorStyle else { return }
     let old = caretRect(cursorOffset)
     cursorOffset = offset
@@ -461,24 +461,24 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   }
   private static let measure = NSLayoutManager()
   /* the typing font, never the view's, which may be a hidden mark's tenth of a point */
-  var textLineHeight: CGFloat {
+  package var textLineHeight: CGFloat {
     let face = [typingAttributes[.font] as? NSFont, font].compactMap { $0 }.first { $0.pointSize >= 1 } ?? .systemFont(ofSize: 13)
     return Self.measure.defaultLineHeight(for: face)
   }
 
-  func textRange(_ r: NSRange) -> NSTextRange? {
+  package func textRange(_ r: NSRange) -> NSTextRange? {
     guard let tlm = textLayoutManager, let cm = tlm.textContentManager else { return nil }
     let doc = cm.documentRange.location
     guard let a = cm.location(doc, offsetBy: r.location), let b = cm.location(a, offsetBy: r.length) else { return nil }
     return NSTextRange(location: a, end: b)
   }
-  func textOffset(_ l: NSTextLocation) -> Int {
+  package func textOffset(_ l: NSTextLocation) -> Int {
     guard let tlm = textLayoutManager else { return 0 }
     return tlm.offset(from: tlm.documentRange.location, to: l)
   }
 
   /// In the view's coordinates; a space's width at a line's end.
-  func caretRect(_ offset: Int) -> NSRect {
+  open func caretRect(_ offset: Int) -> NSRect {
     if textLayoutManager != nil { return caretRect2(offset) }
     guard let lm = layoutManager, let tc = textContainer else { return .zero }
     let ns = string as NSString, length = ns.length, origin = textContainerOrigin
@@ -517,7 +517,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
     return frame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
   }
 
-  func offset(at point: NSPoint) -> Int {
+  package func offset(at point: NSPoint) -> Int {
     if textLayoutManager != nil { return offset2(at: point) }
     guard let lm = layoutManager, let tc = textContainer else { return 0 }
     let ns = string as NSString, length = ns.length
@@ -563,14 +563,14 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   }
 
   /* called by the engine's driver */
-  func engineStatus(mode: String, keys: String, cursor: Int, style: String) {
+  package func engineStatus(mode: String, keys: String, cursor: Int, style: String) {
     setMode(Mode(rawValue: mode) ?? .normal)
     pendingKeys = keys
     setCursor(cursor, style: style)
     chrome?.vimStatus(mode: mode, keys: keys)
   }
   /// For the engine's suite; NaN leaves a dimension as it is.
-  func engineSetSize(_ width: Double, _ height: Double) {
+  package func engineSetSize(_ width: Double, _ height: Double) {
     guard let scrollView = enclosingScrollView else { return }
     var frame = scrollView.frame
     if !width.isNaN { frame.size.width = width }
@@ -581,12 +581,12 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
       else if let lm = layoutManager, let tc = textContainer { lm.ensureLayout(for: tc) }
     }
   }
-  func engineFocus() {
+  package func engineFocus() {
     guard let window, window.firstResponder !== self else { return }
     engine { _ = window.makeFirstResponder(self) }
   }
 
-  func engineReplace(_ from: Int, _ to: Int, _ text: String) {
+  package func engineReplace(_ from: Int, _ to: Int, _ text: String) {
     let length = (string as NSString).length
     let a = max(0, min(from, length)), b = max(a, min(to, length))
     let range = NSRange(location: a, length: b - a)
@@ -599,7 +599,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   }
 
   /// Anchor and head pairs; a view shows ranges, so an empty one beside others is dropped.
-  func engineSelect(_ flat: [Any], _ primary: Int) {
+  package func engineSelect(_ flat: [Any], _ primary: Int) {
     let numbers = flat.map { ($0 as? NSNumber)?.intValue ?? 0 }, length = (string as NSString).length
     var ranges: [NSRange] = []
     var i = 0
@@ -617,7 +617,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   }
 
   /// Clear of the clip view's content insets, which NSView's scrollToVisible counts as shown.
-  func reveal(_ rect: NSRect) {
+  package func reveal(_ rect: NSRect) {
     guard let insets = enclosingScrollView?.contentView.contentInsets, insets.top > 0 || insets.bottom > 0 else { _ = scrollToVisible(rect); return }
     _ = scrollToVisible(NSRect(x: rect.minX, y: rect.minY - insets.top, width: rect.width, height: rect.height + insets.top + insets.bottom))
   }
@@ -627,7 +627,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
 
   /// Scrolled to again until its line is shown: TextKit 1 estimates what is not laid out (non-contiguous layout), and a
   /// jump scrolled once missed its line on 5 to 6 of 10 jumps in Markdown thick with lists or formulas.
-  func reveal(range: NSRange, margin: CGFloat = 0) {
+  package func reveal(range: NSRange, margin: CGFloat = 0) {
     func box() -> NSRect { revealBox(range) }
     for _ in 0..<4 {
       reveal(box().insetBy(dx: 0, dy: -margin))
@@ -638,8 +638,8 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
     }
   }
   /// Overridden by a subclass that draws its own text over some ranges.
-  func revealBox(_ range: NSRange) -> NSRect { caretRect(range.location).union(caretRect(NSMaxRange(range))) }
-  func layOutShown() {
+  package func revealBox(_ range: NSRange) -> NSRect { caretRect(range.location).union(caretRect(NSMaxRange(range))) }
+  package func layOutShown() {
     if let tlm = textLayoutManager { layOutDownTo(visibleRect.maxY); tlm.textViewportLayoutController.layoutViewport() }
     else if let lm = layoutManager, let tc = textContainer {
       lm.ensureLayout(forBoundingRect: visibleRect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: tc)
@@ -647,7 +647,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   }
   /// On TextKit 2 a paragraph's place is the sum of the heights above it (restyling lines dropped the layout of what
   /// follows: 17 of 166 paragraphs laid out after ten jumps).
-  func layOutDownTo(_ y: CGFloat) {
+  package func layOutDownTo(_ y: CGFloat) {
     guard let tlm = textLayoutManager else { return }
     let bottom = y - textContainerOrigin.y
     tlm.enumerateTextLayoutFragments(from: tlm.documentRange.location, options: [.ensuresLayout]) { $0.layoutFragmentFrame.minY <= bottom }
@@ -657,7 +657,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
     super.viewWillDraw()
   }
 
-  func scrollInfo() -> [Double] {
+  package func scrollInfo() -> [Double] {
     if let scrollView = enclosingScrollView {
       let visible = scrollView.documentVisibleRect
       return [visible.minX, visible.minY, bounds.width, bounds.height, visible.width, visible.height].map { Double($0) }
@@ -665,7 +665,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
     return [0, 0, bounds.width, bounds.height, bounds.width, bounds.height].map { Double($0) }
   }
 
-  func engineScroll(_ x: Double, _ y: Double) {
+  package func engineScroll(_ x: Double, _ y: Double) {
     guard let scrollView = enclosingScrollView else { return }
     let visible = scrollView.documentVisibleRect
     // kept within the document, as a browser keeps scrollTop
@@ -678,13 +678,13 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   }
 
   /// The search's matches, as [location, length] pairs, drawn on the text as a temporary background.
-  func highlightMatches(_ flat: [Any]) {   /* not highlight(_:), which is NSTextView's Highlight action */
+  package func highlightMatches(_ flat: [Any]) {   /* not highlight(_:), which is NSTextView's Highlight action */
     let numbers = flat.map { ($0 as? NSNumber)?.intValue ?? 0 }
     mark(stride(from: 0, to: numbers.count - 1, by: 2).map { NSRange(location: numbers[$0], length: numbers[$0 + 1]) })
   }
   /// Each marking replaces the last. Only marks within a screen of what is shown are drawn: a temporary attribute costs
   /// a tenth of a millisecond, and ten thousand took more than a second.
-  func mark(_ ranges: [NSRange]) {
+  package func mark(_ ranges: [NSRange]) {
     let length = (string as NSString).length
     marks = ranges.filter { NSMaxRange($0) <= length }.sorted { $0.location < $1.location }
     highlightCount = ranges.count
@@ -694,7 +694,7 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
     didMark()
   }
   /// True when it painted again.
-  @discardableResult func markShown(force: Bool = false) -> Bool {
+  @discardableResult package func markShown(force: Bool = false) -> Bool {
     guard !marks.isEmpty else { return false }
     let seen = shownCharacters(screens: 0)
     if !force, let p = painted, seen.length == 0 || (seen.location >= p.location && NSMaxRange(seen) <= NSMaxRange(p)) { return false }
@@ -748,23 +748,23 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
   @objc private func scrolledForMarks() { markShown() }
   private var marks: [NSRange] = [], painted: NSRange?, followingScroll = false
   /// For a subclass that draws its own text over some ranges, told by `didMark` when the marks change.
-  func marks(in r: NSRange) -> [NSRange] {
+  package func marks(in r: NSRange) -> [NSRange] {
     var lo = 0, hi = marks.count
     while lo < hi { let m = (lo + hi) / 2; if NSMaxRange(marks[m]) <= r.location { lo = m + 1 } else { hi = m } }
     var out: [NSRange] = [], i = lo
     while i < marks.count, marks[i].location < NSMaxRange(r) { out.append(marks[i]); i += 1 }
     return out
   }
-  func didMark() {}
+  package func didMark() {}
   /// False where a subclass draws its own text and marks it itself: a painted mark would show through as a stray box.
-  func paintsMark(_ r: NSRange) -> Bool { true }
-  static var found: NSColor { .findHighlightColor.withAlphaComponent(0.45) }
+  package func paintsMark(_ r: NSRange) -> Bool { true }
+  package static var found: NSColor { .findHighlightColor.withAlphaComponent(0.45) }
   /// For the self-test.
-  private(set) var highlightCount = 0
+  package private(set) var highlightCount = 0
 
    // MARK: keys as a browser names them
 
-  static func keyboardEvent(_ event: NSEvent) -> [String: Any] {
+  package static func keyboardEvent(_ event: NSEvent) -> [String: Any] {
     let flags = event.modifierFlags
     var key = specialKeys[event.keyCode] ?? ""
     if key.isEmpty {
@@ -779,18 +779,18 @@ open class VimTextView: NSTextView, NSTextStorageDelegate {
             "altKey": flags.contains(.option), "metaKey": flags.contains(.command), "shiftKey": flags.contains(.shift)]
   }
 
-  static func isDeadKey(_ event: NSEvent) -> Bool {
+  package static func isDeadKey(_ event: NSEvent) -> Bool {
     specialKeys[event.keyCode] == nil && (event.characters ?? "").isEmpty
   }
 
-  static let specialKeys: [UInt16: String] = [
+  package static let specialKeys: [UInt16: String] = [
     53: "Escape", 36: "Enter", 76: "Enter", 51: "Backspace", 117: "Delete", 48: "Tab",
     123: "ArrowLeft", 124: "ArrowRight", 125: "ArrowDown", 126: "ArrowUp",
     115: "Home", 119: "End", 116: "PageUp", 121: "PageDown", 114: "Insert",
   ]
 
   /// By macOS virtual key code: vim falls back on KeyboardEvent.code for a key whose letter is not ASCII (ф is KeyA).
-  static let codes: [UInt16: String] = {
+  package static let codes: [UInt16: String] = {
     var codes: [UInt16: String] = [49: "Space", 53: "Escape", 36: "Enter", 51: "Backspace", 48: "Tab"]
     let letters: [(String, UInt16)] = [("A", 0), ("S", 1), ("D", 2), ("F", 3), ("H", 4), ("G", 5), ("Z", 6), ("X", 7),
       ("C", 8), ("V", 9), ("B", 11), ("Q", 12), ("W", 13), ("E", 14), ("R", 15), ("Y", 16), ("T", 17), ("O", 31),

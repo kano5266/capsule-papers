@@ -24,8 +24,8 @@ extension Tone {
 // ---------- the bar over a selection ----------
 
 /// The five colours, then the kind they make, Highlight or Underline, the kind kept. Its parts made as Capsule Slides'
-/// diff bar's. Formed and taken away by SwiftUI's.materialize, the way mac/CommonUI/Editor/Footer.swift brings vim's
-/// footer, since AppKit's glass has no transition of its own.
+/// diff bar's. Formed and taken away by SwiftUI's.materialize, the way the editor brings vim's footer, since AppKit's
+/// glass has no transition of its own.
 final class MarkBar: NSView {
     /// in points
     struct Metrics { var height: CGFloat, dot: CGFloat, dotRoom: CGFloat, symbol: CGFloat, symbolRoom: CGFloat, ends: CGFloat, line: CGFloat, weight: Font.Weight }
@@ -537,6 +537,7 @@ final class MarkList: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
         addTableColumn(column)
         headerView = nil
         style = .sourceList
+        floatsGroupRows = false   // a group row that floats draws a ground of its own, opaque on macOS 15
         selectionHighlightStyle = .none   // the mark chosen on the frame's glass (GlassRowView)
         usesAutomaticRowHeights = true
         dataSource = self; delegate = self
@@ -757,12 +758,18 @@ extension Reader {
         watchNote(pop)
         // under the mark's last line, the text above it left in view (the bottom edge is maxY in a flipped view)
         pop.show(relativeTo: noteAnchor(a, on: page), of: pdf, preferredEdge: pdf.isFlipped ? .maxY : .minY)
-        notePopover = pop
+        notePopover = pop; noteShownAt = pdf.scroller?.contentView.bounds.origin
         if sidebarOpen(), contents.mode == .marks { contents.marks.choose(a) }
     }
     /// in the page view's points
     func noteAnchor(_ a: PDFAnnotation, on page: PDFPage) -> NSRect { pdf.convert(Marks.lines(a).last ?? a.bounds, from: page) }
     func closeNote() { let p = notePopover; notePopover = nil; p?.close(); signs.refresh() }   // gone before it closes: its mark is put down (Tools.swift, noteClosed)
+    /// The popover is anchored in the page view, which stays still as its pages scroll: a scroll or a zoom of any kind
+    /// would leave it pointing at where the mark was
+    func noteMoved(to now: NSPoint?) {
+        guard notePopover != nil, let was = noteShownAt, let now, abs(now.x - was.x) > 0.5 || abs(now.y - was.y) > 0.5 else { return }
+        closeNote()
+    }
     /// a link under the click is the link's
     func clicked(at p: NSPoint) {
         guard (pdf.currentSelection?.string ?? "").isEmpty else { unpick(); return }   // text selected from a picked highlight: its bar the selection's

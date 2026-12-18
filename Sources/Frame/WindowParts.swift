@@ -2,21 +2,21 @@ import SwiftUI
 
 extension NSWindow {
   /// The window's three buttons: close, minimize, zoom.
-  var lights: [NSButton] { [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) } }
+  package var lights: [NSButton] { [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) } }
 }
 
 /* ---------- the bar that comes down in full screen, on no white of the system's, the buttons on a pill ---------- The
    bar that comes down with the menu bar in full screen is a window of its own (NSToolbarFullScreenWindow), out of reach
    of the window's transparent title bar, with a white title bar background. Hidden again at every app update while in
    full screen and every frame of the motion in and out, since the bar's window is made and laid out again. */
-@MainActor enum FullScreenBar {
+@MainActor package enum FullScreenBar {
   private static var following: NSObjectProtocol?, frames: Timer?, until: TimeInterval = 0
   private static var owners: [() -> NSWindow?] = []
   private static var pilled: [ObjectIdentifier: GlassBox] = [:], leaving: Set<ObjectIdentifier> = []   /* by the window that asked */
   private static var backs: [ObjectIdentifier: NSView] = [:]   /* under each pill */
   /// Every full screen of `window` followed, its bar cleared of the system's white and kept whole. Once a window.
   /// `pill`: the window's buttons on a pill of the app colour's glass in the bar, as Rex's.
-  static func watch(_ window: NSWindow, pill: Bool = false) {
+  package static func watch(_ window: NSWindow, pill: Bool = false) {
     let id = ObjectIdentifier(window)
     if pill { pilled[id] = GlassBox(); backs[id] = NSView() }
     ScrollThrough.start()
@@ -63,7 +63,7 @@ extension NSWindow {
   }
   /// An AppKit window's full-screen options, from its delegate: the toolbar comes down with the menu bar (SwiftUI's
   /// windowToolbarFullScreenVisibility(.onHover)).
-  static let options: NSApplication.PresentationOptions = [.fullScreen, .autoHideToolbar, .autoHideMenuBar, .autoHideDock]
+  package static let options: NSApplication.PresentationOptions = [.fullScreen, .autoHideToolbar, .autoHideMenuBar, .autoHideDock]
   /* the store build (NO_PRIVATE_API) keeps the system's bar as it is, white, with the buttons on it and no pill */
   private static func clear() {
     guard !owners.isEmpty else { return }
@@ -90,7 +90,7 @@ extension NSWindow {
     dress(g, back, r)
   }
   /// The pill's glass and what lies under it, over `r`, 9 out from the buttons' frames (the Gallery's too).
-  static func dress(_ g: GlassBox, _ back: NSView, _ r: NSRect) {
+  package static func dress(_ g: GlassBox, _ back: NSView, _ r: NSRect) {
     if g.frame != r { g.frame = r; back.frame = r }
     g.cornerRadius = r.height / 2
     back.wantsLayer = true
@@ -109,9 +109,9 @@ extension NSWindow {
    running up under it, and in full screen the bar that comes down is a window of its own over the top of the window it
    came down for (it carries that window's buttons): a scroll on either reached nothing. A scroll on a view inside a
    scroll view goes as AppKit sends it. */
-@MainActor enum ScrollThrough {
+@MainActor package enum ScrollThrough {
   private static var monitor: Any?
-  static func start() {
+  package static func start() {
     guard monitor == nil else { return }
     monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in MainActor.assumeIsolated { pass(e) }; return e }
   }
@@ -138,8 +138,8 @@ extension NSWindow {
    over the cards' headers, where it took their clicks. Given back at each layout and around full screen, where the
    toolbar comes and goes with no layout of this view. In full screen nothing of the desktop is behind the window, so
    its own ground lies under the wash. */
-struct WindowGround: NSViewRepresentable {
-  enum Bar {
+package struct WindowGround: NSViewRepresentable {
+  package enum Bar {
     /// the app's own window sets its bar up
     case plain
     /// the system's title and toolbar shown, nothing given back; in full screen the bar cleared of its white
@@ -147,35 +147,35 @@ struct WindowGround: NSViewRepresentable {
     /// the app's headers in the title bar (FrameTitleBar): in full screen the buttons on a pill (FullScreenForm)
     case pill
   }
-  var bar: Bar = .plain
-  var lowersButtons: CGFloat = 0   /* LowerButtons; negative raises */
+  package var bar: Bar = .plain
+  package var lowersButtons: CGFloat = 0   /* LowerButtons; negative raises */
   /// with.pill: the header's form, set as FullScreenForm tells it (true in full screen)
-  var fullScreen: Binding<Bool>? = nil
-  func makeNSView(context: Context) -> NSVisualEffectView {
+  package var fullScreen: Binding<Bool>? = nil
+  package func makeNSView(context: Context) -> NSVisualEffectView {
     let g = Ground(bar: bar, lowersButtons: lowersButtons)
     g.fullScreen = fullScreen
     return g
   }
-  func updateNSView(_ v: NSVisualEffectView, context: Context) {
+  package func updateNSView(_ v: NSVisualEffectView, context: Context) {
     let t = context.transaction
     (v as? Ground)?.fullScreen = fullScreen
     (v as? Ground)?.lowers(lowersButtons, animated: t.animation != nil && !t.disablesAnimations)
   }
 
-  final class Ground: NSVisualEffectView {
+  package final class Ground: NSVisualEffectView {
     private var watching = false
-    let bar: Bar
-    var fullScreen: Binding<Bool>?
+    package let bar: Bar
+    package var fullScreen: Binding<Bool>?
     private var lowersButtons: CGFloat
     private var form: FullScreenForm?
     private var lower: LowerButtons?
-    init(bar: Bar, lowersButtons: CGFloat) {
+    package init(bar: Bar, lowersButtons: CGFloat) {
       self.bar = bar; self.lowersButtons = lowersButtons
       super.init(frame: .zero)
     }
     private var titled: Bool { bar == .titled }
-    required init?(coder: NSCoder) { fatalError() }
-    override func viewDidMoveToWindow() {
+    package required init?(coder: NSCoder) { fatalError() }
+    package override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       guard let w = window else { return }
       w.titleVisibility = titled ? .visible : .hidden; w.titlebarAppearsTransparent = true; w.titlebarSeparatorStyle = .none
@@ -205,12 +205,12 @@ struct WindowGround: NSViewRepresentable {
       }
       if lowersButtons != 0 { lower = LowerButtons(w, drop: lowersButtons) }
     }
-    func lowers(_ by: CGFloat, animated: Bool) {
+    package func lowers(_ by: CGFloat, animated: Bool) {
       guard by != lowersButtons else { return }
       lowersButtons = by
       if let l = lower { l.set(drop: by, animated: animated) } else if by != 0, watching, let w = window { lower = LowerButtons(w, drop: by) }
     }
-    override func layout() { super.layout(); giveBack() }
+    package override func layout() { super.layout(); giveBack() }
     private func giveBack() { if !titled { WindowGround.giveBack(window) } }
     private func ground(full: Bool) {
       material = full ? .windowBackground : .fullScreenUI
@@ -218,10 +218,15 @@ struct WindowGround: NSViewRepresentable {
     }
   }
   /// At once, for a change of toolbar that lays nothing out: a turn later, the header showed a frame low.
-  @MainActor static func giveBack(_ w: NSWindow?) {
+  @MainActor package static func giveBack(_ w: NSWindow?) {
     guard let c = w?.contentView else { return }
     let top = -(c.safeAreaInsets.top - c.additionalSafeAreaInsets.top)
     if c.additionalSafeAreaInsets.top != top { c.additionalSafeAreaInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
+  }
+  package init(bar: Bar = .plain, lowersButtons: CGFloat = 0, fullScreen: Binding<Bool>? = nil) {
+    self.bar = bar
+    self.lowersButtons = lowersButtons
+    self.fullScreen = fullScreen
   }
 }
 
@@ -231,12 +236,12 @@ struct WindowGround: NSViewRepresentable {
    shows a picture of the window as it goes in and out, so a change made during it is never seen moving; and a SwiftUI
    window's change animated during the motion out made SwiftUI widen the window at each layout by the screen's width
    less the window's, until AppKit stopped the app. */
-@MainActor final class FullScreenForm {
+@MainActor package final class FullScreenForm {
   private weak var window: NSWindow?
   private var watching: [NSObjectProtocol] = []
   /// The header's form: true in full screen. Told inside the frame's slide.
-  var changed: (Bool) -> Void = { _ in }
-  init(_ w: NSWindow) {
+  package var changed: (Bool) -> Void = { _ in }
+  package init(_ w: NSWindow) {
     window = w
     FullScreenBar.watch(w, pill: true)
     let center = NotificationCenter.default
@@ -268,22 +273,27 @@ struct WindowGround: NSViewRepresentable {
   }
 }
 
-/* ---------- the window's buttons moved off AppKit's place, and kept there ---------- `drop` lower than macOS puts them
-   (their middles at 26 below the window's top; a card's header line is at 30: the card's 8 and the 44-tall header's
-   22). In a window only: in full screen they are left where macOS puts them, since moved there, the green one, which
-   AppKit lays out last at every frame of the bar's slide, was drawn at macOS's place for 3 to 5 frames of each slide.
-   AppKit has no setting for it: they are moved again each time AppKit puts them back, heard as their frames change, as
-   Electron's and Tauri's windows do, and once AppKit has laid out the view they stand in, by a view of ours in it,
-   before anything is drawn: AppKit puts the three back one after another and a frame change is heard only at the next
-   button's, so the green one stood 4 higher while the window's edge was dragged. */
-@MainActor final class LowerButtons: NSObject {
+/* ---------- the window's buttons moved off AppKit's place, and kept there ---------- The buttons on the header line
+   are the user's decision: a fault here is fixed in the placing, never by leaving them at macOS's place. Public calls
+   alone, for the App Store: AppKit's own offset for them (NSThemeFrame) and buttons of the app's own
+   (standardWindowButton(_:for:), no glyphs on hover on macOS 27.2) were tried and refused. `drop` lower than macOS puts
+   them (their middles at 26 below the window's top; a card's header line is at 30: the card's 8 and the 44-tall
+   header's 22). In a window only: in full screen they are left where macOS puts them, since moved there, the green one,
+   which AppKit lays out last at every frame of the bar's slide, was drawn at macOS's place for 3 to 5 frames of each
+   slide. AppKit has no setting for it: they are moved again each time AppKit puts them back, heard as their frames
+   change, as Electron's and Tauri's windows do, and once AppKit has laid out the view they stand in, by a view of ours
+   in it, before anything is drawn: AppKit puts the three back one after another and a frame change is heard only at the
+   next button's, so the green one stood 4 higher while the window's edge was dragged. And as the window resizes: a
+   resize of its height alone (its top edge dragged) puts them back with that view's size unchanged, so it is not laid
+   out again (macOS 27.2). */
+@MainActor package final class LowerButtons: NSObject {
   private weak var window: NSWindow?
   private var drop: CGFloat
   private var placed: [ObjectIdentifier: CGFloat] = [:]   /* the place given each button */
   private var busy = false, queued = false
   private var sliding = 0   /* buttons moving under AppKit's animation (set(drop:animated:)) */
 
-  init(_ window: NSWindow, drop: CGFloat = Frame.lightsDrop) {
+  package init(_ window: NSWindow, drop: CGFloat = Frame.lightsDrop) {
     self.drop = drop
     super.init()
     self.window = window
@@ -291,6 +301,7 @@ struct WindowGround: NSViewRepresentable {
       b.postsFrameChangedNotifications = true
       NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.frameDidChangeNotification, object: b)
     }
+    NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSWindow.didResizeNotification, object: window)
     if let up = window.lights.first?.superview {
       let watch = Watch(frame: up.bounds)
       watch.autoresizingMask = [.width, .height]
@@ -310,7 +321,7 @@ struct WindowGround: NSViewRepresentable {
   /* lowered by another amount: each button where we put it moved by the difference, in step with SwiftUI's change that
      asked for it when that is animated (the frame's slide, 0.32 s); one at AppKit's own place is lowered the new amount
      at its next placing */
-  func set(drop new: CGFloat, animated: Bool = false) {
+  package func set(drop new: CGFloat, animated: Bool = false) {
     let by = new - drop
     drop = new
     guard by != 0, let w = window, !w.styleMask.contains(.fullScreen) else { return }

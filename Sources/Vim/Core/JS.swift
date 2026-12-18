@@ -6,25 +6,25 @@ import Foundation
 // MARK: strings, as JavaScript counts them
 
 extension String {
-  var length: Int { utf16.count }
+  package var length: Int { utf16.count }
 
   private var ns: NSString { self as NSString }
 
-  func charAt(_ i: Int) -> String {
+  package func charAt(_ i: Int) -> String {
     guard i >= 0, i < length else { return "" }
     return ns.substring(with: NSRange(location: i, length: 1))
   }
   /// s[i]: nil is JavaScript's undefined.
-  func at(_ i: Int) -> String? {
+  package func at(_ i: Int) -> String? {
     guard i >= 0, i < length else { return nil }
     return ns.substring(with: NSRange(location: i, length: 1))
   }
   /// nil is JavaScript's NaN.
-  func charCodeAt(_ i: Int) -> Int? {
+  package func charCodeAt(_ i: Int) -> Int? {
     guard i >= 0, i < length else { return nil }
     return Int(ns.character(at: i))
   }
-  func slice(_ a: Int, _ b: Int? = nil) -> String {
+  package func slice(_ a: Int, _ b: Int? = nil) -> String {
     let n = length
     var from = a < 0 ? max(0, n + a) : min(a, n)
     var to = b.map { $0 < 0 ? max(0, n + $0) : min($0, n) } ?? n
@@ -32,40 +32,40 @@ extension String {
     from = max(0, from)
     return ns.substring(with: NSRange(location: from, length: to - from))
   }
-  func substring(_ a: Int, _ b: Int? = nil) -> String {
+  package func substring(_ a: Int, _ b: Int? = nil) -> String {
     let n = length
     var from = min(max(0, a), n), to = min(max(0, b ?? n), n)
     if to < from { swap(&from, &to) }
     return ns.substring(with: NSRange(location: from, length: to - from))
   }
-  func substr(_ start: Int, _ count: Int? = nil) -> String {
+  package func substr(_ start: Int, _ count: Int? = nil) -> String {
     let n = length
     let from = start < 0 ? max(0, n + start) : min(start, n)
     let len = max(0, min(count ?? n, n - from))
     return ns.substring(with: NSRange(location: from, length: len))
   }
-  func indexOf(_ s: String, _ from: Int = 0) -> Int {
+  package func indexOf(_ s: String, _ from: Int = 0) -> Int {
     let n = length, start = min(max(0, from), n)
     if s.isEmpty { return start }
     let r = ns.range(of: s, options: [.literal], range: NSRange(location: start, length: n - start))
     return r.location == NSNotFound ? -1 : r.location
   }
-  func lastIndexOf(_ s: String, _ from: Int? = nil) -> Int {
+  package func lastIndexOf(_ s: String, _ from: Int? = nil) -> Int {
     let n = length, start = min(max(0, from ?? n), n)
     let end = min(n, start + s.length)
     if s.isEmpty { return start }
     let r = ns.range(of: s, options: [.literal, .backwards], range: NSRange(location: 0, length: end))
     return r.location == NSNotFound ? -1 : r.location
   }
-  func includes(_ s: String) -> Bool { indexOf(s) != -1 }
-  func toLowerCase() -> String { lowercased() }
-  func toUpperCase() -> String { uppercased() }
-  func split(_ sep: String) -> [String] {
+  package func includes(_ s: String) -> Bool { indexOf(s) != -1 }
+  package func toLowerCase() -> String { lowercased() }
+  package func toUpperCase() -> String { uppercased() }
+  package func split(_ sep: String) -> [String] {
     if sep.isEmpty { return (0..<length).map { charAt($0) } }
     return ns.components(separatedBy: sep)
   }
   /// An unmatched group gives "" where JavaScript gives undefined, which a filter(Boolean) drops alike.
-  func split(_ re: RegExp) -> [String] {   /* as the specification's SplitMatcher */
+  package func split(_ re: RegExp) -> [String] {   /* as the specification's SplitMatcher */
     let n = length
     if n == 0 { return re.matchAt(self, 0) == nil ? [""] : [] }
     var out: [String] = [], p = 0, q = 0
@@ -81,24 +81,24 @@ extension String {
   }
   private static let jsSpace = CharacterSet(charactersIn: " \t\n\r\u{0B}\u{0C}\u{A0}\u{FEFF}\u{1680}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}")
     .union(CharacterSet(charactersIn: "\u{2000}"..."\u{200A}"))
-  func trim() -> String { trimmingCharacters(in: String.jsSpace) }
-  func trimStart() -> String {
+  package func trim() -> String { trimmingCharacters(in: String.jsSpace) }
+  package func trimStart() -> String {
     var i = 0
     while i < length, let u = UnicodeScalar(ns.character(at: i)), String.jsSpace.contains(u) { i += 1 }
     return slice(i)
   }
-  func trimEnd() -> String {
+  package func trimEnd() -> String {
     var i = length
     while i > 0, let u = UnicodeScalar(ns.character(at: i - 1)), String.jsSpace.contains(u) { i -= 1 }
     return slice(0, i)
   }
-  func startsWith(_ s: String) -> Bool { hasPrefix(s) }
-  func endsWith(_ s: String) -> Bool { hasSuffix(s) }
+  package func startsWith(_ s: String) -> Bool { hasPrefix(s) }
+  package func endsWith(_ s: String) -> Bool { hasSuffix(s) }
 
-  func replace(_ re: RegExp, _ replacement: String) -> String {
+  package func replace(_ re: RegExp, _ replacement: String) -> String {
     replace(re) { m in RegExp.expand(replacement, m) }
   }
-  func replace(_ re: RegExp, _ fn: (RegExpMatch) -> String) -> String {
+  package func replace(_ re: RegExp, _ fn: (RegExpMatch) -> String) -> String {
     var out = "", p = 0, from = 0
     let n = length
     repeat {
@@ -111,15 +111,15 @@ extension String {
     re.lastIndex = 0
     return out + slice(p)
   }
-  func replace(_ s: String, _ replacement: String) -> String {
+  package func replace(_ s: String, _ replacement: String) -> String {
     let i = indexOf(s)
     return i < 0 ? self : slice(0, i) + replacement + slice(i + s.length)
   }
-  func match(_ re: RegExp) -> RegExpMatch? {
+  package func match(_ re: RegExp) -> RegExpMatch? {
     re.lastIndex = 0
     return re.global ? re.firstMatch(self, from: 0) : re.exec(self)
   }
-  func matchAll(_ re: RegExp) -> [String] {
+  package func matchAll(_ re: RegExp) -> [String] {
     var out: [String] = [], from = 0
     while from <= length, let m = re.firstMatch(self, from: from) {
       out.append(m[0] ?? "")
@@ -127,15 +127,15 @@ extension String {
     }
     return out
   }
-  func search(_ re: RegExp) -> Int { re.firstMatch(self, from: 0)?.index ?? -1 }
+  package func search(_ re: RegExp) -> Int { re.firstMatch(self, from: 0)?.index ?? -1 }
 }
 
 /// 2^53, the largest integer a JavaScript number holds exactly: a number read from the user stops there, so that
 /// arithmetic on it cannot overflow Int.
-let jsMaxInteger = 1 << 53
+package let jsMaxInteger = 1 << 53
 
 /// parseInt(s, base): nil is NaN; digits past jsMaxInteger give jsMaxInteger, where JavaScript gives a float as large.
-func parseInt(_ s: String, _ base: Int = 10) -> Int? {
+package func parseInt(_ s: String, _ base: Int = 10) -> Int? {
   var t = Substring(s.trim())
   var sign = 1
   if t.first == "-" { sign = -1; t = t.dropFirst() } else if t.first == "+" { t = t.dropFirst() }
@@ -150,14 +150,14 @@ func parseInt(_ s: String, _ base: Int = 10) -> Int? {
 
 /// A JavaScript number as an Int: NaN is 0, Infinity the port's stand-in (Int.max / 2, DEVIATIONS.md), and a finite
 /// number past ±jsMaxInteger is held there, so that arithmetic on the result cannot overflow.
-func jsInt(_ d: Double) -> Int {
+package func jsInt(_ d: Double) -> Int {
   if d.isNaN { return 0 }
   if d.isInfinite { return d > 0 ? Int.max / 2 : -(Int.max / 2) }
   return Int(max(-Double(jsMaxInteger), min(d, Double(jsMaxInteger))))
 }
 
 /// Number(s): Swift's Double() reads "inf", "nan" and hex floats, and refuses "", which JavaScript reads as 0.
-func jsNumber(_ s: String) -> Double {
+package func jsNumber(_ s: String) -> Double {
   let t = s.trim()
   if t.isEmpty { return 0 }
   switch t {
@@ -179,7 +179,7 @@ func jsNumber(_ s: String) -> Double {
 }
 
 /// String(n): an integral value without Swift's ".0".
-func jsString(_ n: Double) -> String {
+package func jsString(_ n: Double) -> String {
   if let i = Int(exactly: n) { return String(i) }
   if n.rounded() == n, abs(n) < 1e21 { return String(format: "%.0f", n) }
   return String(n)
@@ -188,37 +188,37 @@ func jsString(_ n: Double) -> String {
 // MARK: regular expressions
 
 /// groups: 0 the whole match, nil an unmatched group.
-struct RegExpMatch {
-  let index: Int
-  let input: String
-  var groups: [String?]
-  var names: [String: Int] = [:]
-  subscript(_ i: Int) -> String? { i < groups.count ? groups[i] : nil }
-  var count: Int { groups.count }
-  var end: Int { index + (groups[0]?.length ?? 0) }
-  func named(_ name: String) -> String? { names[name].flatMap { self[$0] } }
+package struct RegExpMatch {
+  package let index: Int
+  package let input: String
+  package var groups: [String?]
+  package var names: [String: Int] = [:]
+  package subscript(_ i: Int) -> String? { i < groups.count ? groups[i] : nil }
+  package var count: Int { groups.count }
+  package var end: Int { index + (groups[0]?.length ?? 0) }
+  package func named(_ name: String) -> String? { names[name].flatMap { self[$0] } }
 }
 
-struct RegExpSyntaxError: Error, CustomStringConvertible {
-  let message: String
-  var description: String { message }
+package struct RegExpSyntaxError: Error, CustomStringConvertible {
+  package let message: String
+  package var description: String { message }
 }
 
 /// A class: the engine compares a search's overlay to its query by identity, as JavaScript does.
-final class RegExp {
-  let source: String
-  let flags: String
-  var lastIndex = 0
-  var global: Bool { flags.contains("g") }
-  var ignoreCase: Bool { flags.contains("i") }
-  var multiline: Bool { flags.contains("m") }
-  var unicode: Bool { flags.contains("u") }
-  var sticky: Bool { flags.contains("y") }
-  var dotAll: Bool { flags.contains("s") }
-  let regex: NSRegularExpression
-  let groupNames: [String: Int]
+package final class RegExp {
+  package let source: String
+  package let flags: String
+  package var lastIndex = 0
+  package var global: Bool { flags.contains("g") }
+  package var ignoreCase: Bool { flags.contains("i") }
+  package var multiline: Bool { flags.contains("m") }
+  package var unicode: Bool { flags.contains("u") }
+  package var sticky: Bool { flags.contains("y") }
+  package var dotAll: Bool { flags.contains("s") }
+  package let regex: NSRegularExpression
+  package let groupNames: [String: Int]
 
-  init(_ source: String, _ flags: String = "") throws {
+  package init(_ source: String, _ flags: String = "") throws {
     /* ICU refuses an empty pattern; JavaScript's source for one is (?:) */
     let source = source.isEmpty ? "(?:)" : source
     self.source = source
@@ -240,14 +240,14 @@ final class RegExp {
     RegExp.cache[key] = (regex, names)
   }
   /// A regex literal of the engine's own, which always parses.
-  convenience init(lit source: String, _ flags: String = "") {
+  package convenience init(lit source: String, _ flags: String = "") {
     try! self.init(source, flags)
   }
   private static var cache: [String: (NSRegularExpression, [String: Int])] = [:]
 
-  func with(flags: String) -> RegExp { try! RegExp(source, flags) }
+  package func with(flags: String) -> RegExp { try! RegExp(source, flags) }
 
-  func exec(_ s: String) -> RegExpMatch? {
+  package func exec(_ s: String) -> RegExpMatch? {
     let usesLast = global || sticky
     let from = usesLast ? lastIndex : 0
     if from > s.length { if usesLast { lastIndex = 0 }; return nil }
@@ -255,10 +255,10 @@ final class RegExp {
     if usesLast { lastIndex = m?.end ?? 0 }
     return m
   }
-  func test(_ s: String) -> Bool { exec(s) != nil }
+  package func test(_ s: String) -> Bool { exec(s) != nil }
 
   /// lastIndex left alone.
-  func firstMatch(_ s: String, from: Int) -> RegExpMatch? {
+  package func firstMatch(_ s: String, from: Int) -> RegExpMatch? {
     let n = s.length
     guard from <= n else { return nil }
     guard let r = regex.firstMatch(in: s, options: [.withoutAnchoringBounds], range: NSRange(location: from, length: n - from)) else { return nil }
@@ -268,7 +268,7 @@ final class RegExp {
   private typealias NSFirstMatch = @convention(c) (AnyObject, Selector, NSString, UInt, NSRange) -> Unmanaged<NSTextCheckingResult>?
   private static let firstMatchSelector = #selector(NSRegularExpression.firstMatch(in:options:range:))
   /// firstMatch on a string that changes between searches (the editor's own), never copied; the match's input is "".
-  func firstMatch(in ns: NSString, from: Int) -> RegExpMatch? {
+  package func firstMatch(in ns: NSString, from: Int) -> RegExpMatch? {
     let n = ns.length
     guard from <= n else { return nil }
     let call = unsafeBitCast(regex.method(for: RegExp.firstMatchSelector), to: NSFirstMatch.self)
@@ -281,7 +281,7 @@ final class RegExp {
     }
     return RegExpMatch(index: r.range.location, input: "", groups: groups, names: groupNames)
   }
-  func matchAt(_ s: String, _ at: Int) -> RegExpMatch? {
+  package func matchAt(_ s: String, _ at: Int) -> RegExpMatch? {
     let n = s.length
     guard at <= n else { return nil }
     guard let r = regex.firstMatch(in: s, options: [.anchored, .withoutAnchoringBounds], range: NSRange(location: at, length: n - at)) else { return nil }
@@ -297,7 +297,7 @@ final class RegExp {
     return RegExpMatch(index: r.range.location, input: s, groups: groups, names: groupNames)
   }
 
-  static func expand(_ replacement: String, _ m: RegExpMatch) -> String {
+  package static func expand(_ replacement: String, _ m: RegExpMatch) -> String {
     let r = replacement as NSString, n = r.length
     if r.range(of: "$").location == NSNotFound { return replacement }
     var out = "", i = 0
@@ -337,7 +337,7 @@ final class RegExp {
      reads) is the letter itself; \0 and a number past the groups are octal. A quantifier after \b, \B, ^ or $ is
      refused, as JavaScript refuses it: ICU takes one over the look-arounds they become here, and a lazy one (\b*?)
      never ends. */
-  static func icu(_ src: String, dotAll: Bool, multiline: Bool, unicode: Bool = false) -> (String, [String: Int], String?) {
+  package static func icu(_ src: String, dotAll: Bool, multiline: Bool, unicode: Bool = false) -> (String, [String: Int], String?) {
     let s = Array(src.utf16)
     var out = "", i = 0, inClass = false, group = 0
     var names: [String: Int] = [:]
@@ -481,7 +481,7 @@ private var nextTimer = 1
 
 /// The id is never 0, which clearTimeout ignores.
 @discardableResult
-func setTimeout(_ ms: Double, _ fn: @escaping () -> Void) -> Int {
+package func setTimeout(_ ms: Double, _ fn: @escaping () -> Void) -> Int {
   let id = nextTimer
   nextTimer += 1
   nonisolated(unsafe) let fn = fn
@@ -497,7 +497,7 @@ func setTimeout(_ ms: Double, _ fn: @escaping () -> Void) -> Int {
   return id
 }
 
-func clearTimeout(_ id: Int?) {
+package func clearTimeout(_ id: Int?) {
   guard let id, id != 0 else { return }
   timers.removeValue(forKey: id)?.invalidate()
 }

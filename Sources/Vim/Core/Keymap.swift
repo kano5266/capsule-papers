@@ -3,7 +3,7 @@
 import Foundation
 
 extension Vim {
-  func setUpKeymap() {
+  package func setUpKeymap() {
     defaultKeymap = [
       KeyCommand(keys: "<Left>", type: "keyToKey", toKeys: "h"),
       KeyCommand(keys: "<Right>", type: "keyToKey", toKeys: "l"),

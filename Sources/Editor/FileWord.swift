@@ -6,35 +6,35 @@
 import AppKit
 
 @MainActor
-final class FileWord {
-  enum Answer: Equatable { case saved, updated, trashedMine, trashedTheirs }
+package final class FileWord {
+  package enum Answer: Equatable { case saved, updated, trashedMine, trashedTheirs }
 
   private weak var footer: Footer?
   private let bar: VimBar
   /// For an editor saved by hand alone.
-  var showsEdited = false { didSet { show() } }
-  var edited = false { didSet { if edited != oldValue { show() } } }
-  var vim = true { didSet { if vim != oldValue { show() } } }
+  package var showsEdited = false { didSet { show() } }
+  package var edited = false { didSet { if edited != oldValue { show() } } }
+  package var vim = true { didSet { if vim != oldValue { show() } } }
   /// What the app has to say of its own (a text that does not parse).
-  var other: (word: String, color: NSColor)? { didSet { if other?.word != oldValue?.word || other?.color != oldValue?.color { show() } } }
-  var retry: (() -> Void)?
+  package var other: (word: String, color: NSColor)? { didSet { if other?.word != oldValue?.word || other?.color != oldValue?.color { show() } } }
+  package var retry: (() -> Void)?
   /// For an app that hides its footer without vim, to bring it up for a word.
-  var onShow: (() -> Void)?
+  package var onShow: (() -> Void)?
 
   /// In the person's words, until a save works.
-  private(set) var failure: String?
-  private(set) var answer: Answer?
+  package private(set) var failure: String?
+  package private(set) var answer: Answer?
   private var saving = false, pending = 0
   private var keys: Any?
-  private(set) var word = ""
+  package private(set) var word = ""
 
-  init(footer: Footer) {
+  package init(footer: Footer) {
     self.footer = footer
     bar = footer.bar
     footer.onWordClick = { [weak self] in if self?.failure != nil { self?.retry?() } }
   }
 
-  func began(byHand: Bool) {
+  package func began(byHand: Bool) {
     pending += 1
     let mine = pending
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
@@ -43,7 +43,7 @@ final class FileWord {
     }
   }
   /// `failure` in the person's words, nil when the save worked.
-  func done(byHand: Bool, failure: String?) {
+  package func done(byHand: Bool, failure: String?) {
     pending += 1; saving = false
     let again = failure == nil ? answer == .saved && byHand : self.failure != nil && byHand
     self.failure = failure
@@ -52,13 +52,13 @@ final class FileWord {
     if again { footer?.blinkWord() }
   }
   /// The file read again as it changed elsewhere, nothing typed here unsaved.
-  func updated() { answer = .updated; show() }
+  package func updated() { answer = .updated; show() }
   /// `mine`: the version not kept is the edits typed here.
-  func trashed(mine: Bool) { failure = nil; answer = mine ? .trashedMine : .trashedTheirs; show() }
-  func blink() { footer?.blinkWord() }
+  package func trashed(mine: Bool) { failure = nil; answer = mine ? .trashedMine : .trashedTheirs; show() }
+  package func blink() { footer?.blinkWord() }
 
   /// false when the Trash would not take it.
-  nonisolated static func toTrash(_ text: String, named name: String) -> Bool {
+  package nonisolated static func toTrash(_ text: String, named name: String) -> Bool {
     let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: dir) }
     do {

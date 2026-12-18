@@ -1,41 +1,46 @@
 import SwiftUI
 
 extension EnvironmentValues {
-  @Entry var buttonSize = ButtonSize()
+  @Entry package var buttonSize = ButtonSize()
 }
 
-struct ButtonSize: Equatable {
-  var size: CGFloat = Frame.button
-  var symbol: CGFloat? = nil   // nil, the button's own
-  var weight: Font.Weight = .regular
+package struct ButtonSize: Equatable {
+  package var size: CGFloat = Frame.button
+  package var symbol: CGFloat? = nil   // nil, the button's own
+  package var weight: Font.Weight = .regular
   /* at the window's own level, the Mac's 36 with symbols of 15, as in Finder's toolbar */
-  static let window = ButtonSize(size: 36, symbol: 15)
+  package static let window = ButtonSize(size: 36, symbol: 15)
+  package init(size: CGFloat = Frame.button, symbol: CGFloat? = nil, weight: Font.Weight = .regular) {
+    self.size = size
+    self.symbol = symbol
+    self.weight = weight
+  }
 }
 
 /* a plain button on glass of our drawing, not Apple's glass button, which takes no tint of an app's glass and cannot be
    joined to other glass and morph with it */
-struct CardButton: View {
-  var symbol: String? = nil
-  var title: LocalizedStringResource? = nil
-  var trailing: String? = nil   // a symbol after the title
-  let help: LocalizedStringResource
-  var name: LocalizedStringResource? = nil
-  var tint: Color? = nil
+package struct CardButton: View {
+  package var symbol: String? = nil
+  package var title: LocalizedStringResource? = nil
+  package var trailing: String? = nil   // a symbol after the title
+  package let help: LocalizedStringResource
+  package var name: LocalizedStringResource? = nil
+  package var tint: Color? = nil
   /// A field's own part (its close, its clear): the symbol and the hover's disc smaller, the button's room kept.
-  var inField = false
+  package var inField = false
   /// .small for a button set in a line of words: Frame.smallButton tall, not the place's button size;.caption beside a
   /// floating card's caption, its height, inset and type
-  var size = Size.standard
-  enum Size { case standard, small, caption }
-  var lit = false
-  var mark = false   // a filled mark (a field's clear), which the hover's disc would ring: the mark darker instead
+  package var size = Size.standard
+  package enum Size { case standard, small, caption }
+  package var lit = false
+  package var mark = false   // a filled mark (a field's clear), which the hover's disc would ring: the mark darker instead
   @State private var over = false
   @AppSetting(\.cardGlass, "CardButton") private var glass
   @AppSetting(\.onGlass, "CardButton") private var chosen
   @Environment(\.buttonSize) private var buttonSize
   @Environment(\.appearsActive) private var active
-  let action: () -> Void
-  var body: some View {
+  package let action: () -> Void
+  package var body: some View {
     Button(action: action) {
       /* white while lit, as the system's prominent glass draws it; in a window not in use the glass's tint drops */
       Group {
@@ -81,7 +86,20 @@ struct CardButton: View {
   }
   private var label: some View {
     Label(name.map { String(localized: $0) } ?? String(localized: help).replacingOccurrences(of: #"\s*\(.*\)$"#, with: "", options: .regularExpression), systemImage: symbol ?? "circle")
-      .labelStyle(.iconOnly).modifier(SymbolSize(size: buttonSize.symbol, weight: buttonSize.weight, small: inField)).frame(width: height - 8, height: height - 8)
+      .labelStyle(.iconOnly).modifier(SymbolSize(size: size == .caption ? Frame.captionSymbol : buttonSize.symbol, weight: size == .caption ? .semibold : buttonSize.weight, small: inField)).frame(width: height - 8, height: height - 8)
+  }
+  package init(symbol: String? = nil, title: LocalizedStringResource? = nil, trailing: String? = nil, help: LocalizedStringResource, name: LocalizedStringResource? = nil, tint: Color? = nil, inField: Bool = false, size: Size = Size.standard, lit: Bool = false, mark: Bool = false, action: @escaping () -> Void) {
+    self.symbol = symbol
+    self.title = title
+    self.trailing = trailing
+    self.help = help
+    self.name = name
+    self.tint = tint
+    self.inField = inField
+    self.size = size
+    self.lit = lit
+    self.mark = mark
+    self.action = action
   }
 }
 
@@ -89,10 +107,10 @@ struct CardButton: View {
    the tint of a glass it is given and cannot be joined to other glass and keep its clicks (GlassDrop). The glass is a
    capsule, a circle at 36 by 36: a circle's glass did not morph with a field's capsule. The label is padded as Apple's
    glass button pads it, so a label sized for that button keeps its size */
-enum CardButtonShape { case round, words }
+package enum CardButtonShape { case round, words }
 extension View {
   /// `.words` for a label of words, a capsule padded 12 at its sides; `glass` in place of the app's.
-  func cardButtonLook(_ shape: CardButtonShape = .round, lit: Bool = false, glass: FrameGlass? = nil) -> some View {
+  package func cardButtonLook(_ shape: CardButtonShape = .round, lit: Bool = false, glass: FrameGlass? = nil) -> some View {
     modifier(GlassButtonLook(round: shape == .round, lit: lit, small: false, pad: true, glass: glass, fills: true))
   }
 }
@@ -109,9 +127,9 @@ private struct GlassButtonLook: ViewModifier {
     let base = glass ?? appGlass ?? .regular
     content
       .buttonStyle(CardFill(over: over, diameter: small ? 22 : nil, fills: fills, pad: pad ? EdgeInsets(top: 4, leading: round ? 4 : 12, bottom: 4, trailing: round ? 4 : 12) : EdgeInsets()))
+      .opacity(enabled ? 1 : Frame.disabledLabel)
       .onHover { over = $0 }
       .rimmedGlass((lit ? chosen ?? .regular.tint(colour.tone) : base).interactive(), in: Capsule())
-      .opacity(enabled ? 1 : 0.45)
   }
 }
 
@@ -133,17 +151,25 @@ private struct CardFill: ButtonStyle {
 
 /* a part of a group's one glass (a step's arrows, a half of Before | Now); `hovers` false where the pointer itself does
    the work */
-struct CardPart<Label: View>: View {
-  var lit = false
-  var litFill: Color = .accentColor
-  var hovers = true
-  let help: LocalizedStringResource
-  let action: () -> Void
-  @ViewBuilder let label: () -> Label
+package struct CardPart<Label: View>: View {
+  package var lit = false
+  package var litFill: Color = .accentColor
+  package var hovers = true
+  package let help: LocalizedStringResource
+  package let action: () -> Void
+  @ViewBuilder package let label: () -> Label
   @State private var over = false
   @Environment(\.appearsActive) private var active   /* faded in a window not in front, as the system's buttons */
-  var body: some View {
+  package var body: some View {
     Button(action: action) { label().foregroundStyle(active ? (lit ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.primary)) : AnyShapeStyle(.tertiary)).contentShape(Capsule()) }
       .buttonStyle(CardFill(over: over && hovers, inset: 0, lit: lit && active ? litFill : nil)).onHover { over = $0 }.help(Text(help))
+  }
+  package init(lit: Bool = false, litFill: Color = .accentColor, hovers: Bool = true, help: LocalizedStringResource, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+    self.lit = lit
+    self.litFill = litFill
+    self.hovers = hovers
+    self.help = help
+    self.action = action
+    self.label = label
   }
 }

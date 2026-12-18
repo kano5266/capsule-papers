@@ -23,9 +23,15 @@ public struct Material {
   public var ask: Ask
 
   public static func given(_ text: String) -> [Material] {
-    if case .bibtex(let t)? = Lookup.Input.parse(text).first { return bibtex(t) }
-    return text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-      .map { Material(statements: [.line($0)], ask: .find) }
+    BibTeX.pieces(text).flatMap { p -> [Material] in
+      switch p {
+      case .entry(let t): return bibtex(t)
+      case .outside(let t):
+        return t.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+          .filter { $0.rangeOfCharacter(from: .alphanumerics) != nil }
+          .map { Material(statements: [.line($0)], ask: .find) }
+      }
+    }
   }
 
   /* no PDF sought for many at once */

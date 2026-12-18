@@ -3,11 +3,11 @@ import SwiftUI
 
 /* Keep Mine is the default, as what was typed is what is at risk; `blink`: a save asked under it is not made, the card
    cut away and back */
-struct ConflictMessage: View {
-  let revert: () -> Void
-  let keep: () -> Void
-  var blink = false
-  var body: some View {
+package struct ConflictMessage: View {
+  package let revert: () -> Void
+  package let keep: () -> Void
+  package var blink = false
+  package var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 7) {
         Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color(nsColor: TextMark.rose))
@@ -33,5 +33,10 @@ struct ConflictMessage: View {
     .padding(.horizontal, 12).padding(.vertical, 10)
     .appGlass(in: RoundedRectangle(cornerRadius: 14))
     .opacity(blink ? 0 : 1)
+  }
+  package init(revert: @escaping () -> Void, keep: @escaping () -> Void, blink: Bool = false) {
+    self.revert = revert
+    self.keep = keep
+    self.blink = blink
   }
 }

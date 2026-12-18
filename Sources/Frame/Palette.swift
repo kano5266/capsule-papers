@@ -4,30 +4,35 @@
 import AppKit
 import SwiftUI
 
-@MainActor final class Palette: NSObject, NSWindowDelegate {
-  static let shared = Palette()
+@MainActor package final class Palette: NSObject, NSWindowDelegate {
+  package static let shared = Palette()
   private let model = PaletteModel()
   private var panel: PalettePanel?
   private weak var parent: NSWindow?
   private var mouse: Any?
   private var closing = false
 
-  var isOpen: Bool { panel?.isVisible == true && !closing }
-  var placeholder: LocalizedStringResource = "Search commands" { didSet { model.placeholder = String(localized: placeholder) } }
+  package var isOpen: Bool { panel?.isVisible == true && !closing }
+  package var placeholder: LocalizedStringResource = "Search commands" { didSet { model.placeholder = String(localized: placeholder) } }
   /// How the palette looks and moves; each app gives its own (`.frame` in the Mac apps).
-  struct Look {
+  package struct Look {
     /// The chosen row's fill, asked at each drawing.
-    var chosenRow: () -> Color
+    package var chosenRow: () -> Color
     /// Coming (true) and going.
-    var motion: (Bool) -> Animation
-    var outSeconds: Double
+    package var motion: (Bool) -> Animation
+    package var outSeconds: Double
+    package init(chosenRow: @escaping () -> Color, motion: @escaping (Bool) -> Animation, outSeconds: Double) {
+      self.chosenRow = chosenRow
+      self.motion = motion
+      self.outSeconds = outSeconds
+    }
   }
-  var look = Look(chosenRow: { Color.accentColor.opacity(0.22) }, motion: { _ in .default }, outSeconds: 0.2)
+  package var look = Look(chosenRow: { Color.accentColor.opacity(0.22) }, motion: { _ in .default }, outSeconds: 0.2)
 
   /* ⌘P */
-  @objc func toggle(_ sender: Any?) { isOpen ? close(animated: true) : open() }
+  @objc package func toggle(_ sender: Any?) { isOpen ? close(animated: true) : open() }
 
-  func open() {
+  package func open() {
     /* with the app not active (a trial), its front titled window */
     let front = NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.styleMask.contains(.titled) }
     /* a talk has no palette, as the desk's has none */
@@ -57,7 +62,7 @@ import SwiftUI
   }
 
   /* Return closes at once, the command's result being the answer */
-  func close(animated: Bool) {
+  package func close(animated: Bool) {
     guard let p = panel, p.isVisible, !closing else { return }
     closing = true
     if animated {
@@ -100,30 +105,30 @@ import SwiftUI
                                                         cancel: { [weak self] in self?.close(animated: true) }))
     return p
   }
-  func windowDidResignKey(_ n: Notification) { close(animated: true) }
+  package func windowDidResignKey(_ n: Notification) { close(animated: true) }
 }
 
-final class PalettePanel: NSPanel {
-  override var canBecomeKey: Bool { true }
-  override func cancelOperation(_ sender: Any?) { Palette.shared.close(animated: true) }
+package final class PalettePanel: NSPanel {
+  package override var canBecomeKey: Bool { true }
+  package override func cancelOperation(_ sender: Any?) { Palette.shared.close(animated: true) }
 }
 
 /* ---------- what the palette shows ---------- */
 
-@MainActor final class PaletteModel: ObservableObject {
-  struct Match: Identifiable { let row: AppCommands.Row; let argument: String?; var id: String { row.id + (argument ?? "") } }
-  @Published var open = false
-  @Published var query = "" { didSet { if query != oldValue { chosen = 0; moved = false } } }
-  @Published var chosen = 0
-  @Published var moved = false
-  var placeholder = String(localized: "Search commands")
-  var rows: [AppCommands.Row] = []
-  var recent: [String] = []
+@MainActor package final class PaletteModel: ObservableObject {
+  package struct Match: Identifiable { package let row: AppCommands.Row; package let argument: String?; package var id: String { row.id + (argument ?? "") } }
+  @Published package var open = false
+  @Published package var query = "" { didSet { if query != oldValue { chosen = 0; moved = false } } }
+  @Published package var chosen = 0
+  @Published package var moved = false
+  package var placeholder = String(localized: "Search commands")
+  package var rows: [AppCommands.Row] = []
+  package var recent: [String] = []
 
-  var blank: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
+  package var blank: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
 
   /* the desk's rule */
-  var matches: [Match] {
+  package var matches: [Match] {
     let raw = query.trimmingCharacters(in: .whitespaces), t = raw.lowercased()
     if t.isEmpty {
       let shown = recent.compactMap { id in rows.first { $0.id == id } }.map { Match(row: $0, argument: nil) }
@@ -158,14 +163,14 @@ final class PalettePanel: NSPanel {
   }
 }
 
-struct PaletteView: View {
-  static let margin: CGFloat = 30   /* room round the glass for its shadow */
-  @ObservedObject var model: PaletteModel
-  let run: (PaletteModel.Match) -> Void
-  let cancel: () -> Void
+package struct PaletteView: View {
+  package static let margin: CGFloat = 30   /* room round the glass for its shadow */
+  @ObservedObject package var model: PaletteModel
+  package let run: (PaletteModel.Match) -> Void
+  package let cancel: () -> Void
   @FocusState private var focused: Bool
 
-  var body: some View {
+  package var body: some View {
     GlassGroup {
       if model.open { panel.glassTransition(.materialize) }
     }

@@ -46,7 +46,10 @@ struct ZoteroImportCard: View {
     case .reading:
       ProgressView().controlSize(.small)
     case .missing:
-      Text("No Zotero library was found in ~/Zotero.").foregroundStyle(.secondary)
+      VStack(spacing: 10) {
+        Text("No Zotero library was found in ~/Zotero.").foregroundStyle(.secondary)
+        Button("Choose Zotero Folder…") { chooseFolder() }
+      }
     case .choosing(let z):
       VStack(alignment: .leading, spacing: 8) {
         VStack(spacing: 0) {
@@ -110,9 +113,21 @@ struct ZoteroImportCard: View {
     HStack { Text(label); Spacer(); Text(n, format: .number).foregroundStyle(.secondary).monospacedDigit() }
   }
 
-  private func read() async {
+  /* Zotero's data folder elsewhere, or reached only once picked, as in a sandboxed Papers */
+  private func chooseFolder() {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.directoryURL = ZoteroLibrary.standard.deletingLastPathComponent()
+    panel.prompt = String(localized: "Choose")
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    stage = .reading
+    Task { await read(url) }
+  }
+
+  private func read(_ picked: URL? = nil) async {
     guard case .reading = stage else { return }
-    let folder = ZoteroLibrary.standard
+    let folder = picked ?? ZoteroLibrary.standard
     if let z = await Task.detached(operation: { try? ZoteroLibrary.read(folder) }).value {
       chosen = Set(z.sources.filter { $0.papers > 0 }.map(\.id))
       stage = .choosing(z)
