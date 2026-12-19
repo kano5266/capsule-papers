@@ -11,7 +11,7 @@ package struct ChatType {
     case system, serif, rounded
     package var id: String { rawValue }
     package var title: String { switch self { case .system: String(localized: "System"); case .serif: String(localized: "Serif"); case .rounded: String(localized: "Rounded") } }
-    package var design: Font.Design { switch self { case .system: .default; case .serif: .serif; case .rounded: .rounded } }
+    var design: Font.Design { switch self { case .system: .default; case .serif: .serif; case .rounded: .rounded } }
   }
 
   package let body: CGFloat, design: Font.Design
@@ -19,9 +19,9 @@ package struct ChatType {
     body = CGFloat(min(Self.sizes.upperBound, max(Self.sizes.lowerBound, size)))
     design = (Face(rawValue: face) ?? .system).design
   }
-  package func scaled(_ at13: CGFloat) -> CGFloat { (at13 * body / CGFloat(Self.standard) * 2).rounded() / 2 }
+  func scaled(_ at13: CGFloat) -> CGFloat { (at13 * body / CGFloat(Self.standard) * 2).rounded() / 2 }
   package func font(_ at13: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: scaled(at13), weight: weight, design: design) }
-  package func mono(_ at13: CGFloat) -> Font { .system(size: scaled(at13), design: .monospaced) }
+  func mono(_ at13: CGFloat) -> Font { .system(size: scaled(at13), design: .monospaced) }
 }
 
 package struct ChatTypeSettings: View {

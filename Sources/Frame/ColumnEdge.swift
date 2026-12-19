@@ -2,12 +2,12 @@ import SwiftUI
 
 package struct ColumnEdge: View {
   package enum Side { case leading, trailing }   // the column's side the gap is on
-  package let side: Side
-  package let width: CGFloat
-  package let least: CGFloat, most: CGFloat, standard: CGFloat
-  package let set: (CGFloat) -> Void
-  package var ended: () -> Void = {}
-  package var reset: () -> Void = {}
+  let side: Side
+  let width: CGFloat
+  let least: CGFloat, most: CGFloat, standard: CGFloat
+  let set: (CGFloat) -> Void
+  var ended: () -> Void = {}
+  var reset: () -> Void = {}
   @State private var lit: Bool
   @State private var from: CGFloat?
 

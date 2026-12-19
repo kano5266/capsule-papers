@@ -1,5 +1,6 @@
-/* a paper's PDF read in a tab, in Proof's reader (ReaderPanel, hosted). The tabs share one reader, which reads the
-   shown tab's PDF: a reader for each tab cost about 200 MB a paper */
+/* a paper's PDF read in a tab, in Proof's reader (ReaderPanel, hosted). A reader is kept for each tab shown lately, so
+   a tab shown again is a cut with nothing read or laid out again; past the count the least lately shown reader is
+   switched to the tab's PDF (Reader.switchFile) */
 import AppKit
 import Combine
 import SwiftUI
@@ -20,30 +21,48 @@ import PapersCore
   /* Safari's two layouts by name, Separate and Compact; Compact the default */
   nonisolated static let layoutKey = "tabLayout"
   static var compact: Bool { (UserDefaults.standard.string(forKey: layoutKey) ?? "compact") == "compact" }
+  /* the layout of panes on trial, in Separate only, set in a test copy's defaults */
+  nonisolated static let panesKey = "paneLayout"
+  static var panes: Bool { UserDefaults.standard.bool(forKey: panesKey) && !compact }
   @Published private(set) var tabs: [Tab] = []
   /* the window's left card (Shelf.sidebar), the reader's column following it; the reader's own opening told back */
-  var sidebarOut = true { didSet { if started, let p = panel, p.sidebarShown != sidebarOut { p.sidebarShown = sidebarOut } } }
+  var sidebarOut = true { didSet { if let k = showing, k.started, k.panel.sidebarShown != sidebarOut { k.panel.sidebarShown = sidebarOut } } }
   var onSidebar: ((Bool) -> Void)?
   @Published var shown: URL? {
     didSet {
       guard shown != oldValue else { return }
-      panel?.page.leaving = shown == nil
+      if shown == nil { panel?.page.leaving = true }
       keep(); follow()
     }
   }
   var current: Tab? { tabs.first { $0.id == shown } }
-  /* kept on the last paper while the library is shown, so going back to it reads nothing */
-  private(set) var panel: ReaderPanel?
+  /* Zotero's count (chrome/content/zotero/tabs.js, unloadUnusedTabs): 3 on a Mac with 8 GB or less, else 5, and a
+     reader whose tab has not been shown for 24 hours let go. A kept reader measured 50 to 75 MB */
+  static let kept: Int = {
+    return ProcessInfo.processInfo.physicalMemory <= 8 << 30 ? 3 : 5
+  }()
+  static let keptFor: TimeInterval = 24 * 3600
+  private final class Kept {
+    let panel: ReaderPanel
+    var reading: URL
+    var started = false
+    var shownAt = Date()
+    var chatSwitched: AnyCancellable?
+    init(_ panel: ReaderPanel, reading: URL) { self.panel = panel; self.reading = reading }
+  }
+  /* the last shown last */
+  private var pool: [Kept] = []
+  /* the shown tab's reader, kept on the last paper while the library is shown, so going back to it reads nothing */
+  private var showing: Kept?
+  var panel: ReaderPanel? { showing?.panel }
   /* the library the reader tells of a reference's paper and an author's (ReaderLibrary.swift) */
-  weak var shelf: Shelf? { didSet { if let p = panel { attachLibrary(p) } } }
+  weak var shelf: Shelf? { didSet { for k in pool { attachLibrary(k.panel) } } }
   private func attachLibrary(_ p: ReaderPanel) {
     guard let shelf, p.reader.library == nil else { return }
     let library = ReaderLibrary(shelf: shelf, reader: p.reader)
     p.reader.library = library
     if let d = p.reader.pdf.document { library.opened(d, url: p.reader.url) }
   }
-  private var reading: URL?
-  private var started = false
   /* Papers' sidebar card holds the reader's lists: followed from the reader's own slide, so the card slides with it */
   @Published private(set) var columnOut = false
   /* the strip brought down once its room is made and taken up before the room closes, each its own change: a delayed
@@ -51,56 +70,93 @@ import PapersCore
   @Published private(set) var stripIn = false
   private var column: AnyCancellable?
   private var asked: AnyCancellable?
-  private var chatSwitched: AnyCancellable?
+  /* the tab's own reader; else one whose tab is closed, a new one under the count, or the least lately shown */
   private func follow() {
     guard let t = current else { return }
     ReaderAsking.shared.key = t.key
-    if panel == nil { make(t) } else if reading != t.id { switchTo(t) }
+    letGoUnshown()
+    let k: Kept
+    if let held = pool.first(where: { $0.reading == t.id }) {
+      k = held
+      if k.started { cameBack(k, t) }
+    } else if let spare = pool.first(where: { k in !tabs.contains { $0.id == k.reading } }) ?? (pool.count < Self.kept ? nil : pool.first) {
+      k = spare; switchTo(k, t)
+    } else {
+      k = make(t)
+    }
+    pool.removeAll { $0 === k }; pool.append(k); k.shownAt = Date()
+    k.panel.page.leaving = false
+    if showing !== k { showing = k; hookUp(k) }
+    letGoClosed()
     DispatchQueue.main.async { [weak self] in self?.focus() }
   }
   /* the identifier keeps Papers' passes over the window off the reader (TableLook); started once its page is in the
      window, as Proof's window starts it */
-  private func make(_ t: Tab) {
+  private func make(_ t: Tab) -> Kept {
     let p = ReaderPanel(url: t.id, hosted: true)
+    p.model.headerless = Self.panes
+    let k = Kept(p, reading: t.id)
     p.page.identifier = Self.reader; p.lists.identifier = Self.reader
-    p.page.onWindow = { [weak self] in self?.start() }
+    p.page.onWindow = { [weak self, weak k] in if let k { self?.start(k) } }
     p.onSidebar = { [weak self] on in self?.onSidebar?(on) }
-    column = p.model.$reveal.map { $0 > 0.5 }.removeDuplicates().sink { [weak self] out in self?.columnOut = out }
     /* the reader's asking (ReaderAsk.swift) for the paper card's Chat: Ask turns the card to it; pictures kept on this Mac */
-    chatSwitched = ChatSwitch.shared.$on.sink { [weak p] on in MainActor.assumeIsolated { p?.reader.asks = on } }
+    k.chatSwitched = ChatSwitch.shared.$on.sink { [weak p] on in MainActor.assumeIsolated { p?.reader.asks = on } }
     p.model.keepPicture = ReaderAsking.keep
     p.model.ask = { ReaderAsking.shared.keys += 1; WindowActions.current?.openPage(.chat) }
+    attachLibrary(p)
+    return k
+  }
+  /* the window's hookups follow the reader shown */
+  private func hookUp(_ k: Kept) {
+    let p = k.panel
+    column = p.model.$reveal.map { $0 > 0.5 }.removeDuplicates().sink { [weak self] out in self?.columnOut = out }
     asked = p.model.$selected.sink { ReaderAsking.shared.context = $0 }
     ReaderAsking.shared.letGo = { [weak p] in p?.model.letGoSelection() }
-    panel = p; reading = t.id; started = false
-    attachLibrary(p)
   }
-  private func start() {
-    guard !started, let p = panel else { return }
-    started = true
+  private func start(_ k: Kept) {
+    guard !k.started else { return }
+    k.started = true
+    let p = k.panel
     p.look()
     p.reader.start()
     if p.sidebarShown != sidebarOut { p.sidebarShown = sidebarOut }
-    if let t = current, !t.query.isEmpty { search(p, t.query) }
-    if let t = current { light(p, t) }
-    DispatchQueue.main.async { [weak self] in self?.panel?.look(); self?.focus() }   /* again once laid out at its size */
+    if let t = tabs.first(where: { $0.id == k.reading }) { carry(p, t) }
+    DispatchQueue.main.async { [weak self, weak p] in p?.look(); self?.focus() }   /* again once laid out at its size */
   }
-  private func switchTo(_ t: Tab) {
-    guard let p = panel else { return }
-    if let left = tabs.first(where: { $0.id == reading }) {
+  private func cameBack(_ k: Kept, _ t: Tab) {
+    if k.panel.sidebarShown != sidebarOut { k.panel.sidebarShown = sidebarOut }
+    carry(k.panel, t)
+  }
+  private func switchTo(_ k: Kept, _ t: Tab) {
+    let p = k.panel
+    if let left = tabs.first(where: { $0.id == k.reading }) {
       left.pane = p.model.pane; left.query = p.model.searching ? p.model.query : ""
     }
     if p.model.searching { p.endSearch() }
     p.model.letGoSelection()   /* what went with the last paper's Chat stays with it no more */
     p.reader.switchFile(to: t.id)
-    reading = t.id
+    k.reading = t.id
     let pane = t.pane.flatMap { $0 == .results ? nil : $0 } ?? Pane.remembered
     p.reader.contents.show(pane); p.model.pane = pane
     if p.sidebarShown != sidebarOut { p.sidebarShown = sidebarOut }
-    if !t.query.isEmpty { search(p, t.query) }
+    carry(p, t)
+  }
+  /* the words to find and the citation to light that came with the tab, each run once */
+  private func carry(_ p: ReaderPanel, _ t: Tab) {
+    if !t.query.isEmpty { search(p, t.query); t.query = "" }
     light(p, t)
   }
   private func search(_ p: ReaderPanel, _ q: String) { p.askSearch(); p.model.query = q; p.typed(q) }
+  private func letGo(_ k: Kept) {
+    k.panel.close(); k.chatSwitched = nil
+    pool.removeAll { $0 === k }
+    if showing === k { showing = nil; column = nil; asked = nil; columnOut = false }
+  }
+  private func letGoClosed() { for k in pool where k !== showing && !tabs.contains(where: { $0.id == k.reading }) { letGo(k) } }
+  private func letGoUnshown() {
+    let now = Date()
+    for k in pool where now.timeIntervalSince(k.shownAt) > Self.keptFor && !(k === showing && shown != nil) { letGo(k) }
+  }
   /* a turn later: the reader puts back the file's remembered place in the turn after reading it */
   private func light(_ p: ReaderPanel, _ t: Tab) {
     guard let c = t.cite else { return }
@@ -108,9 +164,10 @@ import PapersCore
     DispatchQueue.main.async { [weak p] in p?.reader.showCite(c) }
   }
   /* else the papers' table, hidden under the page, keeps the keys */
-  private func focus() { if started, current != nil { panel?.reader.backToPage() } }
+  private func focus() { if let k = showing, k.started, current != nil { k.panel.reader.backToPage() } }
   private let root: URL
   private var keys: Any?
+  private var unshownWatch: Timer?
 
   init(root: URL) {
     self.root = root
@@ -118,6 +175,8 @@ import PapersCore
     follow()
     stripIn = !tabs.isEmpty
     keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in self?.key(e) == true ? nil : e }
+    unshownWatch = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.letGoUnshown() } }
+    unshownWatch?.tolerance = 600
   }
 
 
@@ -125,15 +184,14 @@ import PapersCore
      start), or at once when it is the paper the reader holds already */
   func open(_ url: URL, key: String, at: Int? = nil, find: String? = nil, cite: ChatCite? = nil) {
     let u = url.standardizedFileURL
-    let holding = started && reading == u
+    switchMotion = (Frame.slideSeconds, true)
     withAnimation(Frame.slide) {
       if !tabs.contains(where: { $0.id == u }) { tabs.insert(Tab(id: u, key: key), at: min(at ?? tabs.count, tabs.count)) }
       if let find { tabs.first { $0.id == u }?.query = find }
       if let cite { tabs.first { $0.id == u }?.cite = cite }
       shown = u
     }
-    if let find, holding, let p = panel { search(p, find) }
-    if holding, let p = panel, let t = current { light(p, t) }
+    if let k = showing, k.started, k.reading == u, let t = current { carry(k.panel, t) }   /* the tab shown already */
     keep()
     bringStrip()
   }
@@ -162,7 +220,7 @@ import PapersCore
       tabs.remove(at: i)
       if shown == url { shown = tabs.isEmpty ? nil : tabs[min(i, tabs.count - 1)].id }
     }
-    if tabs.isEmpty { letGo() }
+    if tabs.isEmpty { letGoAll() } else { letGoClosed() }
     keep()
   }
   /* for Reopen Closed Tab (⇧⌘T, Safari's) */
@@ -179,10 +237,11 @@ import PapersCore
     tabs = tabs.moving(ids, before: before) { $0.id }
     keep()
   }
-  private func letGo() { panel?.close(); panel = nil; reading = nil; started = false; column = nil; columnOut = false }
+  private func letGoAll() { for k in pool { letGo(k) } }
 
   func closeAll() {
-    letGo()
+    letGoAll()
+    unshownWatch?.invalidate(); unshownWatch = nil
     if let k = keys { NSEvent.removeMonitor(k); keys = nil }
   }
 
@@ -192,7 +251,9 @@ import PapersCore
     show(ids[(i + by + ids.count) % ids.count])
   }
 
-  func show(_ id: URL?) { withAnimation(TabChip.choose) { shown = id } }
+  func show(_ id: URL?) { switchMotion = (TabChip.chooseSeconds, false); withAnimation(TabChip.choose) { shown = id } }
+  /* how the last change of tab moved: a paper opened slides (Frame.slide), a tab chosen is quicker (TabChip.choose) */
+  private(set) var switchMotion: (seconds: Double, smooth: Bool) = (TabChip.chooseSeconds, false)
 
   /* the tabs' keys in Papers' window, as Safari's */
   private func key(_ e: NSEvent) -> Bool {
@@ -237,6 +298,17 @@ struct ReaderStrip: View {
   /* the strip goes up just ahead of the room's close: waiting for it to be gone, the close looked late */
   static let lag = 0.24, closeLag = 0.08, motion = Animation.smooth(duration: 0.25)
   @Environment(Shelf.self) var shelf
+  @Environment(\.appColour) private var colour
+  /* the paper's tags, those pinned first in the sidebar's order, the rest by name */
+  private func tagged(_ key: String) -> [TabPeek.Tag] {
+    guard let tags = shelf.paper(key)?.tags else { return [] }
+    let places = shelf.info.pinnedPlaces
+    let rank = { (t: String) in places.firstIndex(of: t) ?? places.count }
+    return tags.map { TabPeek.Tag(name: $0, color: shelf.info.color(of: $0)) }
+      .sorted { rank($0.name) != rank($1.name) ? rank($0.name) < rank($1.name) : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+  /* only Clear colours a tab */
+  private func tint(_ key: String) -> TagTint? { colour == .clear ? TabPeek.colour(of: tagged(key)).map(TagTint.of) : nil }
   @State private var hovered: URL?
   @StateObject private var drag = TabDrag<URL>()
   @State private var hold = TabHold()
@@ -266,7 +338,7 @@ struct ReaderStrip: View {
           let title = shelf.paper(t.key)?.title ?? t.id.deletingPathExtension().lastPathComponent
           TabChip(title: title, on: t.id == tabs.shown,
                   over: t.id == hovered && t.id != tabs.shown, ruled: quiet(t.id) && (i == 0 ? tabs.shown != nil && !overLibrary : quiet(before)),
-                  height: Self.tab, close: { hold.closing(); tabs.close(t.id) })
+                  height: Self.tab, tint: tint(t.key), close: { hold.closing(); tabs.close(t.id) })
             .onTapGesture { TabPeek.shared.hide(); tabs.show(t.id) }
             .tabDragged(t.id, at: i, of: tabs.tabs.count, title: title, on: t.id == tabs.shown, over: t.id == hovered && t.id != tabs.shown, drag: drag) { _, _ in
               drag.settle(tabs.tabs.map(\.id)) { tabs.move($0, before: $1) }
@@ -283,7 +355,7 @@ struct ReaderStrip: View {
             .onHover { inside in
               guard !(inside && drag.dragging) else { return }
               withAnimation(.easeOut(duration: 0.1)) { if inside { hovered = t.id } else if hovered == t.id { hovered = nil } }
-              if inside, t.id != tabs.shown { TabPeek.shared.rest(on: t.id, title: title, byline: byline(t.key), dark: tabs.panel?.reader.inverted ?? false) }
+              if inside, t.id != tabs.shown { TabPeek.shared.rest(on: t.id, title: title, byline: byline(t.key), tags: tagged(t.key), dark: tabs.panel?.reader.inverted ?? false) }
               else if !inside { TabPeek.shared.left(t.id) }
             }
         }
@@ -296,9 +368,14 @@ struct ReaderStrip: View {
     }
     .padding(Frame.stripRim)
     .tabTrackGround()
+    .onChange(of: tabs.shown, initial: true) { chosenTone() }
+    .onChange(of: colour) { chosenTone() }
     /* what changes while it is away above the window changes at once, so it comes down settled */
     .transaction { if !tabs.stripIn { $0.animation = nil } }
   }
+
+  /* in Clear the accent is the shown paper's tag colour */
+  private func chosenTone() { ClearAccent.shared.move(to: tabs.current.flatMap { tint($0.key) }?.mark) }
 
   private func byline(_ key: String) -> String { shelf.paper(key).map(Reference.byline) ?? "" }
 

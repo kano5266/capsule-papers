@@ -17,20 +17,20 @@ import SwiftUI
   /// How the palette looks and moves; each app gives its own (`.frame` in the Mac apps).
   package struct Look {
     /// The chosen row's fill, asked at each drawing.
-    package var chosenRow: () -> Color
+    var chosenRow: () -> Color
     /// Coming (true) and going.
-    package var motion: (Bool) -> Animation
-    package var outSeconds: Double
-    package init(chosenRow: @escaping () -> Color, motion: @escaping (Bool) -> Animation, outSeconds: Double) {
+    var motion: (Bool) -> Animation
+    var outSeconds: Double
+    init(chosenRow: @escaping () -> Color, motion: @escaping (Bool) -> Animation, outSeconds: Double) {
       self.chosenRow = chosenRow
       self.motion = motion
       self.outSeconds = outSeconds
     }
   }
-  package var look = Look(chosenRow: { Color.accentColor.opacity(0.22) }, motion: { _ in .default }, outSeconds: 0.2)
+  var look = Look(chosenRow: { Color.accentColor.opacity(0.22) }, motion: { _ in .default }, outSeconds: 0.2)
 
   /* ⌘P */
-  @objc package func toggle(_ sender: Any?) { isOpen ? close(animated: true) : open() }
+  @objc func toggle(_ sender: Any?) { isOpen ? close(animated: true) : open() }
 
   package func open() {
     /* with the app not active (a trial), its front titled window */
@@ -115,20 +115,20 @@ package final class PalettePanel: NSPanel {
 
 /* ---------- what the palette shows ---------- */
 
-@MainActor package final class PaletteModel: ObservableObject {
+@MainActor final class PaletteModel: ObservableObject {
   package struct Match: Identifiable { package let row: AppCommands.Row; package let argument: String?; package var id: String { row.id + (argument ?? "") } }
-  @Published package var open = false
-  @Published package var query = "" { didSet { if query != oldValue { chosen = 0; moved = false } } }
-  @Published package var chosen = 0
-  @Published package var moved = false
-  package var placeholder = String(localized: "Search commands")
-  package var rows: [AppCommands.Row] = []
-  package var recent: [String] = []
+  @Published var open = false
+  @Published var query = "" { didSet { if query != oldValue { chosen = 0; moved = false } } }
+  @Published var chosen = 0
+  @Published var moved = false
+  var placeholder = String(localized: "Search commands")
+  var rows: [AppCommands.Row] = []
+  var recent: [String] = []
 
-  package var blank: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
+  var blank: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
 
   /* the desk's rule */
-  package var matches: [Match] {
+  var matches: [Match] {
     let raw = query.trimmingCharacters(in: .whitespaces), t = raw.lowercased()
     if t.isEmpty {
       let shown = recent.compactMap { id in rows.first { $0.id == id } }.map { Match(row: $0, argument: nil) }
@@ -164,10 +164,10 @@ package final class PalettePanel: NSPanel {
 }
 
 package struct PaletteView: View {
-  package static let margin: CGFloat = 30   /* room round the glass for its shadow */
-  @ObservedObject package var model: PaletteModel
-  package let run: (PaletteModel.Match) -> Void
-  package let cancel: () -> Void
+  static let margin: CGFloat = 30   /* room round the glass for its shadow */
+  @ObservedObject var model: PaletteModel
+  let run: (PaletteModel.Match) -> Void
+  let cancel: () -> Void
   @FocusState private var focused: Bool
 
   package var body: some View {

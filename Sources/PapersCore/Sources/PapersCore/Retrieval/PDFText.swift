@@ -2,11 +2,12 @@
 import Foundation
 import PDFKit
 import CoreText
+import CommonPDF
 
 extension Evidence {
 
   public init(pdf data: Data) {
-    guard let doc = PDFDocument(data: data) else { self.init(); return }
+    guard let doc = SpaceWidths.document(data: data) else { self.init(); return }
     var text = ""
     for i in 0..<min(doc.pageCount, 2) { text += (doc.page(at: i)?.string ?? "") + "\n" }
     /* arXiv's stamp in the margin ("arXiv:2309.16598v3 [stat.ML] 28 Feb 2024") before any DOI, which may be one cited */

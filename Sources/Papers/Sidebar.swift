@@ -6,7 +6,6 @@ import PapersCore
 
 struct Sidebar: View {
   @Environment(Shelf.self) var shelf
-  @EnvironmentObject var actions: WindowActions
   @Binding var place: Place
   let pick: Pick
   @Binding var filter: Set<String>
@@ -15,11 +14,8 @@ struct Sidebar: View {
   @State private var overTrash = false   /* papers dragged over the Trash */
   @State private var closed: Set<String> = []
 
-  /* Retracted only while the library holds a paper retracted, as Not Papers while it holds a stray */
-  private var before: [(place: Place, symbol: String)] {
-    [(.all, "books.vertical"), (.recent, "clock"), (.starred, "star"), (.noPDF, "doc.badge.ellipsis")]
-      + ((shelf.catalog.listCounts[.retracted] ?? 0) == 0 ? [] : [(.retracted, "exclamationmark.octagon")]) + [(.untagged, "tag.slash")]
-  }
+  private let before: [(place: Place, symbol: String)] =
+    [(.all, "books.vertical"), (.recent, "clock"), (.starred, "star"), (.noPDF, "doc.badge.ellipsis"), (.untagged, "tag.slash")]
   private var after: [(place: Place, symbol: String)] {
     [(.people, "person.2")] + (shelf.strays.isEmpty ? [] : [(.strays, "folder.badge.questionmark")]) + [(.trash, shelf.trashed.isEmpty ? "trash" : "trash.fill")]
   }
@@ -32,13 +28,15 @@ struct Sidebar: View {
     let info = shelf.info
     LibrarySidebar(chosen: shown, choose: choose, before: before.map(\.place), after: after.map(\.place), place: { .tag($0) },
                    open: place.tag.map { ($0, place.title) }, tags: tags, folded: $closed, filter: $filter, inView: inView,
-                   items: [TagMenuItem("Phrases…") { phrasing = $0 }],
+                   items: [TagMenuItem("Phrases…") { phrasing = $0 }], section: { AnyView(BibliographyMenu(tag: $0)) },
                    drop: { t, over in AnyView(PaperDrop(shelf: shelf, trash: false, over: over) { shelf.addTag(t, to: $0) }) },
-                   chip: { t, chip in AnyView(chipDress(t, chip)) }) {
+                   chip: { t, chip in AnyView(chipDress(t, chip)) }, drag: TagDrag.provider) {
       /* 6.5: on the line of the papers table's column names, measured; both follow the cards' 44-point header */
       Text(info.shownName).sidebarHeading().padding(.top, 6.5)
     } before: {
-      ForEach(before, id: \.place) { l in row(l.place, l.symbol) }
+      ForEach(before, id: \.place) { l in
+        row(l.place, l.symbol).contextMenu { if l.place == .all { BibliographyMenu(tag: nil) } }
+      }
     } after: {
       ForEach(after, id: \.place) { l in row(l.place, l.symbol) }
     }
@@ -60,12 +58,13 @@ struct Sidebar: View {
                        },
                        remove: { t in filter = filter.filter { !TagName.within($0, t) }; shelf.removeTag(t) },
                        removing: { t in inflected("It will be removed from ^[\(shelf.count(t)) paper](inflect: true).") },
-                       none: "No papers shown", newTag: { actions.newTag() })
+                       none: "No papers shown", newTag: { shelf.newTag($0) },
+                       naming: Binding(get: { shelf.namingTag }, set: { shelf.namingTag = $0 }))
   }
 
   private func row(_ p: Place, _ symbol: String) -> some View {
     let count = p == .trash ? shelf.trashed.count : p == .strays ? shelf.strays.count : p == .people ? shelf.people.count : shelf.catalog.listCounts[p] ?? 0
-    return SidebarRow(symbol: symbol, title: p.title, count: count, chosen: shown == p, mark: p == .strays ? .orange : p == .retracted ? .red : nil, markDims: p != .strays && p != .retracted) { choose(p) }
+    return SidebarRow(symbol: symbol, title: p.title, count: count, chosen: shown == p, mark: p == .strays ? .orange : nil, markDims: p != .strays) { choose(p) }
     /* papers dragged to the Trash, as the Finder's */
     .overlay {
       if p == .trash {
@@ -84,9 +83,10 @@ struct Sidebar: View {
   /* Foundation's inflection costs about a millisecond a string: each count's words made once, not at every redraw */
   private static var helps: [String: String] = [:]
   private func chipHelp(_ t: String) -> String {
-    let n = shelf.count(t), key = "\(n)"
+    let n = shelf.count(t), path = shelf.bibliographies.kept(for: t)?.path
+    let key = "\(n)|\(path ?? "")"
     if let h = Self.helps[key] { return h }
-    let h = inflected("^[\(n) paper](inflect: true)")
+    let h = path.map { inflected("^[\(n) paper](inflect: true); its bibliography is kept in \($0)") } ?? inflected("^[\(n) paper](inflect: true)")
     Self.helps[key] = h
     return h
   }

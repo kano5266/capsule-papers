@@ -29,7 +29,7 @@ struct AddSheet: View {
         .padding(6).cardField(lines: true)
         .overlay(alignment: .topLeading) {
           if text.isEmpty {
-            Text(verbatim: "10.24963/ijcai.2020/395\n2309.16598\nActionable Recourse in Linear Classification")   /* examples, never translated */
+            Text(verbatim: "10.24963/ijcai.2020/395\n2309.16598\nActionable Recourse in Linear Classification")   /* examples, never translated; no "For example:" line, the user's choice */
               .font(.callout.monospaced()).foregroundStyle(.tertiary).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false)
           }
         }

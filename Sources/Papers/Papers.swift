@@ -9,15 +9,18 @@ import PapersCore
   @NSApplicationDelegateAdaptor private var delegate: Delegate
   /* the commands registered before SwiftUI makes the menus from them, which it does before the delegate hears of the launch */
   init() {
+    AppColour.offeringClear()
     PaperCommands.register(); VimEngine.install()
+    PaperTools.server.start()   /* the papers command asks the window through it (PaperActions) */
     NSWindow.allowsAutomaticWindowTabbing = false   /* macOS's default, tabs in full screen, puts a second window's tab bar over the header */
   }
 
   var body: some Scene {
     Window(Text(verbatim: "Papers"), id: "papers") {   /* the app's name, never translated */
       Group {
-        if let shelf = libraries.shelf { LibraryWindow(tabs: shelf.tabs).dropLayer().environment(shelf).id(ObjectIdentifier(shelf)) } else { Welcome() }
+        if let shelf = libraries.shelf { LibraryWindow(tabs: shelf.tabs).dropLayer().overlay { PaneDragLayer().ignoresSafeArea() }.environment(shelf).id(ObjectIdentifier(shelf)).onAppear { PaperLinks.shown() } } else { Welcome() }
       }
+        .background(PaperLinksOpener())
         /* above the window's views, not on their bodies: a view reads the environment set over it, not on itself */
         .modifier(TintedGlassRoot())   /* every button on the app colour's glass, the reader's as the library's */
         .environmentObject(libraries)
@@ -28,6 +31,7 @@ import PapersCore
     .windowStyle(.hiddenTitleBar)
     .commands {
       SettingsCommands()
+      CommandGroup(after: .appInfo) { AppCommands.shared.button("app.updates") }   /* after About, where Apple puts it */
       if let shelf = libraries.shelf { LibraryCommands(shelf: shelf, tabs: shelf.tabs) }
     }
   }
@@ -105,6 +109,8 @@ struct LibraryCommands: Commands {
     CommandMenu("Go") {
       c.button("go.back"); c.button("go.forward")
       Divider()
+      c.button("go.retracted", enabled: front)
+      Divider()
       c.button("go.previousPage"); c.button("go.nextPage"); c.button("go.firstPage"); c.button("go.lastPage"); c.button("go.page")
     }
     CommandMenu("Tools") {
@@ -139,8 +145,10 @@ final class WindowActions: ObservableObject {
   var addPapers: () -> Void = {}
   var addGiven: (String) -> Void = { _ in }    /* an arXiv id or a DOI, as a paste */
   var newTag: () -> Void = {}
+  var openList: (Place) -> Void = { _ in }
   var emptyTrash: () -> Void = {}
   var find: () -> Void = {}
+  var state: () -> [String: Any] = { [:] }   /* what the window shows, for agents (PaperActions) */
 }
 
 /* AppKit calls a local monitor on the main thread; the handler returns true when it took the event */
@@ -160,5 +168,13 @@ enum EventMonitor {
     Frame.setUpKeys()
     AppCommands.shared.answerCheck()   /* --commands: the registry printed and checked, then exit */
   }
+  func applicationDidFinishLaunching(_ n: Notification) {
+    SparkleUpdates.start(name: "Papers") {
+      guard let shelf = Libraries.current?.shelf, NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return false }
+      if !shelf.sidebar { shelf.toggleSidebar() }
+      return true
+    }
+  }
   func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
+  func application(_ app: NSApplication, open urls: [URL]) { PaperLinks.handle(urls) }
 }

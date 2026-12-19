@@ -7,6 +7,10 @@ import PapersCore
 struct LibraryWindow: View {
   /* set by Welcome as it ends: the cards then come in one after another, once */
   static var arriving = false
+  /* the library's window, shown: its scene's id is papers */
+  static var shown: NSWindow? {
+    NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.hasPrefix("papers") == true || $0.title == "Papers") }
+  }
   @Environment(Shelf.self) var shelf
   @EnvironmentObject var libraries: Libraries
   @ObservedObject var tabs: ReaderTabs
@@ -41,18 +45,42 @@ struct LibraryWindow: View {
   @State private var adding = false
   @State private var addText = ""   /* a DOI, an arXiv id, BibTeX */
   @State private var emptyingTrash = false
-  @State private var creatingTag = false   /* the window's, so New Tag… works with no sidebar shown */
-  @State private var newTagName = ""
 
   private var inspector: Bool { shelf.panel }   /* the model's, so it animates */
   private var sidebarShown: Bool { shelf.sidebar }
-  private var sideOut: Bool { tabs.current == nil ? sidebarShown : tabs.columnOut }
+  /* with panes the library's sidebar stays, faded with the table under a paper read */
+  private var sideOut: Bool { tabs.current == nil || panes ? sidebarShown : tabs.columnOut }
+  /* with panes: the pages kept under the library until it has come down over them, and the library's table hidden once
+     it has gone up */
+  @State private var pagesKept = false
+  @State private var libraryAway = false
+  /* the library's cards faded out, set two turns after the tab changes, so that the reader's work for the paper shown
+     is done before the fade starts */
+  @State private var lifted = false
+  /* the pages' room last told, told again to a reader shown on another tab, whose room the geometry did not change */
+  @State private var pagesRoom: (top: CGFloat, right: CGFloat)?
+  /* the fade's animation held to the opacity: a transaction's animation (withAnimation) also animated the window's size
+     when TitleStrip's accessory changed in the same turn, and the window grew or shrank by the accessory's height at
+     each layout pass (macOS 27.2) */
+  private var fade: Animation { tabs.switchMotion.smooth ? .smooth(duration: tabs.switchMotion.seconds) : .easeOut(duration: tabs.switchMotion.seconds) }
   @State private var fullScreen = false
+  @State private var lightsLine: CGFloat = 0   /* how far the window's buttons' middle lies from the sidebar's top row (Updates.swift) */
   @AppStorage("panelWidth") private var panelWidth: Double = Frame.panel
+  @AppStorage(PaneViews.paperKey) private var paneViewsPaper = PaneViews.paperDefault
+  @AppStorage(PaneViews.libraryKey) private var paneViewsLibrary = PaneViews.libraryDefault
+  /* the right area's columns of views, each panelWidth wide */
+  private var paneColumns: Int {
+    guard panes else { return 1 }
+    if let p = PaneDrag.shared.preview { return max(1, p.count) }
+    let paper = tabs.current != nil
+    return PaneViews.store(paper: paper).columnCount(paper ? paneViewsPaper : paneViewsLibrary)
+  }
   @AppStorage("sidebarWidth") private var sidebarWidth: Double = Frame.sidebar
   @AppStorage("colour") private var colour = AppColour.blue.rawValue
   @AppStorage(ReaderTabs.layoutKey) private var tabLayout = "compact"
   private var compact: Bool { tabLayout == "compact" }
+  @AppStorage(ReaderTabs.panesKey) private var paneLayout = false
+  private var panes: Bool { paneLayout && !compact }
   private var strip: Bool { !compact && !tabs.tabs.isEmpty }
   @AppStorage("searchButton") private var searchKept = true   /* Settings' Show search */
   private var tabsInHeader: Bool { compact && !tabs.tabs.isEmpty }
@@ -82,6 +110,8 @@ struct LibraryWindow: View {
       WindowGround(bar: .pill, lowersButtons: !strip ? Frame.lightsDrop : ReaderStrip.gap + ReaderStrip.tall / 2 - Frame.systemLights, fullScreen: $fullScreen)
         .ignoresSafeArea()
       BarWash().ignoresSafeArea()
+      /* a paper's pages on the whole wash, under the tab row and the right card, as Proof's */
+      if panes && pagesKept { readerPage().ignoresSafeArea().animation(fade) { $0.opacity(lifted ? 1 : 0) } }
       /* the window's top strip the title bar's wherever nothing over it takes the press (Header.swift, TitleBand) */
       TitleBand()
         .frame(height: top)
@@ -89,9 +119,9 @@ struct LibraryWindow: View {
       TitleStrip(height: fullScreen ? 0 : top).frame(width: 0, height: 0)
       GeometryReader { geo in
         let room = geo.size.width - Frame.inset * (sideOut ? 4 : 3) - Frame.papers
-        let widestSide = ColumnEdge.widest(room - (inspector ? Frame.card : 0))
+        let widestSide = ColumnEdge.widest(room - (inspector ? cardLeast : 0))
         let side = ColumnEdge.fitted(sidebarWidth, widest: widestSide)
-        let most = max(Frame.card, room - (sideOut ? side : 0))
+        let most = max(cardLeast, room - (sideOut ? side : 0))
         VStack(spacing: 0) {
           /* always there, so neither the strip nor its room is taken out mid-motion: a view taken out is frozen, and
              the strip going up stopped where the room's removal caught it */
@@ -99,6 +129,13 @@ struct LibraryWindow: View {
             if !fullScreen { Color.clear.frame(width: 78, height: 1) }   /* the window's buttons' room, as on the papers' header */
             if !compact { ReaderStrip(tabs: tabs) }
             Spacer(minLength: Frame.inset)
+            if panes {
+              let shown = shelf.panel
+              CardButton(symbol: "sidebar.right", help: shown ? "Hide the panel (⌥⌘I)" : "Show the panel (⌥⌘I)",
+                         name: shown ? "Hide Panel" : "Show Panel") { shelf.togglePanel() }
+                .environment(\.buttonSize, ButtonSize(size: ReaderStrip.tall, symbol: 17))   /* not on a card: as tall as the tabs' strip */
+                .padding(.trailing, Frame.buttonInset)   /* on the right card's buttons' line and the page's column's */
+            }
           }
           .frame(height: ReaderStrip.tall)
           /* the strip's glass is drawn apart from what lies on it, and without this came ahead of the tabs */
@@ -108,11 +145,25 @@ struct LibraryWindow: View {
           /* macOS puts the window's buttons 26 down in this window */
           .padding(.top, ReaderStrip.gap - Frame.inset)
           .frame(height: !strip ? 0 : ReaderStrip.tall + 2 * ReaderStrip.gap - Frame.inset, alignment: .top)
-          cards(most: most, side: side, widestSide: widestSide)
+          cards(most: most, side: side, widestSide: widestSide, width: geo.size.width)
+            .onChange(of: panes && tabs.current != nil, initial: true) { _, paper in
+              if paper { pagesKept = true } else { libraryAway = false }
+              let m = tabs.switchMotion
+              DispatchQueue.main.async { DispatchQueue.main.async {
+                guard (panes && tabs.current != nil) == paper else { return }
+                lifted = paper
+              } }
+              DispatchQueue.main.asyncAfter(deadline: .now() + m.seconds + 0.15) {
+                guard (panes && tabs.current != nil) == paper else { return }
+                if paper { libraryAway = true } else { pagesKept = false }
+              }
+            }
         }
         .padding(Frame.inset)
       }
+      UpdateDrop(shown: sideOut)
     }
+    .coordinateSpace(.named("papersWindow"))
     .ignoresSafeArea()
     .onChange(of: place) { selection = []; personChosen = []; pick.place = nil; settle() }
     .onChange(of: shelf.info.pinnedPlaces) { settle() }
@@ -128,13 +179,6 @@ struct LibraryWindow: View {
     .onChange(of: inspector) { TableRows.refit(after: 0.4) }
     .onChange(of: [AnyHashable(place), AnyHashable(shown.count), AnyHashable(personChosen), AnyHashable(inspector), AnyHashable(page)]) { TableLook.refresh() }
     .task { TableLook.refresh() }
-    .alert("New Tag", isPresented: $creatingTag) {
-      TextField("Name", text: $newTagName)
-      Button("Create") { shelf.newTag(newTagName) }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("Use / to nest a tag, as in DRL paper/related work.")
-    }
     .onAppear {
       if !arrived { LibraryWindow.arriving = false; DispatchQueue.main.async { arrived = true } }
       QuickLook.shared.listen()
@@ -159,26 +203,37 @@ struct LibraryWindow: View {
       actions.addGiven = { s in shelf.add(Shelf.Adding(text: s)) }
       WindowActions.current = actions
       actions.showPage = { p in
-        if shelf.panel && page == p { shelf.togglePanel() } else { page = p; if !shelf.panel { shelf.togglePanel() } }
+        if panes {
+          let paper = tabs.current != nil
+          if shelf.panel { PaneViews.store(paper: paper).toggle(p.pane) } else { PaneViews.store(paper: paper).add(p.pane); shelf.togglePanel() }
+        } else if shelf.panel && page == p { shelf.togglePanel() } else { page = p; if !shelf.panel { shelf.togglePanel() } }
       }
-      actions.openPage = { p in page = p; if !shelf.panel { shelf.togglePanel() } }
+      actions.openPage = { p in
+        if panes { PaneViews.store(paper: tabs.current != nil).add(p.pane) } else { page = p }
+        if !shelf.panel { shelf.togglePanel() }
+      }
       actions.emptyTrash = { emptyingTrash = true }
-      actions.newTag = { newTagName = ""; creatingTag = true }
+      /* the chip is the library's sidebar's: shown first, from a paper's tab too */
+      actions.newTag = {
+        if shelf.tabs.current != nil { shelf.tabs.show(nil) }
+        shelf.setSidebar(true)
+        shelf.namingTag = true
+      }
+      actions.openList = { p in
+        if shelf.tabs.current != nil { shelf.tabs.show(nil) }
+        place = p; filter = []; finding.text = ""
+      }
       actions.find = { searchFold.find() }
+      actions.state = {
+        ["list": place.rawValue, "search": finding.text, "tagFilter": filter.sorted(),
+         "card": shelf.panel ? page.rawValue : "hidden"]
+      }
       TableLook.background = { dropped($0) }
     }
     .alert("Empty the Trash?", isPresented: $emptyingTrash) {
       Button("Empty Trash", role: .destructive) { trashSelected = nil; shelf.emptyTrash() }
       Button("Cancel", role: .cancel) {}
     } message: { Text("You can’t undo this action.") }
-    /* the first sentence the title, the rest under it, as the HIG's alerts */
-    .alert(Self.split(shelf.notice ?? "").title, item: Binding(get: { shelf.notice }, set: { shelf.notice = $0 })) { _ in
-      if shelf.noticeSettings { Button("Open Settings") { SettingsWindow.show() } }
-      Button("OK") {}
-    } message: { n in
-      Text(Self.split(n).rest)
-    }
-    .onChange(of: shelf.notice) { _, n in if n == nil { shelf.noticeSettings = false } }
   }
 
   /* the chips no longer shown let go, so nothing narrows the list unseen */
@@ -197,12 +252,14 @@ struct LibraryWindow: View {
     return true
   }
 
-  private func cards(most: CGFloat, side: CGFloat, widestSide: CGFloat) -> some View {
-    let t = tabs.current
+  private func cards(most: CGFloat, side: CGFloat, widestSide: CGFloat, width: CGFloat) -> some View {
+    let t = tabs.current, bare = panes && t != nil
     return HStack(spacing: Frame.inset) {
       if sideOut {
         SideColumn(width: side, most: widestSide, lit: edgeLit, set: { sidebarWidth = Double($0) },
-                   ended: { TableRows.refit() }, reset: { TableRows.refit(after: 0.3) }) { sidebarCard(t) }
+                   ended: { TableRows.refit() }, reset: { TableRows.refit(after: 0.3) }) { sidebarCard(panes ? nil : t) }
+          .animation(fade) { $0.opacity(panes && lifted ? 0 : 1) }
+          .allowsHitTesting(!bare)
           .modifier(Arrive(index: 0, arrived: arrived)).transition(.move(edge: .leading).combined(with: .opacity))
       }
       /* one card for both: a Group would give each its own card, the one going faded where it was and the one coming
@@ -210,35 +267,83 @@ struct LibraryWindow: View {
          thread 119 ms with 50 papers and lost its place */
       /* overlays, so neither sizes the card: as its child the papers, taller than a paper's card, stretched it and the
          whole row past the window's foot */
+      ZStack {
       Color.clear
         .overlay(alignment: .topLeading) {
           papersCard
             .frame(width: t == nil ? nil : papersSize.width, height: t == nil ? nil : papersSize.height)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { s in if tabs.current == nil { papersSize = s } }
-            .opacity(t == nil ? 1 : 0).allowsHitTesting(t == nil).accessibilityHidden(t != nil)
-            .environment(\.underReader, t != nil)
+            .opacity(t == nil || panes ? 1 : 0).allowsHitTesting(t == nil).accessibilityHidden(t != nil)
+            .environment(\.underReader, panes ? libraryAway : t != nil)
         }
-        .overlay { if t != nil { readerPage() } }
-        .overlay(alignment: .bottom) { notices(t) }
-        .overlay(alignment: .top) { cardHeader }
+        .overlay { if t != nil && !bare { readerPage() } }
+        .overlay(alignment: .bottom) { if !bare { notices(t) } }
+        .overlay(alignment: .top) { if !bare || panes { cardHeader } }
         .modifier(Card())
+        /* kept, hidden, under a paper's pages on the wash: the papers stay made (above); with panes faded with the tab */
+        .opacity(bare && !panes ? 0 : 1).animation(fade) { $0.opacity(panes && lifted ? 0 : 1) }.allowsHitTesting(!bare)
+      /* the pages' room in the window, the whole of which their view takes (body), as Proof's */
+      if bare {
+        Color.clear
+          .overlay(alignment: .bottom) { notices(t) }
+          /* the right edge at every step of the right card's slide, as Proof's column's (RoomProbe) */
+          .background { EdgeProbe { x in tellRoom(right: width - x) } }
+          /* the top only: in an animated change SwiftUI reports the layout's end here at once, and the pages laid out
+             at the right edge's end are drawn for a frame before the slide's first step */
+          .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { tellRoom(top: $0) }
+          .onChange(of: tabs.shown) { if let r = pagesRoom { tabs.panel?.hostRoom(top: r.top, right: r.right) } }
+      }
+      }
         .modifier(Arrive(index: 1, arrived: arrived))
       if inspector {
         ChosenCard(choice: choice) { selected, papers in
           PaperCard(place: t == nil ? place : .all, selected: t?.key ?? selected,
                     chosenCount: t != nil ? 1 : place == .people ? personChosen.count : papers,
                     trashSelected: t == nil ? trashSelected : nil, page: $page,
-                    person: t == nil && personChosen.count == 1 ? personChosen.first.flatMap(shelf.person) : nil)
+                    person: t == nil && personChosen.count == 1 ? personChosen.first.flatMap(shelf.person) : nil,
+                    panes: panes, reading: t != nil, panelButton: !tabs.stripIn)
         }
-          .frame(width: min(max(panelWidth, Frame.card), most))
+          .environment(\.readingPanel, t != nil ? tabs.panel : nil)
+          .frame(width: right(most))
+          .animation(Frame.slide, value: paneColumns)   /* a column of views come or gone */
           .overlay(alignment: .leading) {
-            ColumnEdge(side: .leading, width: min(max(panelWidth, Frame.card), most), least: Frame.card, most: most, standard: Frame.panel,
-                       lit: edgeLit, set: { panelWidth = Double($0) }, ended: { TableRows.refit() }, reset: { TableRows.refit(after: 0.3) })
+            let n = CGFloat(paneColumns), gaps = Frame.inset * (n - 1)
+            let room = most + Frame.papers, count = paneColumns
+            ColumnEdge(side: .leading, width: right(most), least: cardLeast * n + gaps, most: most,
+                       standard: max(PaneShare.column(Frame.paneStandard, n: count, room: room), cardLeast) * n + gaps,
+                       lit: edgeLit, set: { panelWidth = Double(PaneShare.one(for: ($0 - gaps) / n, n: count, room: room)) }, ended: { TableRows.refit() }, reset: { TableRows.refit(after: 0.3) })
           }
           .modifier(Arrive(index: 2, arrived: arrived))
           .transition(.move(edge: .trailing).combined(with: .opacity))
       }
     }
+  }
+
+  private func right(_ most: CGFloat) -> CGFloat {
+    /* the main content's and the columns' room: what the columns may take, and the papers' least, or the PDF's */
+    let n = CGFloat(paneColumns), c = max(PaneShare.column(max(panelWidth, cardLeast), n: paneColumns, room: most + Frame.papers), cardLeast)
+    return min(c * n + Frame.inset * (n - 1), most)
+  }
+  /* a view's card in panes holds one view's buttons, the paper card every page's */
+  private var cardLeast: CGFloat { panes ? Frame.paneLeast : Frame.card }
+
+  private func tellRoom(top: CGFloat? = nil, right: CGFloat? = nil) {
+    guard let p = tabs.panel else { return }
+    p.hostRoom(top: top, right: right)
+    pagesRoom = (p.model.roomTop, p.model.roomRight)
+  }
+
+  /* where a view ends across the window, said at every step as it is resized: AppKit lays out again a view whose size
+     changes, not one only moved */
+  private struct EdgeProbe: NSViewRepresentable {
+    let report: (CGFloat) -> Void
+    final class Probe: NSView {
+      var report: (CGFloat) -> Void = { _ in }
+      override func layout() { super.layout(); report(convert(NSPoint(x: bounds.maxX, y: 0), to: nil).x) }
+      override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Probe { let p = Probe(); p.report = report; return p }
+    func updateNSView(_ p: Probe, context: Context) { p.report = report }
   }
 
   /* a card coming in after Welcome, out of a blur, a little low and small, each 50 ms after the one before, after Emil
@@ -264,10 +369,13 @@ struct LibraryWindow: View {
   private func sidebarCard(_ t: ReaderTabs.Tab?) -> some View {
     VStack(spacing: 0) {
       HStack {
+        /* a newer Papers (Updates.swift): by the window's buttons and on their line, as Proof's */
+        if !fullScreen && !strip { Color.clear.frame(width: Frame.lightsSpacer, height: 1).background(LightsLine(dy: $lightsLine)) }
+        UpdateBadge(dy: fullScreen || strip ? 0 : lightsLine, space: "papersWindow")
         Spacer()
         CardButton(symbol: "sidebar.left", help: "Hide Sidebar (⌃⌘S)", name: "Hide Sidebar") { shelf.toggleSidebar() }
       }
-      .headerLine(.button)
+      .headerLine(.title)   /* Frame.lightsSpacer's start, so what follows it clears the window's buttons */
       if t != nil, let p = tabs.panel { ColumnLists(model: p.model, lists: p.lists) } else { Sidebar(place: $place, pick: pick, filter: $filter, inView: inView) }
     }
     .transaction(value: tabs.shown) { $0.animation = nil }
@@ -275,6 +383,7 @@ struct LibraryWindow: View {
 
   private func readerPage() -> some View {
     Group { if let p = tabs.panel { PageSheets(model: p.model, page: p.page) } }
+      .onChange(of: tabs.panel?.model.searching == true) { _, on in if on && panes { PaneViews.showForSearch(shelf: shelf) } }
   }
 
   private var papersCard: some View {
@@ -341,12 +450,6 @@ struct LibraryWindow: View {
     DispatchQueue.main.async { adding = true }
   }
 
-  static func split(_ s: String) -> (title: String, rest: String) {
-    guard let r = s.range(of: #"[.:]\s+|[。：]"#, options: .regularExpression), r.upperBound < s.endIndex else { return (s, "") }   /* 。 and ： a translation's */
-    let head = String(s[..<r.lowerBound]) + (s[r.lowerBound] == "." ? "." : s[r.lowerBound] == "。" ? "。" : "")
-    return (head, String(s[r.upperBound...]))
-  }
-
   static func namesAPaper(_ s: String) -> Bool {
     Lookup.Input.parse(s).contains { if case .title = $0 { return false } else { return true } }
   }
@@ -355,7 +458,7 @@ struct LibraryWindow: View {
      in place: drawn in each of two headers, the two crossfaded at a switch; laid over both at measured slots, it fell
      out of step with the header as the window or the sidebar moved it */
   private var cardHeader: some View {
-    let paper = tabs.current != nil ? tabs.panel : nil
+    let paper = tabs.current != nil && !panes ? tabs.panel : nil
     return HStack(spacing: 0) {
       if let p = paper { PaperLead(model: p.model, room: !fullScreen && !strip ? Frame.lights + Frame.buttonGap - Frame.titleInset : 0) } else { libraryLead }
       if compact && !tabs.tabs.isEmpty {
@@ -433,20 +536,26 @@ struct LibraryWindow: View {
         HeaderRow(spacing: 10) {
           if place == .trash {   /* a word, not a trash can, which in the Trash could mean delete this; the red kept for
                                     the confirmation */
-            CardButton(title: "Empty", help: "Empty Trash. Items are deleted after 30 days.") { emptyingTrash = true }
+            CardButton(title: "Empty", help: "Empty Trash. Items are deleted after 30 days.") { emptyingTrash = true }.meaning(.remove)
               .disabled(shelf.trashed.isEmpty)
               .fixedSize()   /* its word whole: Compact's tabs beside it take the header's room first, and would leave it none */
           } else {
-            /* the + grows into the card of what to add, over the papers (GlassDrop.swift, HeaderDrop) */
-            HeaderDrop(open: $adding, closesOutside: false) {   /* a click on the papers would drop a lookup under way */
+            /* the + grows into the card of what to add, over the papers (GlassDrop.swift, HeaderDrop); while the
+               library fades with panes a plain one in its place, which the window's drop layer would leave behind,
+               unfaded */
+            if panes && pagesKept {
               CardButton(symbol: "plus", help: "Add papers by DOI, arXiv id, title or BibTeX (⌘N)", name: "Add Papers") { adding = true }
+            } else {
+            HeaderDrop(open: $adding, closesOutside: false) {   /* a click on the papers would drop a lookup under way */
+              CardButton(symbol: "plus", help: "Add papers by DOI, arXiv id, title or BibTeX (⌘N)", name: "Add Papers") { adding = true }.meaning(.add)
             } card: {
               AddSheet(tags: Set(filter).union(place.tag.map { [$0] } ?? []).sorted(), text: $addText) { adding = false; addText = "" }
+            }
             }
           }
           FoldingSearch(text: Binding(get: { finding.text }, set: { finding.text = $0 }), fold: searchFold, prompt: "Titles, authors, keys, tags", folds: searchFolds,
                         keepsButton: searchKept, width: searchWidth, folded: papersKeys)
-          if !inspector { CardButton(symbol: "sidebar.right", help: "Show the paper's panel (⌥⌘I)", name: "Show Panel") { shelf.togglePanel() } }
+          if !inspector && !(panes && tabs.stripIn) { CardButton(symbol: "sidebar.right", help: "Show the paper's panel (⌥⌘I)", name: "Show Panel") { shelf.togglePanel() } }
         }
       }
     }
@@ -631,6 +740,8 @@ struct LibraryWindow: View {
     lookAt(restart: true, keys: keys)
     Kept.save(shelf.root, place, filter, finding.text, selection, page)
     if !selection.isEmpty { shelf.markSeen(selection.map { Row.parts($0).key }) }
+    /* alone, its Info page shows the retraction; several chosen (Show's) show none */
+    if selection.count == 1, let one = selection.first { shelf.seeRetraction(Row.parts(one).key) }
   }
   private func chosenRows(_ keys: [String]) -> [(key: String, file: String?)] {
     let rows = selection.map(Row.parts)

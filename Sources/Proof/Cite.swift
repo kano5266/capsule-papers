@@ -5,6 +5,7 @@ import AppKit
 import PDFKit
 import SwiftUI
 import ProofCore
+import CommonPDF
 
 @MainActor final class CiteModel: ObservableObject {
     @Published var on = false
@@ -15,8 +16,11 @@ import ProofCore
     /// The PDF's label for the page shown; nil for a citation's reference.
     @Published var page: String?
     @Published var pageOnTop = false
-    /// A reference's citations, a card each; empty for any other card.
+    /// A reference's citations, a card each, or the references of a citation's range (`references`); empty for any
+    /// other card.
     @Published var rows: [CiteWork.CitedRow] = []
+    /// The rows are a range's references: no count over them, no page beside each.
+    @Published var references = false
     @Published var count = 0
     @Published var night = false
     /// The cards' column as tall as the room under or over the reference; past it they scroll.
@@ -26,12 +30,15 @@ import ProofCore
     var tap: ((Int) -> Void)?
     /// Papers' library for the reference shown: its button, drawn while the pointer is on the card.
     @Published var library: LibraryButton?
+    /// A range's references: each row's button, by its place.
+    @Published var rowLibrary: [Int: LibraryButton] = [:]
     @Published var onCard = false
     /// A first page's author with other papers in the library: their card.
     @Published var person: AuthorCard?
     /// A reference's card keeps a caption row for the button, as a card with a page's capsule has one.
     @Published var buttonRow = false
     var pressed: (LibraryButton) -> Void = { _ in }
+    var pressedRow: (Int, LibraryButton) -> Void = { _, _ in }
     var openPaper: (String) -> Void = { _ in }
 }
 
@@ -122,10 +129,13 @@ final class CitePopup: NSView {
         withTransaction(t) { model.rows = []; model.image = image; model.size = size; model.marks = marks; model.page = page; model.pageOnTop = pageOnTop; model.on = true }
         stay(); window?.invalidateCursorRects(for: self)
     }
-    func show(_ d: CiteWork.CitedDrawn, column: CGFloat, night: Bool) {
-        model.person = nil; model.library = nil; model.onCard = false
+    func show(_ d: CiteWork.CitedDrawn, column: CGFloat, night: Bool, references: Bool = false) {
+        model.person = nil; model.library = nil; model.rowLibrary = [:]; model.onCard = false
         var t = Transaction(animation: model.on ? nil : MarkBar.motion(true)); t.disablesAnimations = model.on
-        withTransaction(t) { model.image = nil; model.page = nil; model.rows = d.rows; model.count = d.count; model.column = column; model.night = night; model.serial += 1; model.on = true }
+        withTransaction(t) {
+            model.image = nil; model.page = nil; model.rows = d.rows; model.references = references; model.count = d.count; model.column = column
+            model.night = night; model.serial += 1; model.on = true
+        }
         stay(); window?.invalidateCursorRects(for: self)
     }
     /// Away if the page has moved since it was shown (the scroll's place, in the scroll's points).
@@ -183,10 +193,10 @@ struct CiteCard: View {
 }
 
 /// A reference's citations: the count, then a floating card for each, aligned left, its page a caption at its right,
-/// all materializing at once. Past the room they scroll, the count with them, and pile at the column's edges as
-/// Notification Center piles its alerts: a card going out is held at the edge but for 30 % of the scroll, under the
-/// card after it at the top and the card before it at the bottom, shrinking toward the edge and fading by the share of
-/// it past the edge; nothing is clipped.
+/// all materializing at once; a range's references the same, with no count and no page. Past the room they scroll, the
+/// count with them, and pile at the column's edges as Notification Center piles its alerts: a card going out is held at
+/// the edge but for 30 % of the scroll, under the card after it at the top and the card before it at the bottom,
+/// shrinking toward the edge and fading by the share of it past the edge; nothing is clipped.
 struct CitedCards: View {
     @ObservedObject var model: CiteModel
     @Environment(\.appColour) private var colour
@@ -195,18 +205,23 @@ struct CitedCards: View {
         // its own, which the pile's offset, scale and fade never reach
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: CitePopup.rowGap) {
-                ZStack(alignment: .topLeading) {
-                    count.hidden()
-                    HStack(spacing: Frame.captionGap) {
-                        GlassGroup(spacing: 0) { if model.on, !model.rows.isEmpty { count } }
-                        if model.on, !model.rows.isEmpty { LibraryCaptionButton(model: model, always: true) }
+                if !model.references {
+                    ZStack(alignment: .topLeading) {
+                        count.hidden()
+                        HStack(spacing: Frame.captionGap) {
+                            GlassGroup(spacing: 0) { if model.on, !model.rows.isEmpty { count } }
+                            if model.on, !model.rows.isEmpty { LibraryCaptionButton(model: model, always: true) }
+                        }
                     }
+                    .modifier(CitedPile())
                 }
-                .modifier(CitedPile())
                 ForEach(model.rows.indices, id: \.self) { i in
                     ZStack(alignment: .topLeading) {
                         row(i, picture: false).hidden()
-                        GlassGroup(spacing: 0) { if model.on { row(i, picture: true) } }
+                        HStack(alignment: .top, spacing: Frame.captionGap) {
+                            GlassGroup(spacing: 0) { if model.on { row(i, picture: true) } }
+                            if model.references, model.on { LibraryCaptionButton(model: model, always: true, row: i) }
+                        }
                     }
                     .modifier(CitedPile())
                     .modifier(PileOrder(index: i + 1))
@@ -229,7 +244,7 @@ struct CitedCards: View {
 
     private func row(_ i: Int, picture: Bool) -> some View {
         let r = model.rows[i]
-        return FloatingCardBody(caption: Text("Page \(r.label)"), captionPlace: .trailing, tap: { model.tap?(i) }) {
+        return FloatingCardBody(caption: model.references ? nil : Text("Page \(r.label)"), captionPlace: .trailing, tap: { model.tap?(i) }) {
             MarkedPicture(image: picture ? r.image : nil, size: r.size, marks: r.tints, tint: Color(nsColor: colour.rows(night: model.night)))
         }
     }
@@ -370,7 +385,8 @@ extension Reader {
         NSRect(x: leftInset + 8, y: 8, width: view.bounds.width - 16 - leftInset, height: view.bounds.height - barInset - 12)
     }
 
-    /// A click on one of a reference's citations: there, through PDFKit's go(to:), so Ctrl-o comes back.
+    /// A click on one of the column's cards, a citation or a reference: there, through PDFKit's go(to:), so Ctrl-o
+    /// comes back.
     func followCited(_ i: Int) {
         let rows = cite.model.rows
         cite.hide()
@@ -426,6 +442,33 @@ extension Reader {
     }
     func showCite(_ ask: CiteWork.Ask) {
         cite.waiting = nil
+        if case .mention(_, let m) = ask, !m.pointed.isEmpty { showRange(ask); return }
+        showOne(ask)
+    }
+    /// A range's references as a column of cards under the citation, or over it with more room there, as a reference's
+    /// citations are shown; one reference found, its card alone.
+    private func showRange(_ ask: CiteWork.Ask) {
+        guard let doc = pdf.document, let window = view.window, let page = doc.page(at: ask.page) else { return }
+        let from = view.convert(pdf.convert(ask.rect, from: page), from: pdf), card = 2 * Frame.floatingInset
+        let beside = Frame.captionGap + libraryButtonRoom
+        let below = from.minY - 6 - cardRoom.minY, above = cardRoom.maxY - (from.maxY + 6)
+        let fit = CiteWork.Fit(scale: pdf.scaleFactor, room: view.bounds.width - leftInset - 2 * (8 + CitePopup.margin) - card - beside,
+                               height: max(below, above), backing: window.backingScaleFactor, inverted: inverted)
+        cite.work.range(ask, in: doc, fit: fit) { [weak self] drawn in
+            guard let self, self.cite.ask == ask, self.pdf.document === doc else { return }
+            guard let drawn, drawn.rows.count > 1 else { self.showOne(ask); return }
+            let width = (drawn.rows.map(\.size.width).max() ?? 0) + card + beside
+            let all = drawn.rows.reduce(-CitePopup.rowGap) { $0 + CitePopup.rowGap + $1.size.height + card }
+            let placed = FloatingCard<EmptyView>.place(CGSize(width: width, height: all), by: from, in: self.cardRoom, shrinks: true)
+            self.cite.frame = placed.frame.insetBy(dx: -CitePopup.margin, dy: -CitePopup.margin)
+            self.cite.jump = drawn.rows.first?.jump
+            self.cite.shownAt = self.pdf.scroller?.contentView.bounds.origin
+            self.cite.from = from
+            self.cite.show(drawn, column: placed.frame.height, night: self.inverted, references: true)
+            self.askLibrary(rows: drawn.rows.map(\.text))
+        }
+    }
+    private func showOne(_ ask: CiteWork.Ask) {
         guard let doc = pdf.document, let window = view.window else { return }
         let fit = CiteWork.Fit(scale: pdf.scaleFactor, room: view.bounds.width - leftInset - 2 * (8 + CitePopup.margin + Frame.floatingInset),
                                height: view.bounds.height, backing: window.backingScaleFactor, inverted: inverted)
@@ -463,8 +506,8 @@ final class CiteWork {
     /// A cited reference's entry, where it stands; how many times the text cites it.
     struct CitedRef { let pieces: [(page: Int, rect: CGRect)]; let count: Int }
     /// A citation's card: its lines drawn, the citation's boxes in the picture's points from its top left, the page's
-    /// label, where a click goes.
-    struct CitedRow { let image: NSImage; let size: CGSize; let tints: [CGRect]; let label: String; let jump: Jump }
+    /// label, where a click goes. `text`: a range's reference's entry, for Papers' library.
+    struct CitedRow { let image: NSImage; let size: CGSize; let tints: [CGRect]; let label: String; let jump: Jump; var text = "" }
     struct CitedDrawn { let rows: [CitedRow]; let count: Int; let text: String }
 
     static let shrink: CGFloat = 0.85   // the card's type to the page's
@@ -508,6 +551,10 @@ final class CiteWork {
     /// The cards of a cited reference's citations, by its place in what `cited` handed back.
     func cited(_ k: Int, in doc: PDFDocument, fit: Fit, then: @escaping (CitedDrawn?) -> Void) {
         run(doc, { $0.citedCards(k, fit: fit) }, then)
+    }
+    /// The cards of a range's references, a citation's pointer on it (CiteSearch.range).
+    func range(_ ask: Ask, in doc: PDFDocument, fit: Fit, then: @escaping (CitedDrawn?) -> Void) {
+        run(doc, { $0.rangeCards(ask, fit: fit) }, then)
     }
     /// For the marks and Click with keyboard's labels; a document with no file has none.
     func marks(onPage i: Int, in doc: PDFDocument, then: @escaping (_ mentions: [LinkFinder.Mention], _ links: [[CGRect]]) -> Void) {
@@ -602,6 +649,21 @@ extension CiteSearch {
                                          label: page.label ?? "\(r.page + 1)", jump: Jump(page: r.page, point: CGPoint(x: r.box.minX, y: r.box.maxY))))
         }
         return CiteWork.CitedDrawn(rows: out, count: c.citations.count, text: c.entry.text)
+    }
+
+    /// A range's references as cards, each its entry as the citation card draws it, at one scale; nil for fewer than two.
+    func rangeCards(_ ask: Ask, fit: CiteWork.Fit) -> CiteWork.CitedDrawn? {
+        guard let found = range(ask), found.count > 1 else { return nil }
+        let white: CGFloat = 4   // page points of paper above and below the lines, as the citation card's
+        let wide = found.flatMap { $0.entry.pieces.map(\.rect.width) }.max() ?? 0
+        let k = min(max(fit.scale * CiteWork.shrink, min(fit.scale, 1)), fit.room / max(wide, 1))
+        var rows: [CiteWork.CitedRow] = []
+        for f in found {
+            let w = f.entry.pieces.map(\.rect.width).max() ?? 0, tall = f.entry.pieces.reduce(2 * white) { $0 + $1.rect.height }
+            guard let jump = f.jump, let image = Self.draw(f.entry, scale: k * fit.backing, white: white, inverted: fit.inverted) else { continue }
+            rows.append(CiteWork.CitedRow(image: image, size: CGSize(width: w * k, height: tall * k), tints: [], label: "", jump: jump, text: f.entry.text))
+        }
+        return CiteWork.CitedDrawn(rows: rows, count: rows.count, text: rows.map(\.text).joined(separator: "\n"))
     }
 
     /// Lines of a page as a card shows them: `box` drawn at `scale` points a page point, the paper the citation card

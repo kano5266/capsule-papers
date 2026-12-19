@@ -72,7 +72,7 @@ package enum Writing {
   }
 
   /// `key` the characters a key types ("\r" Return, "\t" Tab, "\u{7f}" Backspace). Pass: the key is the view's own.
-  package static func key(_ t: NSString, _ selection: [NSRange], key: String, shift: Bool) -> Outcome {
+  static func key(_ t: NSString, _ selection: [NSRange], key: String, shift: Bool) -> Outcome {
     guard let main = selection.first else { return .pass }
     let l = line(t, at: NSMaxRange(main)), out = helped(t, selection, key: key, shift: shift)
     /* asked only of a key that would be helped: it reads every line above */
@@ -183,7 +183,7 @@ package enum Writing {
   }
   private static func isWord(_ s: String) -> Bool { s.unicodeScalars.first.map { CharacterSet.alphanumerics.contains($0) } ?? false }
   /// vim's normal mode, where the cursor covers a character.
-  package static func word(_ t: NSString, at i: Int) -> NSRange? {
+  static func word(_ t: NSString, at i: Int) -> NSRange? {
     guard isWord(slice(t, i, i + 1)) else { return nil }
     let l = line(t, at: i)
     var a = i, b = i + 1
@@ -191,7 +191,7 @@ package enum Writing {
     while b < l.to && isWord(slice(t, b, b + 1)) { b += 1 }
     return NSRange(location: a, length: b - a)
   }
-  package static func emphasize(_ t: NSString, _ selection: [NSRange], _ kind: Kind, word byWord: Bool = false) -> Outcome {
+  static func emphasize(_ t: NSString, _ selection: [NSRange], _ kind: Kind, word byWord: Bool = false) -> Outcome {
     if selection.contains(where: { inListing(t, line(t, at: $0.location).from) }) { return .spent }
     let m = kind.mark, ml = len(m)
     var edits: [(NSRange, String)] = [], out: [NSRange] = [], shift = 0

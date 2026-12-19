@@ -135,18 +135,30 @@ public final class ReferenceIndex: @unchecked Sendable {
   }
 }
 
-/* a person as a paper's first page gathers them: surname and the first given name's initial, so "Kanamori, K." and
-   "Kanamori, Kentaro" are one, and a common name may gather strangers */
-public struct PeopleByInitial {
-  private var byKey: [String: [Int]] = [:]
+/* a person as a paper's first page gathers them: People's own, the surname and every given name. A name given by
+   initials alone, on the page or in the library ("Wang, J."), also stands for the names it may be, and its papers count
+   only when they share a coauthor with the paper read: a common name by its initials gathers strangers */
+public struct PeopleByName {
+  private var byFamily: [String: [Int]] = [:]
   public let people: [Person]
   public init(_ people: [Person]) {
     self.people = people
-    for (i, p) in people.enumerated() where !p.family.isEmpty { byKey[Self.key(p.family, p.given), default: []].append(i) }
+    for (i, p) in people.enumerated() where !p.family.isEmpty { byFamily[p.family, default: []].append(i) }
   }
-  static func key(_ family: String, _ given: [String]) -> String { family + " " + (given.first?.prefix(1) ?? "") }
-  /// The people a name of a record stands for.
-  public func people(for name: People.Name) -> [Person] { (byKey[Self.key(name.family, name.given)] ?? []).map { people[$0] } }
+  /// The people a name of a record stands for, and their papers that count. `coauthors`: the record's other names, as
+  /// ids; `authors`: a paper's names, as ids, by its key.
+  public func papers(for name: People.Name, coauthors: Set<String>, authors: (String) -> Set<String>) -> (people: [Person], keys: Set<String>) {
+    var found: [Person] = [], keys = Set<String>()
+    for p in (byFamily[name.family] ?? []).map({ people[$0] }) {
+      let exact = p.id == name.id
+      guard exact || ((People.initialsOnly(name.given) || People.initialsOnly(p.given)) && People.mayBeOne(p.given, name.given)) else { continue }
+      let counted = exact && !People.initialsOnly(name.given) ? p.papers : p.papers.filter { !authors($0).isDisjoint(with: coauthors) }
+      guard !counted.isEmpty else { continue }
+      found.append(p)
+      keys.formUnion(counted)
+    }
+    return (found, keys)
+  }
 }
 
 extension ReferenceIndex {

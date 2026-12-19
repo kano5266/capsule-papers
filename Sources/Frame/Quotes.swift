@@ -4,6 +4,7 @@
    match is the page's own selection */
 import Foundation
 import PDFKit
+import CommonPDF
 
 /* words without their quote marks; paper nil, the PDF in front; page from 1 */
 package struct ChatCite: Hashable {
@@ -12,7 +13,7 @@ package struct ChatCite: Hashable {
   package let paper: String?
   package let page: Int
   /// a range's last page, [pp. 9–10](page:9-10)
-  package var to: Int? = nil
+  var to: Int? = nil
   /// a link to a page or pages, not to words on it: its text only a page reference ("p. 9", "pp. 9–10")
   package var wholePage: Bool { !quoted && words.range(of: #"^(p|pp|pages?)\.?\s*\d+(\s*[-–—]\s*\d+)?$"#, options: [.regularExpression, .caseInsensitive]) != nil }
 
@@ -24,7 +25,7 @@ package struct ChatCite: Hashable {
     guard let colon = s.firstIndex(of: ":") else { return nil }
     let scheme = String(s[..<colon]), rest = s[s.index(after: colon)...]
     let pages = rest.split(whereSeparator: { "-–—".contains($0) }).map { Int($0.trimmingCharacters(in: .whitespaces)) }
-    guard !web.contains(scheme.lowercased()), pages.count == 1 || pages.count == 2, let n = pages[0], n >= 1 else { return nil }
+    guard !web.contains(scheme.lowercased()), !scheme.contains("/"), pages.count == 1 || pages.count == 2, let n = pages[0], n >= 1 else { return nil }
     let to = pages.count == 2 ? pages[1].flatMap { $0 > n ? $0 : nil } : nil
     var w = text.trimmingCharacters(in: .whitespacesAndNewlines)
     let quoted = w.first.map { marks.contains($0) } ?? false
@@ -44,12 +45,55 @@ package struct ChatCite: Hashable {
 
 package struct ChatCites {
   /// nil while not known (CiteChecks)
-  package var found: (ChatCite) -> Bool?
+  var found: (ChatCite) -> Bool?
   package var open: (ChatCite) -> Void
-  package init(found: @escaping (ChatCite) -> Bool?, open: @escaping (ChatCite) -> Void) {
+  /// a link to a file on this Mac (ChatFiles): true when the app opened it, else it opens in its own app
+  var file: ((URL) -> Bool)?
+  package init(found: @escaping (ChatCite) -> Bool?, open: @escaping (ChatCite) -> Void, file: ((URL) -> Bool)? = nil) {
     self.found = found
     self.open = open
+    self.file = file
   }
+}
+
+/* a reply's references to files on this Mac, as Codex writes them by its own instructions: a path in inline code, a
+   link to a path with:line or #Lline after it, and:codex-file-citation{path="…"} on a line of its own */
+package enum ChatFiles {
+  private static let directive = try! NSRegularExpression(pattern: #":codex-file-citation\{([^}\n]*)\}"#)
+  private static let pathField = try! NSRegularExpression(pattern: #"path="([^"]+)""#)
+
+  /// the directives made links named by their file
+  package static func directives(_ text: String) -> String {
+    guard text.contains(":codex-file-citation{") else { return text }
+    let s = text as NSString
+    var out = text
+    for m in directive.matches(in: text, range: NSRange(location: 0, length: s.length)).reversed() {
+      let fields = s.substring(with: m.range(at: 1)) as NSString
+      guard let p = pathField.firstMatch(in: fields as String, range: NSRange(location: 0, length: fields.length)),
+            let u = file(fields.substring(with: p.range(at: 1))) else { continue }
+      let link = "[\(name(u))](\(u.absoluteString))"
+      out = (out as NSString).replacingCharacters(in: m.range, with: link)
+    }
+    return out
+  }
+
+  /// a link's address as a file: file:, or an absolute or home path, its line dropped
+  package static func file(_ url: URL) -> URL? {
+    if url.isFileURL { return url }
+    guard url.scheme == nil, let s = url.absoluteString.removingPercentEncoding else { return nil }
+    return file(s)
+  }
+
+  /// a path written out, as a link's address or the whole of inline code
+  package static func file(_ written: String) -> URL? {
+    var s = written.trimmingCharacters(in: .whitespaces)
+    guard s.hasPrefix("/") || s.hasPrefix("~/"), !s.contains("\n"), !s.hasPrefix("//") else { return nil }
+    if let r = s.range(of: #"(:\d+(:\d+)?|#L\d+(C\d+)?)$"#, options: .regularExpression) { s.removeSubrange(r) }
+    guard let last = s.split(separator: "/").last, last.contains(".") || s.hasSuffix("/") else { return nil }
+    return URL(fileURLWithPath: (s as NSString).expandingTildeInPath)
+  }
+
+  static func name(_ u: URL) -> String { u.lastPathComponent }
 }
 
 /* quotes checked against their PDF off the main thread, each PDF opened once for its quotes and apart from one shown:
@@ -57,7 +101,7 @@ package struct ChatCites {
 @MainActor package final class CiteChecks: ObservableObject {
   package static let shared = CiteChecks()
   /// changes as results come, gathered for 0.1 s so a conversation's quotes redraw it a few times, not once each
-  @Published package private(set) var told = 0
+  @Published private(set) var told = 0
   private var known: [String: [ChatCite: Bool]] = [:]
   private var asked: [String: Set<ChatCite>] = [:]
   private var telling = false
@@ -84,18 +128,18 @@ package struct ChatCites {
   /* the queue's alone: the PDF last opened, so a conversation's quotes open it once */
   private nonisolated(unsafe) static var opened: (path: String, doc: PDFDocument)?
   private nonisolated static func check(_ c: ChatCite, _ path: String) -> Bool {
-    let doc = opened?.path == path ? opened?.doc : PDFDocument(url: URL(fileURLWithPath: path))
+    let doc = opened?.path == path ? opened?.doc : SpaceWidths.document(at: URL(fileURLWithPath: path))
     if let doc { opened = (path, doc) }
     return doc.map { !Quotes.find(c, in: $0).isEmpty } ?? false
   }
 }
 
 package enum Quotes {
-  package final class Folded {
-    package let text: [Character]
-    package let at: [NSRange]
-    package let source: NSString
-    package init(_ s: String) {
+  final class Folded {
+    let text: [Character]
+    let at: [NSRange]
+    let source: NSString
+    init(_ s: String) {
       let ns = s as NSString
       var text: [Character] = [], at: [NSRange] = []
       ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byComposedCharacterSequences) { sub, r, _, _ in
@@ -106,7 +150,7 @@ package enum Quotes {
     }
   }
 
-  package static func fold(_ s: String) -> [Character] {
+  static func fold(_ s: String) -> [Character] {
     s.precomposedStringWithCompatibilityMapping
       .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
       .filter { $0.isLetter || $0.isNumber }
@@ -115,7 +159,7 @@ package enum Quotes {
   /* read on the main thread by a reader and off it by CiteChecks */
   private nonisolated(unsafe) static let cache = NSMapTable<PDFPage, Folded>.weakToStrongObjects()
   private static let lock = NSLock()
-  package static func folded(_ page: PDFPage) -> Folded {
+  static func folded(_ page: PDFPage) -> Folded {
     if let f = lock.withLock({ cache.object(forKey: page) }) { return f }
     let f = Folded(page.string ?? "")
     lock.withLock { cache.setObject(f, forKey: page) }
@@ -123,13 +167,13 @@ package enum Quotes {
   }
 
   /* a label (Figure 1) at a line's start first: there is its caption, not a mention */
-  package static func find(_ words: String, on page: PDFPage, label: Bool = false) -> [PDFSelection] {
+  static func find(_ words: String, on page: PDFPage, label: Bool = false) -> [PDFSelection] {
     places(words, on: page, label: label).compactMap { page.selection(for: $0.range) }
   }
 
   /* from and to: in the folded letters */
   package struct Place { package let range: NSRange; package let from: Int; package let to: Int }
-  package static func places(_ words: String, on page: PDFPage, label: Bool = false) -> [Place] {
+  static func places(_ words: String, on page: PDFPage, label: Bool = false) -> [Place] {
     let q = fold(words)
     guard q.count >= 3 else { return [] }
     let f = folded(page)

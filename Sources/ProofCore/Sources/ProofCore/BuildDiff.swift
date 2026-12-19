@@ -9,9 +9,9 @@ public typealias DiffPlace = Double
 
 public enum BuildDiff {
     /// `line` runs through the document; a word broken at a line's end has two parts
-    struct Part { let page: Int; let rect: CGRect; let line: Int; let range: NSRange }
+    public struct Part { public let page: Int; public let rect: CGRect; let line: Int; let range: NSRange }
     /// `key`: the text with its hyphens out
-    struct Word { var text: String; var key: String; var parts: [Part]; let place: DiffPlace }
+    public struct Word { public var text: String; var key: String; public var parts: [Part]; let place: DiffPlace }
     public struct Change {
         public var before: [Int: [CGRect]] = [:], now: [Int: [CGRect]] = [:]   // each side's marks, a rect a line, by page
         public var gone = "", new = ""
@@ -27,7 +27,7 @@ public enum BuildDiff {
 
     /// A word's box is its selection's: characterBounds(at:) counts without the text's line breaks and takes a ligature
     /// (ff) as one, so a box read at the text's own index drifts a character a line.
-    static func words(_ doc: PDFDocument) -> [Word] {
+    public static func words(_ doc: PDFDocument) -> [Word] {
         var lines: [(words: [Word], edge: Bool)] = [], lineID = 0
         for i in 0..<doc.pageCount {
             guard let page = doc.page(at: i), let s = page.string else { continue }

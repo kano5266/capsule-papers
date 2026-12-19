@@ -11,7 +11,7 @@ import JavaScriptCore
 @MainActor package final class LiveRules {
   package static let shared = LiveRules()
   private let context = JSContext()!
-  package private(set) var ready = false
+  private(set) var ready = false
 
   /// For Notes, whose band shows the note's tags in the YAML head's place; set before a note is dressed.
   package func foldHead(_ on: Bool) { context.evaluateScript("var __liveFoldHead = \(on);") }
@@ -48,7 +48,7 @@ import JavaScriptCore
   }
 
   /// Empty where Prism or the language is missing.
-  package func tokens(_ code: String, _ lang: String) -> [(String, String?)] {
+  func tokens(_ code: String, _ lang: String) -> [(String, String?)] {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let json = live.invokeMethod("tokens", withArguments: [code, lang.lowercased()])?.toString(),
           let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[Any]] else { return [] }
@@ -61,9 +61,9 @@ import JavaScriptCore
     package struct Widget: Decodable {
       package let type: String; package let tex: String?; package let mark: String?; package let depth: Int?; package let n: Int?; package let done: Bool?; package let obj: String?; package let src: String?
       package let text: String?; package let lang: String?; package let alt: String?; package let height: String?; package let raw: String?   /* an object's: a listing's, a picture's, its own lines */
-      package let keys: [String]?   /* a citation's */
+      package let keys: [String]?, locators: [String]?   /* a citation's, a locator "" where a key has none */
     }
-    package var classes: [String] { (cls ?? "").split(separator: " ").map(String.init) }
+    var classes: [String] { (cls ?? "").split(separator: " ").map(String.init) }
   }
 
   package func decorate(_ view: Int, _ text: String, _ selection: NSRange) -> [Deco] {
@@ -75,7 +75,7 @@ import JavaScriptCore
   /// The rules keep the text they were last given and apply the edit to it, so only the edit crosses, not the whole
   /// note. `edit`: from, to in the old text, to in the new; nil when what they keep is not this text.
   package struct Updated: Decodable { package let edit: [Int]; package let spans: [[Int]]; package let decos: [Deco] }
-  package func update(_ view: Int, _ text: NSString, _ selection: NSRange, edited: (from: Int, to: Int, delta: Int)) -> (edit: (from: Int, oldTo: Int, newTo: Int), spans: [NSRange], decos: [Deco])? {
+  func update(_ view: Int, _ text: NSString, _ selection: NSRange, edited: (from: Int, to: Int, delta: Int)) -> (edit: (from: Int, oldTo: Int, newTo: Int), spans: [NSRange], decos: [Deco])? {
     guard edited.from >= 0, edited.to >= edited.from, edited.to <= text.length else { return nil }
     let inserted = text.substring(with: NSRange(location: edited.from, length: edited.to - edited.from))
     let lines = text.lineRange(for: NSRange(location: edited.from, length: edited.to - edited.from))
@@ -87,8 +87,8 @@ import JavaScriptCore
   }
 
   /// The text is the one the rules were last given or brought to, not handed over again: its length checks it.
-  package struct Restyled: Decodable { package let spans: [[Int]]; package let decos: [Deco] }
-  package func restyle(_ view: Int, length: Int, from was: NSRange, to now: NSRange) -> (spans: [NSRange], decos: [Deco])? {
+  struct Restyled: Decodable { package let spans: [[Int]]; package let decos: [Deco] }
+  func restyle(_ view: Int, length: Int, from was: NSRange, to now: NSRange) -> (spans: [NSRange], decos: [Deco])? {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let json = live.invokeMethod("restyle", withArguments: [view, length, was.location, NSMaxRange(was), now.location, NSMaxRange(now)])?.toString(),
           let r = try? JSONDecoder().decode(Restyled.self, from: Data(json.utf8)) else { return nil }
@@ -96,13 +96,13 @@ import JavaScriptCore
   }
 
   /// Its text kept and read by the rules, nothing dressed yet.
-  package func begin(_ view: Int, _ text: String, _ selection: NSRange) -> Bool {
+  func begin(_ view: Int, _ text: String, _ selection: NSRange) -> Bool {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let ok = live.invokeMethod("begin", withArguments: [view, text, selection.location, NSMaxRange(selection)]) else { return false }
     return ok.toBool()
   }
   /// Widened to whole paragraphs and objects; nil when the text the rules keep is not this one.
-  package func part(_ view: Int, length: Int, _ selection: NSRange, from: Int, to: Int) -> (spans: [NSRange], decos: [Deco])? {
+  func part(_ view: Int, length: Int, _ selection: NSRange, from: Int, to: Int) -> (spans: [NSRange], decos: [Deco])? {
     guard ready, let live = context.objectForKeyedSubscript("__live"),
           let json = live.invokeMethod("part", withArguments: [view, length, selection.location, NSMaxRange(selection), from, to])?.toString(),
           let r = try? JSONDecoder().decode(Restyled.self, from: Data(json.utf8)) else { return nil }
@@ -128,8 +128,8 @@ import JavaScriptCore
 
   /// Each view's text and parse kept apart in the rules (live-host.js) by an id of the view's.
   private var lastView = 0
-  package func newView() -> Int { lastView += 1; return lastView }
-  package func release(_ view: Int) { _ = context.objectForKeyedSubscript("__live")?.invokeMethod("release", withArguments: [view]) }
+  func newView() -> Int { lastView += 1; return lastView }
+  func release(_ view: Int) { _ = context.objectForKeyedSubscript("__live")?.invokeMethod("release", withArguments: [view]) }
 }
 
 /* ---------- the look ---------- */
@@ -144,14 +144,14 @@ package struct LiveStyle {
   package var code = NSFont.monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
   package var ink = NSColor.labelColor, faint = NSColor.secondaryLabelColor, markup = NSColor.tertiaryLabelColor
   package var link = NSColor.linkColor
-  package var highlight = NSColor(srgbRed: 250 / 255, green: 214 / 255, blue: 60 / 255, alpha: 0.45)   /* the highlighter's yellow */
+  var highlight = NSColor(srgbRed: 250 / 255, green: 214 / 255, blue: 60 / 255, alpha: 0.45)   /* the highlighter's yellow */
   /* the language's tones (==words=={tone=pink}); amber, or a tone not here, is the yellow */
   package var tones: [String: NSColor] = ["pink": NSColor.systemPink.withAlphaComponent(0.3), "green": NSColor.systemGreen.withAlphaComponent(0.3),
                                   "cyan": NSColor.systemCyan.withAlphaComponent(0.3), "lavender": NSColor.systemPurple.withAlphaComponent(0.25),
                                   "sky": NSColor.systemBlue.withAlphaComponent(0.22)]
   /* code's, a listing's, a table's: as SwiftUI's .quaternary.opacity(0.6) */
-  package var ground = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 0, alpha: 0.06) }
-  package var quoteBar = NSColor.quaternaryLabelColor
+  var ground = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 0, alpha: 0.06) }
+  var quoteBar = NSColor.quaternaryLabelColor
   package var indent: CGFloat = 16          /* a list's level */
   package var mark: CGFloat = 18            /* a list item's mark: its bullet, number or box, and the room after it */
   package var quote: CGFloat = 10
@@ -178,14 +178,14 @@ package struct LiveStyle {
   /// A column of at most this width, centred; nil: the view's width.
   package var column: CGFloat? = nil
 
-  package func heading(_ level: Int) -> NSFont { headings[min(max(level, 1), headings.count) - 1] }
+  func heading(_ level: Int) -> NSFont { headings[min(max(level, 1), headings.count) - 1] }
 }
 
 /* ---------- the view ---------- */
 
 extension NSAttributedString.Key {
-  package static let liveHidden = NSAttributedString.Key("plain.live.hidden")   /* markup not shown */
-  package static let liveWidget = NSAttributedString.Key("plain.live.widget")   /* a widget's place: its first character */
+  static let liveHidden = NSAttributedString.Key("plain.live.hidden")   /* markup not shown */
+  static let liveWidget = NSAttributedString.Key("plain.live.widget")   /* a widget's place: its first character */
 }
 
 open class LiveTextView: AnchoredTextView {
@@ -201,6 +201,9 @@ open class LiveTextView: AnchoredTextView {
   package var math: ((String, CGFloat, Bool) -> (NSImage, CGFloat)?)?
   /// A paper's label for a key ("König et al. 2025"), nil for a key no paper has. Unset: a citation stays as written.
   package var cite: ((String) -> String?)?
+  /// A click on a drawn citation's paper, with its key and its locator as written ("p. 4"), nil for none. Unset: the
+  /// click puts the caret in it.
+  package var openCite: ((String, String?) -> Void)?
 
   private struct Drawn {
     let widget: LiveRules.Deco.Widget; let size: NSSize; let depth: CGFloat; let image: NSImage?
@@ -758,7 +761,10 @@ open class LiveTextView: AnchoredTextView {
       case "CiteWidget":
         guard let cite, let keys = w.keys, !keys.isEmpty else { continue }
         let font = ts.attribute(.font, at: d.from, effectiveRange: nil) as? NSFont ?? style.body
-        let parts = keys.map { k in cite(k).map { (label: $0, known: true) } ?? (label: "@" + k, known: false) }
+        let parts = keys.enumerated().map { i, k in
+          let at = w.locators.flatMap { i < $0.count && !$0[i].isEmpty ? ", " + $0[i] : nil } ?? ""
+          return cite(k).map { (label: $0 + at, known: true) } ?? (label: "@" + k + at, known: false)
+        }
         place(ts, r, Drawn(widget: w, size: NSSize(width: citeWidth(parts, font), height: font.pointSize), depth: 0, image: nil, cite: parts, font: font))
       case "ObjWidget":
         let width = max(80, (textContainer?.size.width ?? 400) - (textContainer?.lineFragmentPadding ?? 5) * 2)
@@ -780,7 +786,7 @@ open class LiveTextView: AnchoredTextView {
   /* markup not shown, kept in the text: a tenth of a point in no colour, each character kerned back by its share of the
      run's width (after nodes-app/swift-markdown-engine: a kern applies to every character). By attributes alone:
      TextKit 2 has none of TextKit 1's glyph hooks */
-  package static let hiddenFont = NSFont.systemFont(ofSize: 0.1)
+  static let hiddenFont = NSFont.systemFont(ofSize: 0.1)
   /* made once: a dictionary the text storage has seen is merged faster than a new one (a whole restyle spent a third of
      its time on new ones) */
   private var hiddenAttributes: [String: (attributes: [NSAttributedString.Key: Any], width: CGFloat)] = [:]
@@ -1417,6 +1423,7 @@ open class LiveTextView: AnchoredTextView {
       return
     }
     if isLive, let c = taskAt(convert(e.locationInWindow, from: nil)), tick(c) { return }
+    if isLive, let open = openCite, let c = citesDrawn().first(where: { $0.rect.contains(p) }) { open(c.key, c.locator); return }
     super.mouseDown(with: e)
   }
   /* through the view, so that undo has it; false when the line is no task */
@@ -1444,6 +1451,30 @@ open class LiveTextView: AnchoredTextView {
     }
     return out
   }
+  /// In the screen's coordinates, for mac/CommonUI/Keys/Hints.swift.
+  package func citesShown() -> [(rect: NSRect, key: String, open: () -> Void)] {
+    guard isLive, let w = window, let open = openCite else { return [] }
+    let shown = visibleRect
+    return citesDrawn().filter { shown.intersects($0.rect) }.map { c in (w.convertToScreen(convert(c.rect, to: nil)), c.key, { open(c.key, c.locator) }) }
+  }
+  /* each paper of each citation drawn, its symbol and label; a key no paper has takes no click */
+  private func citesDrawn() -> [(rect: NSRect, key: String, locator: String?)] {
+    let o = textContainerOrigin
+    var out: [(rect: NSRect, key: String, locator: String?)] = []
+    for (c, d) in widgets {
+      guard let parts = d.cite, let keys = d.widget.keys, keys.count == parts.count, let (line, x, _) = place(of: c) else { continue }
+      let font = d.font ?? style.body, gap = ("; " as NSString).size(withAttributes: [.font: font]).width, symbol = citeSymbol(font)?.size.width ?? 0
+      var at = o.x + x
+      for (i, p) in parts.enumerated() {
+        if i > 0 { at += gap }
+        let width = (p.known ? symbol + Self.citeGap : 0) + (p.label as NSString).size(withAttributes: [.font: font]).width
+        let locator = d.widget.locators.flatMap { i < $0.count && !$0[i].isEmpty ? $0[i] : nil }
+        if p.known { out.append((NSRect(x: at, y: o.y + line.minY, width: width, height: line.height), keys[i], locator)) }
+        at += width
+      }
+    }
+    return out
+  }
   private func taskAt(_ point: NSPoint) -> Int? {
     let o = textContainerOrigin
     for (c, d) in widgets where d.widget.mark == "task" {
@@ -1455,24 +1486,24 @@ open class LiveTextView: AnchoredTextView {
 }
 
 /* what a search found inside an object drawn in place, in the object's own text (`raw` a table's, the code a listing's) */
-package final class ObjectMarks {
-  package var marks: [NSRange] = [], current: NSRange?
+final class ObjectMarks {
+  var marks: [NSRange] = [], current: NSRange?
   /// A formula or a picture, whose source is not what is drawn: a ring around it while it holds a match.
-  package let whole: Bool
-  package var holds = false
+  let whole: Bool
+  var holds = false
   /// Set as the picture is made.
-  package var rect: ((NSRange) -> NSRect?)?
+  var rect: ((NSRange) -> NSRect?)?
   /// Where the object's text begins in its lines; nil when it is not found there, and nothing is marked in it.
-  package let offset: Int?
-  package init(within lines: String, _ text: String) {
+  let offset: Int?
+  init(within lines: String, _ text: String) {
     let r = text.isEmpty ? NSRange(location: 0, length: 0) : (lines as NSString).range(of: text)
     offset = r.location == NSNotFound ? nil : r.location
     whole = false
   }
-  package init(whole: Void) { offset = nil; self.whole = true }
+  init(whole: Void) { offset = nil; self.whole = true }
   /// `map`: each character's place in the object's text (a table's cells drop its marks); nil, the text is the object's
   /// own.
-  package func marking(_ s: NSAttributedString, map: [Int]?) -> NSAttributedString {
+  func marking(_ s: NSAttributedString, map: [Int]?) -> NSAttributedString {
     guard offset != nil, !marks.isEmpty || current != nil else { return s }
     let m = NSMutableAttributedString(attributedString: s), n = m.length
     func runs(_ r: NSRange) -> [NSRange] {

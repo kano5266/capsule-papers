@@ -8,14 +8,19 @@ import UIKit
 import SwiftUI
 
 package enum AppColour: String, CaseIterable, Identifiable {
-  case blue, lavender, pink, butter, mint, aqua, sky
+  case clear, blue, lavender, pink, butter, mint, aqua, sky
   package var id: String { rawValue }
   package var name: String {
     switch self {
+    case .clear: String(localized: "colour.clear", defaultValue: "Clear", comment: "the app's colour: none, the glass untinted (not the verb)")
     case .blue: String(localized: "Blue", comment: "the app's colour"); case .lavender: String(localized: "Lavender"); case .pink: String(localized: "Pink")
     case .butter: String(localized: "Butter"); case .mint: String(localized: "Mint"); case .aqua: String(localized: "Aqua"); case .sky: String(localized: "Sky")
     }
   }
+
+  /// The colours an app offers to choose: Clear only where the app adds it at launch
+  package static var offered: [AppColour] = allCases.filter { $0 != .clear }
+  package static func offeringClear() { offered = allCases }
 
   package static func chosen(_ key: String = "colour") -> AppColour { AppColour(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .blue }
 
@@ -24,6 +29,7 @@ package enum AppColour: String, CaseIterable, Identifiable {
      square root of how much */
   private var spec: (tone: Int, night: [Int], pen: Int, penNight: Int, rows: CGFloat) {
     switch self {
+    case .clear:    return (0x3a3a3c, [0x1c1c1e, 0x111113, 0x18181a], 0x1d1d1f, 0xf5f5f7, 0)
     case .blue:     return (0x6f86dd, [0x3c4a8c, 0x282e5a, 0x323c78], 0x6f86dd, 0x6f86dd, 0.22)
     case .lavender: return (0x9478d7, [0x574185, 0x382a57, 0x483572], 0x5f3df5, 0x7f64f7, 0.22)
     case .pink:     return (0xe380a9, [0x7d3253, 0x512136, 0x6a2745], 0xf53d81, 0xf7649a, 0.249)
@@ -45,31 +51,43 @@ package enum AppColour: String, CaseIterable, Identifiable {
     #endif
   }
 
-  package var tone: Color { Color(nsColor: toneNS) }
-  package var toneNS: NSColor { Self.rgb(spec.tone) }
-  package func pen(night: Bool) -> NSColor { Self.rgb(night ? spec.penNight : spec.pen) }
-  package var pen: Color { let s = self; return Color(nsColor: Self.dynamic { s.pen(night: $0) }) }
-  package func rows(night: Bool) -> NSColor { Self.rgb(spec.tone, night ? 0.32 : spec.rows) }
-  package var rows: Color { let s = self; return Color(nsColor: Self.dynamic { s.rows(night: $0) }) }
+  package var tone: Color { self == .clear ? ClearAccent.shared.colour : Color(nsColor: toneNS) }
+  /* clear: ClearAccent, by default the Mac's accent colour, which is the app's declared accent while the Mac's is Multicolor */
+  package var toneNS: NSColor { self == .clear ? ClearAccent.shared.ns : Self.rgb(spec.tone) }
+  #if os(macOS)
+  static var accent: NSColor { .controlAccentColor }
+  #else
+  static var accent: NSColor { .tintColor }
+  #endif
+  package func pen(night: Bool) -> NSColor { self == .clear ? ClearAccent.shared.ns : Self.rgb(night ? spec.penNight : spec.pen) }
+  package var pen: Color { let s = self; return s == .clear ? ClearAccent.shared.colour : Color(nsColor: Self.dynamic { s.pen(night: $0) }) }
+  package func rows(night: Bool) -> NSColor {
+    self == .clear ? ClearAccent.shared.ns.withAlphaComponent(night ? 0.32 : AppColour.blue.spec.rows) : Self.rgb(spec.tone, night ? 0.32 : spec.rows)
+  }
+  package var rows: Color {
+    let s = self
+    if s == .clear { _ = ClearAccent.shared.ns }   /* read here, in a body, so Observation redraws it at a change */
+    return Color(nsColor: Self.dynamic { s.rows(night: $0) })
+  }
   /* for a layer (Proof's diff): the same colours and places as wash() */
   package func washColours(night: Bool) -> [(NSColor, CGFloat)] {
-    let s = spec
-    return night ? zip(s.night, [(0.84, 0.0), (0.68, 0.6), (0.80, 1.0)]).map { (Self.rgb($0, CGFloat($1.0)), CGFloat($1.1)) }
-                 : [(0.60, 0.0), (0.28, 0.6), (0.44, 1.0)].map { (Self.rgb(s.tone, CGFloat($0.0)), CGFloat($0.1)) }
+    zip(night ? spec.night : [dayWash, dayWash, dayWash], zip(strengths(night: night), [0.0, 0.6, 1.0]))
+      .map { (Self.rgb($0, CGFloat($1.0)), CGFloat($1.1)) }
   }
   package func wash(night: Bool) -> [Gradient.Stop] {
-    let s = spec
-    return night
-      ? zip(s.night, [(0.84, 0.0), (0.68, 0.6), (0.80, 1.0)]).map { .init(color: Color(nsColor: Self.rgb($0, CGFloat($1.0))), location: $1.1) }
-      : [(0.60, 0.0), (0.28, 0.6), (0.44, 1.0)].map { .init(color: Color(nsColor: Self.rgb(s.tone, CGFloat($0.0))), location: $0.1) }
+    washColours(night: night).map { .init(color: Color(nsColor: $0.0), location: $0.1) }
   }
+  private func strengths(night: Bool) -> [Double] {
+    night ? [0.84, 0.68, 0.80] : self == .clear ? [0.70, 0.50, 0.62] : [0.60, 0.28, 0.44]
+  }
+  private var dayWash: Int { self == .clear ? 0xffffff : spec.tone }
 }
 
 /* set once at the window's root */
 extension EnvironmentValues {
   @Entry package var appColour: AppColour = .blue
   /// True below TintedGlassRoot, and in a host that sets the app's colour itself.
-  @Entry package var appColourSet = false
+  @Entry var appColourSet = false
 }
 /* the app's colour or glass as a frame part reads it. Unset, the part draws blue on plain glass, nearly right, so a
    window missing TintedGlassRoot is easily missed: a debug build stops at the read, naming the part; a release build
@@ -84,8 +102,8 @@ extension EnvironmentValues {
 }
 
 package struct ColourPicker: View {
-  package let title: LocalizedStringResource
-  @Binding package var colour: String
+  let title: LocalizedStringResource
+  @Binding var colour: String
   package var body: some View {
     let chosen = AppColour(rawValue: colour) ?? .blue
     LabeledContent(String(localized: title)) {
@@ -98,23 +116,23 @@ package struct ColourPicker: View {
   package init(title: LocalizedStringResource, colour: Binding<String>) { self.title = title; self._colour = colour }
 }
 
-/* the frame's glass, told apart by value (the blur draws each kind its own way) and made the system's only where glass
-   is drawn: SwiftUI's Glass and its container, ids, transitions and unions are macOS 26's, and the apps run from 15 */
+/* the frame's glass, made the system's only where glass is drawn: SwiftUI's Glass and its container, ids, transitions
+   and unions are macOS 26's, and the apps run from 15 */
 package struct FrameGlass: Equatable {
-  package var isClear = false
-  package var tint: Color? = nil
-  package var isInteractive = false
+  var isClear = false
+  var tint: Color? = nil
+  var isInteractive = false
   package static let regular = FrameGlass()
   package static let clear = FrameGlass(isClear: true)
   package func tint(_ c: Color?) -> FrameGlass { var g = self; g.tint = c; return g }
   package func interactive(_ on: Bool = true) -> FrameGlass { var g = self; g.isInteractive = on; return g }
   @available(macOS 26, iOS 26, *)
-  package var system: Glass {
+  var system: Glass {
     var g: Glass = isClear ? .clear : .regular
     if let tint { g = g.tint(tint) }
     return isInteractive ? g.interactive() : g
   }
-  package init(isClear: Bool = false, tint: Color? = nil, isInteractive: Bool = false) {
+  init(isClear: Bool = false, tint: Color? = nil, isInteractive: Bool = false) {
     self.isClear = isClear
     self.tint = tint
     self.isInteractive = isInteractive
@@ -122,8 +140,8 @@ package struct FrameGlass: Equatable {
 }
 /// The system's glass container from 26; below it the content alone, which the blur needs no container for.
 package struct GlassGroup<Content: View>: View {
-  package var spacing: CGFloat? = nil
-  @ViewBuilder package let content: () -> Content
+  var spacing: CGFloat? = nil
+  @ViewBuilder let content: () -> Content
   package var body: some View {
     if #available(macOS 26, iOS 26, *) { GlassEffectContainer(spacing: spacing) { content() } } else { content() }
   }
@@ -150,7 +168,7 @@ extension View {
     if #available(macOS 26, iOS 26, *) { buttonStyle(.glassProminent) } else { buttonStyle(.borderedProminent) }
   }
   /// The system's glass from 26, nothing below it, where a view must be glass or nothing (the blur draws its own face)
-  @ViewBuilder package func systemGlass<S: Shape>(_ glass: FrameGlass, in shape: S) -> some View {
+  @ViewBuilder func systemGlass<S: Shape>(_ glass: FrameGlass, in shape: S) -> some View {
     if #available(macOS 26, iOS 26, *) { glassEffect(glass.system, in: shape) } else { self }
   }
 }
@@ -169,31 +187,102 @@ package enum TextMark {
   package static let green = AppColour.dynamic { AppColour.rgb($0 ? 0x2fae64 : 0x0a7038) }
 }
 
+/// Clear's accent: the Mac's accent colour, or while set a colour of the app's, moved to over a quarter of a second;
+/// every part of Clear that takes the accent reads it, the palette and the labels too. While Settings is the key window
+/// it is the Mac's, as Settings' own controls are.
+@Observable package final class ClearAccent {
+  package static let shared = ClearAccent()
+  static let seconds = 0.25
+  @ObservationIgnored private var wanted: Color?
+  @ObservationIgnored private var settingsKey = false
+  #if os(macOS)
+  @ObservationIgnored private var keyWatch: NSObjectProtocol?
+  #endif
+  private var set: Color?
+  private var setNS: NSColor?
+  private var progress = 1.0
+  @ObservationIgnored private var from: (Color) -> Color = { $0 }
+  @ObservationIgnored private var timer: Timer?
+
+  private static var mac: Color { Color(nsColor: AppColour.accent) }
+  /// part way from the last while it moves
+  var colour: Color {
+    let to = set ?? Self.mac
+    return progress >= 1 ? to : from(Self.mac).mix(with: to, by: progress, in: .perceptual)
+  }
+  /// where it is going, for AppKit's parts
+  var ns: NSColor { setNS ?? AppColour.accent }
+
+  /// moves to c from wherever it is; nil, the Mac's accent
+  package func move(to c: Color?) {
+    wanted = c
+    #if os(macOS)
+    if keyWatch == nil {
+      keyWatch = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] n in
+        MainActor.assumeIsolated {
+          guard let self, let w = n.object as? NSWindow else { return }
+          self.settingsKey = SettingsWindow.holds(w)
+          self.go(to: self.settingsKey ? nil : self.wanted)
+        }
+      }
+    }
+    #endif
+    go(to: settingsKey ? nil : c)
+  }
+  private func go(to c: Color?) {
+    guard c != set else { return }
+    let was = (from, set, progress)
+    from = { base in was.2 >= 1 ? was.1 ?? base : was.0(base).mix(with: was.1 ?? base, by: was.2, in: .perceptual) }
+    set = c
+    setNS = c.map { NSColor($0) }
+    progress = 0
+    let start = Date()
+    timer?.invalidate()
+    timer = Timer(timeInterval: 1 / 120, repeats: true) { [weak self] t in
+      guard let self else { return t.invalidate() }
+      let x = min(1, Date().timeIntervalSince(start) / Self.seconds)
+      self.progress = 1 - pow(1 - x, 3)
+      if x >= 1 { t.invalidate(); self.timer = nil }
+    }
+    RunLoop.main.add(timer!, forMode: .common)
+  }
+}
+
 package enum TintedGlass {
   package static let strength = 0.1, chosen = 0.4
-  package static func glass(_ c: AppColour) -> FrameGlass { .regular.tint(c.tone.opacity(strength)) }
+  /// clear: the glass untinted
+  static func strength(_ c: AppColour) -> Double { c == .clear ? 0 : strength }
+  package static func glass(_ c: AppColour) -> FrameGlass { c == .clear ? .regular : .regular.tint(c.tone.opacity(strength)) }
   package static func chosenGlass(_ c: AppColour) -> FrameGlass { .regular.tint(c.tone.opacity(chosen)) }
   /// a lone button that is on (the diff's link), as Capsule Slides' overview button; the chosen glass is a part's among others
   package static func onGlass(_ c: AppColour) -> FrameGlass { .regular.tint(c.tone) }
-  package static func tint(_ c: AppColour) -> NSColor { c.toneNS.withAlphaComponent(strength) }
+  static func tint(_ c: AppColour) -> NSColor { c.toneNS.withAlphaComponent(strength(c)) }
 }
 
 /* on a card's glass, the app colour's glass under more of it reads poorly: what is pressed or typed in there takes
    white instead, a third as strong at night */
 package enum CardGlass {
   package static let button = 0.2, field = 0.6
-  package static func white(_ strength: Double, _ scheme: ColorScheme) -> FrameGlass {
+  static func white(_ strength: Double, _ scheme: ColorScheme) -> FrameGlass {
     .regular.tint(.white.opacity(scheme == .dark ? strength / 3 : strength))
   }
 }
 /// A chosen row: glass on 27; under the blur the buttons' blur by day and the app colour's plate at night
-package struct ChosenRowGlass<S: InsettableShape>: View {
-  package let shape: S
+struct ChosenRowGlass<S: InsettableShape>: View {
+  let shape: S
   @Environment(\.drawsBlur) private var blur
   @Environment(\.colorScheme) private var scheme
   @AppSetting(\.appColour, "ChosenRowGlass") private var colour
-  package var body: some View {
-    if !blur { Color.clear.systemGlass(.regular, in: shape) }
+  #if os(macOS)
+  @Environment(\.controlActiveState) private var state
+  private var front: Bool { state == .key || state == .active }
+  #else
+  private let front = true
+  #endif
+  var body: some View {
+    if colour == .clear && front {
+      Color.clear.rimmedGlass(TintedGlass.chosenGlass(colour), in: shape)
+    } else if !blur { Color.clear.systemGlass(.regular, in: shape) }
     else if scheme == .dark { shape.fill(colour.rows) }
     else { BlurFace(shape: shape, glass: .regular) }
   }
@@ -221,12 +310,12 @@ package enum Blur {
     addSubview(base)
     draw()
   }
-  package required init?(coder: NSCoder) { fatalError() }
+  required init?(coder: NSCoder) { fatalError() }
   package var cornerRadius: CGFloat = 0 {
     didSet { if glass != nil { if #available(macOS 26, *) { (glass as? NSGlassEffectView)?.cornerRadius = cornerRadius } } else if cornerRadius != oldValue { draw() } }
   }
   package var tintColor: NSColor? {
-    didSet { if glass != nil { if #available(macOS 26, *) { (glass as? NSGlassEffectView)?.tintColor = tintColor } } else if (tintColor == nil) != (oldValue == nil) { draw() } }
+    didSet { if glass != nil { if #available(macOS 26, *) { (glass as? NSGlassEffectView)?.tintColor = tintColor } } else if tintColor != oldValue { draw() } }
   }
   package var contentView: NSView? {
     didSet {
@@ -240,9 +329,7 @@ package enum Blur {
   }
   private func draw() {
     guard let face else { return }
-    let c = AppColour.chosen()
-    face.rootView = AnyView(BlurFace(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous), glass: tintColor == nil ? .regular : TintedGlass.glass(c))
-      .environment(\.appColour, c).environment(\.appColourSet, true))
+    face.rootView = AnyView(BlurFace(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous), glass: .regular.tint(tintColor.map { Color(nsColor: $0) })))
   }
   private final class FaceHost: NSHostingView<AnyView> {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -250,29 +337,23 @@ package enum Blur {
 }
 #endif
 package struct BlurFace<S: InsettableShape>: View {
-  package let shape: S
-  package let glass: FrameGlass?   // nil: a joined group's face, in the app's tint
-  package var piece = false   // a piece of a joined group, whose face the group draws: only a lit or chosen fill
-  package var floating = false
-  @Environment(\.colorScheme) private var scheme
-  @Environment(\.appColour) private var colour
-  /* Glass is Equatable: the frame's few glasses are told apart by value, so every caller's glass keeps its meaning */
-  private func `is`(_ g: FrameGlass) -> Bool { glass == g || glass == g.interactive() }
+  let shape: S
+  let glass: FrameGlass?   // nil: a joined group's face, in the app's tint
+  var piece = false   // a piece of a joined group, whose face the group draws: only a tint other than the group's
+  var floating = false
+  @Environment(\.self) private var environment
   package var body: some View {
-    let night = scheme == .dark
-    let lit = glass != nil && `is`(TintedGlass.onGlass(colour))
-    let chosen = glass != nil && `is`(TintedGlass.chosenGlass(colour))
-    let tinted = glass == nil || `is`(TintedGlass.glass(colour))
-    let white = glass == nil ? nil : [CardGlass.button, CardGlass.field].first { `is`(CardGlass.white($0, scheme)) }
+    let night = environment.colorScheme == .dark
+    let group = TintedGlass.glass(environment.appColour).tint
+    let tint = glass == nil ? group : glass?.tint
     ZStack {
-      if lit { shape.fill(colour.tone) }
-      else if piece { if chosen { shape.fill(colour.tone.opacity(TintedGlass.chosen)) } }
+      if piece { if let tint, tint != group { shape.fill(tint) } }
       else {
-        shape.fill(.regularMaterial)
-        if let white { shape.fill(.white.opacity(night ? white / 3 : white)) }
-        shape.fill(colour.tone.opacity(chosen ? TintedGlass.chosen : tinted ? TintedGlass.strength : 0))
+        /* none under an opaque tint, where it would only thicken the tint's antialiased edge */
+        if (tint?.resolve(in: environment).opacity ?? 0) < 1 { shape.fill(.regularMaterial) }
+        if let tint { shape.fill(tint) }
+        shape.strokeBorder(Color.primary.opacity(night ? 0.2 : 0.14), lineWidth: 0.5)
       }
-      if !piece { shape.strokeBorder(Color.primary.opacity(night ? 0.2 : 0.14), lineWidth: 0.5) }
     }
     .compositingGroup()
     .shadow(color: .black.opacity(floating ? (night ? 0.45 : 0.18) : 0), radius: floating ? 14 : 0, y: floating ? 5 : 0)
@@ -326,14 +407,14 @@ extension View {
   /// A field on a card's glass, in CardGlass.field's white: a capsule for one line, corners 8 for several.
   package func cardField(lines: Bool = false) -> some View { modifier(CardField(lines: lines)) }
 }
-package struct OnCardGlass: ViewModifier {
+struct OnCardGlass: ViewModifier {
   @Environment(\.colorScheme) private var scheme
-  package func body(content: Content) -> some View { content.environment(\.cardGlass, CardGlass.white(CardGlass.button, scheme)) }
+  func body(content: Content) -> some View { content.environment(\.cardGlass, CardGlass.white(CardGlass.button, scheme)) }
 }
-package struct CardField: ViewModifier {
-  package let lines: Bool
+struct CardField: ViewModifier {
+  let lines: Bool
   @Environment(\.colorScheme) private var scheme
-  package func body(content: Content) -> some View {
+  func body(content: Content) -> some View {
     let glass = CardGlass.white(CardGlass.field, scheme)
     if lines {
       content.rimmedGlass(glass, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -356,16 +437,42 @@ package struct TintedGlassRoot: ViewModifier {
   }
 }
 
+/* Clear's colour for what a button does, on its glass only while the pointer is over it; in the other app colours the
+   button keeps the app's glass */
+package enum Meaning {
+  case add, remove, done, cancel, star, edit
+  var colour: Color {
+    switch self { case .add, .done: .green; case .remove, .cancel: .red; case .star: .yellow; case .edit: .orange }
+  }
+  static let strength = 0.3
+}
+extension View {
+  package func meaning(_ m: Meaning) -> some View { modifier(MeaningHover(meaning: m)) }
+}
+private struct MeaningHover: ViewModifier {
+  let meaning: Meaning
+  @Environment(\.appColour) private var colour
+  @Environment(\.isEnabled) private var enabled
+  @Environment(\.cardGlass) private var glass
+  @State private var over = false
+  func body(content: Content) -> some View {
+    content
+      .environment(\.cardGlass, colour == .clear && over && enabled ? .regular.tint(meaning.colour.opacity(Meaning.strength)) : glass)
+      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { over = h } }
+  }
+}
+
 /* the app's colours as dots, the chosen one ringed in its pen (Settings, Welcome) */
 package struct ColourDots: View {
-  @Binding package var colour: String
-  package var size: CGFloat = 18, gap: CGFloat = 1
+  @Binding var colour: String
+  var size: CGFloat = 18, gap: CGFloat = 1
   package var body: some View {
     let chosen = AppColour(rawValue: colour) ?? .blue
     HStack(spacing: gap) {
-      ForEach(AppColour.allCases) { c in
+      ForEach(AppColour.offered) { c in
         Button { colour = c.rawValue } label: {
-          Circle().fill(c.tone).overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: 0.5))
+          Circle().fill(c == .clear ? AnyShapeStyle(LinearGradient(stops: [.init(color: .white, location: 0.5), .init(color: .black, location: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(c.tone))
+            .overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: 0.5))
             .frame(width: size, height: size).padding(4)
             .overlay { if c == chosen { Circle().strokeBorder(c.pen, lineWidth: 2) } }
             .contentShape(Circle())
@@ -385,9 +492,9 @@ package struct ColourDots: View {
 /* the blur between and under the cards, washed with the app's colour; the cards' tints lie over it. `over`: a second
    colour laid on it as far as `amount` says, 0 to 1 */
 package struct BarWash: View {
-  package var colour: AppColour? = nil   // nil, the window's (\.appColour)
-  package var over: AppColour? = nil
-  package var amount: Double = 0
+  var colour: AppColour? = nil   // nil, the window's (\.appColour)
+  var over: AppColour? = nil
+  var amount: Double = 0
   @Environment(\.colorScheme) private var scheme
   @Environment(\.appColour) private var root
   package var body: some View {

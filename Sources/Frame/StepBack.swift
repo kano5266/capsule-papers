@@ -8,7 +8,7 @@ import AppKit
 import QuartzCore
 
 /* a click's slide by default; a swipe's finish shorter */
-package struct StepSeconds: TransactionKey { package static let defaultValue: Double = 0.32 }
+struct StepSeconds: TransactionKey { package static let defaultValue: Double = 0.32 }
 extension Transaction {
   package var stepSeconds: Double {
     get { self[StepSeconds.self] }
@@ -17,8 +17,8 @@ extension Transaction {
 }
 
 package struct StepBack<Content: View>: NSViewRepresentable {
-  package var scale: CGFloat
-  @ViewBuilder package let content: () -> Content
+  var scale: CGFloat
+  @ViewBuilder let content: () -> Content
   package func makeNSView(context: Context) -> StepBackHost {
     let v = StepBackHost()
     let h = NSHostingView(rootView: content())
@@ -42,7 +42,7 @@ package final class StepBackHost: NSView {
   private func along(_ s: CGFloat) -> Double { Double(max(0, min(1, (1 - s) / (1 - Self.back)))) }
 
   package override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
-  package required init?(coder: NSCoder) { fatalError("made in code") }
+  required init?(coder: NSCoder) { fatalError("made in code") }
 
   private var scale: CGFloat = 1
   private var following = false         /* a swipe's fingers followed: the step held paused at their place */
@@ -60,7 +60,7 @@ package final class StepBackHost: NSView {
   }
 
   /* `seconds` nil: at once, or, between the ends or during a swipe, held paused at that place */
-  package func step(to s: CGFloat, seconds: Double?) {
+  func step(to s: CGFloat, seconds: Double?) {
     guard let l = layer else { scale = s; return }
     if let seconds {
       guard s != scale || following else { return }

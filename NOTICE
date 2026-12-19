@@ -9,6 +9,7 @@ later version. See LICENSE.
 These folders are under the MIT License instead, each with its own LICENSE:
 
   Sources/Agents        the service Chat talks to
+  Sources/CommonPDF     a PDF handed to PDFKit so that it reads the words apart
   Sources/CommonRules   the rules the apps share
   Sources/Editor        the text editor and its live view
   Sources/Frame         the window's frame, its cards, keys and Chat
@@ -19,7 +20,9 @@ These folders are under the MIT License instead, each with its own LICENSE:
 Code by others keeps its own licence, named beside it: SwaTex in
 Sources/SwaTex, TeX Live's SyncTeX parser in
 Sources/ProofCore/Sources/SyncTeXParser, and CodeMirror's vim in
-Resources/vim.js (Resources/vim.LICENSE).
+Resources/vim.js (Resources/vim.LICENSE). Sparkle, the updater, is downloaded
+at the build (Sources/Sparkle/sparkle.sh) and keeps its MIT License, which the
+app carries in Contents/Frameworks/Sparkle.framework.
 
 The name "Capsule Papers" and its icon (Resources/Papers.icon) are not covered
 by any of these licences: they identify this project, and a version you

@@ -22,7 +22,7 @@ struct NoteField: NSViewRepresentable {
   static let footerSize: CGFloat = 15, footerLine: CGFloat = 24
 
   func makeNSView(context: Context) -> NSView {
-    let view = NoteTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
+    let view = NoteTextView(frame: .zero)
     let scroll = BareScroll()
     scroll.drawsBackground = false
     scroll.hasVerticalScroller = true
@@ -51,10 +51,8 @@ struct NoteField: NSViewRepresentable {
     view.chrome = bar
     let footer = Footer(bar: bar)
     footer.type(Self.footerSize, line: Self.footerLine)
-    footer.showsPosition = true
     let word = FileWord(footer: footer)
     word.retry = { [weak bar] in bar?.onSave?() }
-    word.onShow = { [weak coordinator] in coordinator?.place() }
     said?.word = word
     coordinator.word = word
     let box = NSView()
@@ -79,7 +77,7 @@ struct NoteField: NSViewRepresentable {
     c.bar?.onSave = save
     view.onSaveKey = save
     if view.base != folder { view.base = folder; c.folder = folder; view.relive() }
-    (view.enclosingScrollView as? BareScroll)?.bars = NSEdgeInsets(top: bars, left: 0, bottom: vim ? c.footer?.room ?? 0 : 0, right: 0)
+    (view.enclosingScrollView as? BareScroll)?.bars = NSEdgeInsets(top: bars, left: 0, bottom: c.footer?.room ?? 0, right: 0)
     view.isLive = live
     if view.string != text { view.setText(text) }
     if vim, view.editor == nil {
@@ -88,9 +86,7 @@ struct NoteField: NSViewRepresentable {
       view.flush()
     }
     if !vim, view.editor != nil { view.detachVim() }
-    c.vim = vim
     c.word?.vim = vim
-    c.place()
   }
   @MainActor private static var engineSet = false
 
@@ -100,10 +96,8 @@ struct NoteField: NSViewRepresentable {
     weak var bar: VimBar?
     weak var footer: Footer?
     var word: FileWord?
-    var vim = true
     var folder: URL?
     init(text: Binding<String>) { self.text = text }
-    @MainActor func place() { footer?.show(vim || !(word?.word.isEmpty ?? true)) }
 
     func textDidChange(_ n: Notification) {
       guard let view = n.object as? NSTextView else { return }

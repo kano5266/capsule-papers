@@ -74,7 +74,8 @@ public enum People {
     people.filter { $0.family == p.family && mayBeOne($0.given, p.given) }
   }
 
-  public static func initialsOnly(_ n: Name) -> Bool { !n.given.isEmpty && n.given.allSatisfy { $0.split(separator: "-").allSatisfy { $0.count == 1 } } }
+  public static func initialsOnly(_ n: Name) -> Bool { initialsOnly(n.given) }
+  public static func initialsOnly(_ given: [String]) -> Bool { !given.isEmpty && given.allSatisfy { $0.split(separator: "-").allSatisfy { $0.count == 1 } } }
 
   /* a name is only filled in, never put in place of another */
   public static func completed(_ authors: String, from other: String) -> String {

@@ -16,17 +16,17 @@ package enum AgentsSocket {
     return p
   }()
   /* posted by the service when a reply becomes unseen or seen, its folder the object; agents.json says which */
-  package static let unread = Notification.Name("local.capsule.agents.unread")
-  package static let records = folder.appendingPathComponent("agents.json")
+  static let unread = Notification.Name("local.capsule.agents.unread")
+  static let records = folder.appendingPathComponent("agents.json")
 
-  package static var address: sockaddr_un {
+  static var address: sockaddr_un {
     var a = sockaddr_un()
     a.sun_family = sa_family_t(AF_UNIX)
     withUnsafeMutableBytes(of: &a.sun_path) { raw in raw.copyBytes(from: path.utf8); raw[path.utf8.count] = 0 }
     return a
   }
   /* nil when none answers */
-  package static func connect() -> Int32? {
+  static func connect() -> Int32? {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { return nil }
     var a = address
@@ -42,11 +42,11 @@ package enum AgentsSocket {
     defer { free(r) }
     return String(cString: r)
   }
-  package static func line(_ v: [String: Any]) -> Data {
+  static func line(_ v: [String: Any]) -> Data {
     var d = (try? JSONSerialization.data(withJSONObject: v, options: [.withoutEscapingSlashes])) ?? Data("{}".utf8)
     d.append(0x0A); return d
   }
-  @discardableResult package static func write(_ fd: Int32, _ d: Data) -> Bool {
+  @discardableResult static func write(_ fd: Int32, _ d: Data) -> Bool {
     d.withUnsafeBytes { raw in
       var off = 0
       while off < raw.count {

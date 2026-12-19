@@ -7,11 +7,25 @@ import PapersCore
 
 enum CardPage: String, CaseIterable {
   case info = "Info", note = "Note", chat = "Chat"   /* the raw value kept in the settings */
+  case pages = "Pages", marks = "Highlights"
+  /// a paper's own views; the reader's lists are views of a paper's tab with panes alone
+  static let own: [CardPage] = [.info, .note, .chat]
   var symbol: String {
     switch self {
     case .info: "info.circle"
     case .note: "text.page"
     case .chat: Frame.chatSymbol
+    case .pages: "rectangle.portrait.on.rectangle.portrait"
+    case .marks: "highlighter"
+    }
+  }
+  var name: String {
+    switch self {
+    case .info: String(localized: "Info")
+    case .note: String(localized: "Note", comment: "a paper's note")
+    case .chat: String(localized: "Chat")
+    case .pages: ReaderPanes.pages.name
+    case .marks: String(localized: "Highlights", comment: "a PDF's highlights and notes")
     }
   }
   var help: String {
@@ -19,19 +33,36 @@ enum CardPage: String, CaseIterable {
     case .info: String(localized: "Info (⌥⌘1)")
     case .note: String(localized: "Note (⌥⌘2)", comment: "a paper's note")
     case .chat: String(localized: "Chat (⌥⌘3)")
+    case .pages, .marks: name
     }
   }
+  /// one of the reader's lists: Pages its thumbnails or its contents, as chosen in its header
+  var isList: Bool { self == .pages || self == .marks }
+  /* Info's fields the longest: its card the larger */
+  var pane: PaneItem { PaneItem(id: rawValue.lowercased(), symbol: symbol, name: name, help: help, share: self == .info ? 1.6 : 1) }
+  init?(pane: PaneItem) { guard let p = Self.allCases.first(where: { $0.rawValue.lowercased() == pane.id }) else { return nil }; self = p }
 }
 
 struct PaperCard: View {
   @Environment(Shelf.self) var shelf
+  @Environment(\.readingPanel) private var readingPanel
   let place: Place
   let selected: Row.ID?
   var chosenCount = 0
   let trashSelected: TrashItem.ID?
   @Binding var page: CardPage
   var person: Person? = nil   /* in People, the one chosen */
+  /* the panes trial: the views stacked, each a card of its own; a paper's tab shows the papers' views, the library its own */
+  var panes = false
+  var reading = false
+  /* no tab row to hold the panel's button: the top card holds it */
+  var panelButton = false
+  @AppStorage(PaneViews.paperKey) private var paperViews = PaneViews.paperDefault
+  @AppStorage(PaneViews.libraryKey) private var libraryViews = PaneViews.libraryDefault
+  @AppStorage(PaneViews.paperSharesKey) private var paperShares = ""
+  @AppStorage(PaneViews.librarySharesKey) private var libraryShares = ""
   @State private var editing = false
+  @State private var choosingViews = false
   @State private var chatOpened = 0   /* changed: the Chat page chosen, its field given the keys */
   @StateObject private var info = InfoDraft()
   @ObservedObject private var unread = ChatUnread.shared
@@ -42,12 +73,16 @@ struct PaperCard: View {
   private var trashRow: TrashRow? { shelf.trashRows.flatMap { [$0] + ($0.children ?? []) }.first { $0.id == trashSelected } }
 
   var body: some View {
-    ZStack { content }   /* one view whatever page it shows, so the header over it keeps its place */
-      .safeAreaInset(edge: .top, spacing: 0) { header }
+    Group {
+      if stacked { stack } else {
+        ZStack { content(page) }   /* one view whatever page it shows, so the header over it keeps its place */
+          .safeAreaInset(edge: .top, spacing: 0) { header }
+          .modifier(Card())
+      }
+    }
       /* a tab is chosen in an animation meant for the strip and the middle card: the card cuts */
       .transaction(value: selected) { $0.animation = nil }
       .transaction(value: place) { $0.animation = nil }
-      .modifier(Card())
       .onChange(of: selected.map(Row.parts)?.key) { _, new in
         editing = false
         info.leave(shelf)
@@ -62,7 +97,7 @@ struct PaperCard: View {
   private var header: some View {
     HStack(spacing: 10) {
       HStack(spacing: 10) {
-        if let key = chosen?.key, let p = shelf.paper(key), place != .trash { tools(p) }
+        if let key = chosen?.key, let p = shelf.paper(key), place != .trash { tools(p, page) }
         if place == .people, let person { StarButton(on: person.starred) { shelf.toggleStar(.people([person.id])) } }
         if place == .trash, let row = trashRow { RestoreButton(row: row) }
       }
@@ -71,7 +106,7 @@ struct PaperCard: View {
         Text(place == .people ? (person == nil ? "People" : "Person") : place == .trash ? "Trash" : "Not Papers")
           .font(.headline).foregroundStyle(.secondary).fixedSize().headerTitle()
       } else {
-        GlassSwitch(chosen: $page, choices: CardPage.allCases.filter { chat.on || $0 != .chat }.map { ($0, $0.symbol, $0.help) }, symbols: true,
+        GlassSwitch(chosen: $page, choices: CardPage.own.filter { chat.on || $0 != .chat }.map { ($0, $0.symbol, $0.help) }, symbols: true,
                     dotted: chosen.map { unread.has("paper:" + $0.key) } == true ? [.chat] : []).fixedSize().layoutPriority(1)   /* never squeezed by the page's tools in a narrow card */
       }
       CardButton(symbol: "sidebar.right", help: "Hide the panel (⌥⌘I)", name: "Hide Panel") { shelf.togglePanel() }
@@ -80,7 +115,23 @@ struct PaperCard: View {
     .headerLine(.button)
   }
 
-  @ViewBuilder private var content: some View {
+  private var stacked: Bool { panes && place != .people && place != .trash && place != .strays }
+  private var stack: some View {
+    PaneStack(store: PaneViews.store(paper: reading), arrangement: reading ? paperViews : libraryViews, shares: reading ? paperShares : libraryShares,
+              togglePanel: { shelf.togglePanel() }) { v in
+      if let p = CardPage(pane: v) { content(p) }
+    } buttons: { v, top in
+      if let p = CardPage(pane: v) { buttons(p, top: top) }
+    }
+  }
+  @ViewBuilder private func buttons(_ v: CardPage, top: Bool) -> some View {
+    if v == .pages {
+      if let r = readingPanel { PagesSwitch(model: r.model) }
+    } else if !v.isList, let key = chosen?.key, let p = shelf.paper(key) { tools(p, v, star: v == .info) }
+    if top { PaneViewsButton(open: $choosingViews) { PaneViewsCard(paper: reading) { choosingViews = false } } }
+    if top && panelButton { CardButton(symbol: "sidebar.right", help: "Hide the panel (⌥⌘I)", name: "Hide Panel") { shelf.togglePanel() } }
+  }
+  @ViewBuilder private func content(_ page: CardPage) -> some View {
     if place == .people {
       if let person {
         ScrollView { PersonView(person: person, folded: $personFolded, inPopover: false).padding(.horizontal, 20).padding(.vertical, 12).background(StripHandle()) }
@@ -89,10 +140,13 @@ struct PaperCard: View {
       }
     } else if place == .trash {
       TrashDetail(row: trashRow)
+    } else if page.isList {
+      if let r = readingPanel { ListPane(model: r.model, contents: r.reader.contents, marks: page == .marks) }
     } else if let (key, file) = chosen, let p = shelf.paper(key) {
       switch page {
+      case .pages, .marks: EmptyView()
       case .info: InfoPage(paper: p, file: file, draft: info)
-      case .chat: PaperChat(key: key, page: $page, opened: chatOpened).id(key).onAppear { TableLook.refresh() }   /* the chat's scroll view, made for each paper, has no handle of its own */
+      case .chat: PaperChat(key: key, page: self.$page, opened: chatOpened).id(key).onAppear { TableLook.refresh() }   /* the chat's scroll view, made for each paper, has no handle of its own */
       case .note:
         if editing {
           NoteEditor(url: shelf.url(key, Documents.note(key)), save: { shelf.saveNote(key, $0, expecting: $1, then: $2) }).id(key)
@@ -107,23 +161,23 @@ struct PaperCard: View {
 
   private func short(_ p: Paper) -> String? { p.venueShort(own: shelf.venueNames) }
 
-  /* the star first on every page, so it keeps its corner as the pages are switched */
-  @ViewBuilder private func tools(_ p: Paper) -> some View {
-    StarButton(on: p.starred) { shelf.toggleStar(.papers([p.key])) }
+  /* the star first on every page, so it keeps its corner as the pages are switched; with panes, Info's */
+  @ViewBuilder private func tools(_ p: Paper, _ page: CardPage, star: Bool = true) -> some View {
+    if star { StarButton(on: p.starred) { shelf.toggleStar(.papers([p.key])) } }
     if page == .info {
       if info.editing(p.key) {
-        CardButton(symbol: "xmark", help: "Cancel (Esc)", name: "Cancel") { info.cancel() }
-        CardButton(symbol: "checkmark", help: "Done") { info.done(shelf) }
+        CardButton(symbol: "xmark", help: "Cancel (Esc)", name: "Cancel") { info.cancel() }.meaning(.cancel)
+        CardButton(symbol: "checkmark", help: "Done") { info.done(shelf) }.meaning(.done)
       } else {
-        CardButton(symbol: "pencil", help: "Edit Info") { info.begin(p, short: short(p)) }
+        CardButton(symbol: "pencil", help: "Edit Info") { info.begin(p, short: short(p)) }.meaning(.edit)
       }
     }
     if page == .note {
       let has = p.files.contains(Documents.note(p.key))
       if editing {
-        CardButton(symbol: "checkmark", help: "Done") { editing = false }
+        CardButton(symbol: "checkmark", help: "Done") { editing = false }.meaning(.done)
       } else {
-        CardButton(symbol: has ? "pencil" : "square.and.pencil", help: has ? "Edit Note" : "New Note") { editing = true }
+        CardButton(symbol: has ? "pencil" : "square.and.pencil", help: has ? "Edit Note" : "New Note") { editing = true }.meaning(.edit)
         if has { CardButton(symbol: "arrow.up.forward.app", help: "Open \(p.key).md", name: "Open Note") { shelf.open(p.key, Documents.note(p.key)) } }
       }
     }
@@ -139,8 +193,41 @@ struct PaperCard: View {
   }
 }
 
-/* ---------- the note written: <key>.md as its Markdown ---------- */
+/* ---------- the panes trial: which views are shown, a paper's tabs one arrangement, the library another ---------- */
 
+/* a paper's tabs one arrangement of the right area, the library another */
+@MainActor enum PaneViews {
+  static let paperKey = "paneViewsPaper", libraryKey = "paneViewsLibrary"
+  static let paperDefault = "note,chat", libraryDefault = "info,note"
+  static let paperSharesKey = "paneSharesPaper", librarySharesKey = "paneSharesLibrary"
+  static func store(paper: Bool) -> PaneStore {
+    PaneStore(columnsKey: paper ? paperKey : libraryKey, sharesKey: paper ? paperSharesKey : librarySharesKey, defaults: paper ? paperDefault : libraryDefault,
+              items: CardPage.allCases.map(\.pane), hidden: ChatSwitch.shared.on ? [] : [CardPage.chat.pane.id])
+  }
+  /// a search begun in a paper: Pages shown for its results, the panel brought out if it was put away
+  static func showForSearch(shelf: Shelf) {
+    store(paper: true).add(CardPage.pages.pane)
+    if !shelf.panel { shelf.togglePanel() }
+  }
+}
+
+/* the views button's card */
+struct PaneViewsCard: View {
+  @Environment(Shelf.self) private var shelf
+  let paper: Bool
+  var done: () -> Void = {}
+  @AppStorage(PaneViews.paperKey) private var paperViews = PaneViews.paperDefault
+  @AppStorage(PaneViews.libraryKey) private var libraryViews = PaneViews.libraryDefault
+  @ObservedObject private var chat = ChatSwitch.shared
+  var body: some View {
+    let store = PaneViews.store(paper: paper)
+    let shown = shelf.panel ? Set(store.columns(paper ? paperViews : libraryViews).joined()) : []
+    let views = (CardPage.own.filter { chat.on || $0 != .chat } + (paper ? [.pages, .marks] : [])).map(\.pane)
+    PaneMenu(store: store, items: views, lit: shown, choose: { [shelf] v in store.choose(v, panel: shelf.panel) { shelf.togglePanel() } }, done: done)
+  }
+}
+
+/* ---------- the note written: <key>.md as its Markdown ---------- */
 struct NoteEditor: View {
   @Environment(Shelf.self) var shelf
   let url: URL
@@ -381,8 +468,6 @@ struct InfoPage: View {
   @State private var newTag: String?       /* a tag being typed after the + */
   @State private var hoveredTag: String?
   @State private var hoveredOffer: String?
-  @State private var addLit = false        /* the pointer over Add Tag */
-  @FocusState private var typingTag: Bool
 
   static let types: [(type: String, name: String)] = [
     ("inproceedings", String(localized: "Conference Paper")), ("article", String(localized: "Journal Article")), ("incollection", String(localized: "Chapter")),
@@ -403,10 +488,11 @@ struct InfoPage: View {
     .outsideDropOnly()
     .overlay { if dropping { RoundedRectangle(cornerRadius: 10).strokeBorder(colour.pen, lineWidth: 3).padding(4).allowsHitTesting(false) } }
     /* the page kept from paper to paper, made again only where its paper differs; what was begun on the last is dropped */
-    .onChange(of: paper.key) { newTag = nil; typingTag = false; showBib = false; hoveredTag = nil; hoveredOffer = nil; addLit = false }
+    .onChange(of: paper.key) { newTag = nil; showBib = false; hoveredTag = nil; hoveredOffer = nil }
   }
 
   private var reading: some View {
+    ScrollViewReader { scroll in
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         head
@@ -418,11 +504,14 @@ struct InfoPage: View {
         heading("Files")
         files
 
-        bibtex
+        citedIn
+
+        bibtex.id("bibtex")
       }
       .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(StripHandle())
+    }
     }
   }
 
@@ -456,6 +545,7 @@ struct InfoPage: View {
     let doi = paper.entry["doi"].flatMap(Lookup.cleanDOI)
     let page = paper.entry["url"].flatMap { s in paper.arXiv != nil && s.contains("arxiv.org/abs") ? nil : URL(string: s) }
     let code = paper.entry["code"].flatMap { URL(string: $0.hasPrefix("http") ? $0 : "https://\($0)") }
+    if let r = Retraction(paper) { retracted(r) }
     if let doi, let u = URL(string: "https://doi.org/\(doi)") { pill(doi.lowercased().hasPrefix("10.2139/ssrn.") ? "SSRN" : "DOI", arrow: true, help: doi) { NSWorkspace.shared.open(u) } }
     if let a = paper.arXiv, let u = URL(string: "https://arxiv.org/abs/\(a)") { pill("arXiv", arrow: true, help: a) { NSWorkspace.shared.open(u) } }
     if let page { pill(page.host?.hasSuffix("openreview.net") == true ? "OpenReview" : String(localized: "Page", comment: "a paper's web page"), arrow: true, help: page.absoluteString) { NSWorkspace.shared.open(page) } }
@@ -472,6 +562,21 @@ struct InfoPage: View {
       pill(role.label, symbol: symbols[role]!, help: facts.joined(separator: ", ")) { shelf.open(key, f) }
     }
     pill(String(localized: "Folder"), symbol: "folder", help: String(localized: "Show in Finder")) { shelf.reveal(key) }
+  }
+
+  /* first among the links, in the red of the window's retraction news; its notice opened as the DOI is */
+  private func retracted(_ r: Retraction) -> some View {
+    let notice = r.notice.flatMap { URL(string: "https://doi.org/\($0)") }
+    return Button { if let notice { NSWorkspace.shared.open(notice) } } label: {
+      HStack(spacing: 4) {
+        Image(systemName: "exclamationmark.octagon.fill").imageScale(.small)
+        Text("Retracted")
+        if notice != nil { Image(systemName: "arrow.up.right").imageScale(.small) }
+      }
+      .foregroundStyle(.white)
+    }
+    .cardButtonLook(.words, glass: .regular.tint(Color(nsColor: .systemRed).opacity(0.7)))
+    .help(r.day.map { String(localized: "Retracted on \(Day.long($0)).") } ?? String(localized: "Retracted."))
   }
 
   private func pill(_ name: String, symbol: String? = nil, arrow: Bool = false, help: String, _ act: @escaping () -> Void) -> some View {
@@ -546,6 +651,20 @@ struct InfoPage: View {
     }
   }
 
+  /* the notes beside the library that cite the paper (NotesCiting), each its title and the sentence citing it; a click
+     opens the note where notes are opened (Settings) */
+  @ViewBuilder private var citedIn: some View {
+    let notes = shelf.citing.citing(paper.key)
+    if !notes.isEmpty {
+      heading("Cited in")
+      VStack(alignment: .leading, spacing: 4) {
+        ForEach(notes, id: \.note.file) { n in
+          CitingRow(note: n.note, sentence: n.sentence) { shelf.openFile(shelf.citing.folder.appendingPathComponent(n.note.file)) }
+        }
+      }
+    }
+  }
+
   private var tags: some View {
     VStack(alignment: .leading, spacing: 6) {
       tagChips
@@ -561,7 +680,7 @@ struct InfoPage: View {
     if !suggested.isEmpty {
       Flow(spacing: 6) {
         ForEach(suggested, id: \.self) { t in
-          Button { newTag = t; addTag() } label: {
+          Button { add(t) } label: {
             Text(t).font(.callout).padding(.horizontal, 9).padding(.vertical, 4)
               .modifier(TagFill(color: shelf.info.color(of: t), on: false))
               .contentShape(Capsule())
@@ -580,30 +699,9 @@ struct InfoPage: View {
                             remove: hoveredTag == t ? { shelf.setTags(paper.key, paper.tags.filter { $0 != t }) } : nil))
         .onHover { hoveredTag = $0 ? t : (hoveredTag == t ? nil : hoveredTag) }
       }
-      if let typed = newTag {
-        TextField("Tag", text: Binding(get: { typed }, set: { newTag = $0 }))
-          .textFieldStyle(.plain).font(.callout).frame(width: 110).focused($typingTag)
-          .padding(.horizontal, 9).padding(.vertical, 4)
-          .background(.quaternary.opacity(0.5), in: Capsule())
-          .onSubmit { addTag() }
-          .onExitCommand { newTag = nil }
-          .onKeyPress(.tab) { if let first = suggested.first { newTag = first; return .handled } else { return .ignored } }
-          /* a click elsewhere saves what was typed, a moment later: a click on a suggestion, taking the focus first, wins */
-          .onChange(of: typingTag) { if !typingTag { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { if newTag != nil { addTag() } } } }
-          .onAppear { typingTag = true }
-      } else {
-        /* the + set as text so it is a chip's height (the callout's line and 4 above and below, 23); no glass, which is
-           for the controls over the content */
-        Button { newTag = "" } label: {
-          Text(Image(systemName: "plus")).font(.callout).foregroundStyle(.secondary)
-            .padding(.vertical, 4).frame(width: 23)
-            .background(.quaternary.opacity(addLit ? 1 : 0.5), in: Circle())
-            .contentShape(Circle())
-        }
-        .accessibilityLabel("Add Tag")
-        .buttonStyle(.plain).help("Add Tag")
-        .onHover { addLit = $0 }
-      }
+      NewTagChip(text: $newTag, plus: String(localized: "Add Tag"),
+                 tab: { if let first = suggested.first { newTag = first; return true } else { return false } }) { add($0) }
+        .id(paper.key)
       ForEach(shelf.offered(paper), id: \.tag) { o in
         Text(o.tag)
           .font(.callout).padding(.horizontal, 9).padding(.vertical, 4)
@@ -621,8 +719,8 @@ struct InfoPage: View {
     }
   }
 
-  private func addTag() {
-    let t = TagName.clean(newTag ?? "")
+  private func add(_ name: String) {
+    let t = TagName.clean(name)
     if !t.isEmpty && !paper.tags.contains(t) { shelf.setTags(paper.key, paper.tags + [t]) }
     newTag = nil
   }
@@ -643,6 +741,63 @@ struct InfoPage: View {
 
   private func heading(_ name: LocalizedStringKey) -> some View {
     Text(name).sectionHeading().padding(.top, 24).padding(.bottom, 8)
+  }
+}
+
+/* a note citing the paper on its Info page: as a file's row, with the sentence under it, its citations drawn as the
+   note draws them (LiveText's drawCite): the paper's symbol and label in the link's colour, a key no paper has faint */
+private struct CitingRow: View {
+  @Environment(Shelf.self) var shelf
+  let note: CitingNote
+  let sentence: String
+  let open: () -> Void
+  @State private var lit = false
+
+  var body: some View {
+    Button(action: open) {
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 6) {
+          Image(systemName: "note.text").foregroundStyle(.secondary).frame(width: 16)
+          Text(note.title).lineLimit(1).truncationMode(.tail)
+          Text(Day.moment(note.date)).foregroundStyle(.secondary).lineLimit(1)
+        }
+        said.lineLimit(3).padding(.leading, 22)
+      }
+      .padding(.vertical, 2).padding(.horizontal, 4)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(lit ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 5))
+      .contentShape(RoundedRectangle(cornerRadius: 5))
+    }
+    .buttonStyle(.plain)
+    .padding(.horizontal, -4)
+    .onHover { lit = $0 }
+    .accessibilityLabel(note.title)
+  }
+
+  private var said: Text {
+    let ns = sentence as NSString
+    var out = Text(verbatim: ""), at = 0
+    for m in NoteCites.cite.matches(in: sentence, range: NSRange(location: 0, length: ns.length)) {
+      out = out + Text(Self.plain(ns.substring(with: NSRange(location: at, length: m.range.location - at)))).foregroundStyle(.secondary)
+      let keys = ns.substring(with: m.range(at: 1)).split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+      for (i, k) in keys.enumerated() {
+        if i > 0 { out = out + Text(verbatim: "; ").foregroundStyle(.secondary) }
+        let parts = k.dropFirst().split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+        let key = parts.first ?? "", at = parts.count > 1 ? ", " + parts[1] : ""
+        if let p = shelf.paper(key) {
+          out = out + Text("\(Image(systemName: "doc.text")) \(p.entry.citationLabel + at)").foregroundStyle(Color(nsColor: .linkColor))
+        } else {
+          out = out + Text("@" + key + at).foregroundStyle(.tertiary)
+        }
+      }
+      at = NSMaxRange(m.range)
+    }
+    return out + Text(Self.plain(ns.substring(from: at))).foregroundStyle(.secondary)
+  }
+  /* the sentence's own marks left out, as a note's preview leaves them (Notebook.plain) */
+  private static func plain(_ s: String) -> String {
+    s.replacingOccurrences(of: #"!?\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+      .replacingOccurrences(of: #"\*\*|__|==|~~|\*|`|\$"#, with: "", options: .regularExpression)
   }
 }
 
@@ -782,4 +937,9 @@ struct JustifiedText: NSViewRepresentable {
     let height = f.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? 0
     return CGSize(width: width, height: ceil(height))
   }
+}
+
+extension EnvironmentValues {
+  /// in a paper's tab, its reader: the lists shown as views
+  @Entry var readingPanel: ReaderPanel? = nil
 }

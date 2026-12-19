@@ -14,38 +14,47 @@ import SwiftUI
   package struct Command {
     package let id: String
     package var title: String
-    package var action: Selector? = nil
-    package var key = ""
-    package var mods: NSEvent.ModifierFlags = .command
-    package var tag = 0
-    package var palette = true
-    package var also: [String] = []
-    package var stem = ""
-    package var parse: ((String) -> String?)? = nil
+    var action: Selector? = nil
+    var key = ""
+    var mods: NSEvent.ModifierFlags = .command
+    var tag = 0
+    var palette = true
+    var also: [String] = []
+    var stem = ""
+    var parse: ((String) -> String?)? = nil
     package var when: (() -> Bool)? = nil
     /* the palette's alone, beside `when`: a condition a SwiftUI menu bar is not told of when it changes (a PDF's
        selection), so its item would stay dimmed; the palette asks each time it opens */
-    package var offered: (() -> Bool)? = nil
+    var offered: (() -> Bool)? = nil
     package var run: ((String?) -> Void)? = nil
-    package var label: (() -> String)? = nil     /* its title now, when that changes (Star, Unstar) */
-    package var checked: (() -> Bool)? = nil     /* drawn as a toggle */
-    package var menu = ""   /* set as an AppKit menu bar is made, given for SwiftUI's; "" for the palette's alone */
+    var label: (() -> String)? = nil     /* its title now, when that changes (Star, Unstar) */
+    var checked: (() -> Bool)? = nil     /* drawn as a toggle */
+    var menu = ""   /* set as an AppKit menu bar is made, given for SwiftUI's; "" for the palette's alone */
+    /* nil: never run by an agent */
+    package var agent: AgentUse? = nil
+    /// for an agent: what its argument is, nil when it takes none
+    package var argument: String? = nil
+    /// it acts on what is chosen, which an agent may name instead
+    package var onChosen = false
 
     package init(id: String, title: LocalizedStringResource, action: String? = nil, key: String = "", mods: NSEvent.ModifierFlags = .command, tag: Int = 0,
          palette: Bool = true, also: [String] = [], stem: String = "", parse: ((String) -> String?)? = nil, menu: LocalizedStringResource? = nil,
-         label: (() -> String)? = nil, checked: (() -> Bool)? = nil, when: (() -> Bool)? = nil, offered: (() -> Bool)? = nil, run: ((String?) -> Void)? = nil) {
+         label: (() -> String)? = nil, checked: (() -> Bool)? = nil, when: (() -> Bool)? = nil, offered: (() -> Bool)? = nil, agent: AgentUse? = nil,
+         argument: String? = nil, onChosen: Bool = false, run: ((String?) -> Void)? = nil) {
       self.id = id; self.title = String(localized: title); self.action = action.map(NSSelectorFromString); self.key = key; self.mods = mods; self.tag = tag
       self.palette = palette; self.also = also + Self.english(title, self.title); self.stem = stem; self.parse = parse; self.menu = menu.map { String(localized: $0) } ?? ""
-      self.label = label; self.checked = checked; self.when = when; self.offered = offered; self.run = run
+      self.label = label; self.checked = checked; self.when = when; self.offered = offered; self.agent = agent; self.argument = argument
+      self.onChosen = onChosen; self.run = run
     }
+    package var applies: Bool { (when?() ?? true) && (offered?() ?? true) }
     package var titleNow: String { label?() ?? title }
     /* so the palette matches a translated title's English too */
-    package static func english(_ r: LocalizedStringResource, _ shown: String) -> [String] {
+    static func english(_ r: LocalizedStringResource, _ shown: String) -> [String] {
       var e = r; e.locale = Locale(identifier: "en")
       let s = String(localized: e)
       return s == shown ? [] : [s]
     }
-    package var keyShown: String {
+    var keyShown: String {
       guard !key.isEmpty else { return "" }
       var s = ""
       if mods.contains(.function) { s += "fn " }
@@ -57,6 +66,10 @@ import SwiftUI
       return s + (names[key] ?? key.uppercased())
     }
   }
+
+  /// How a command run by an agent acts: `shows` changes what the window shows, as asked; `quiet` changes the library
+  /// and leaves the window as it is; `asks` waits for the person's yes.
+  package enum AgentUse: String { case shows, quiet, asks }
 
   package enum Entry {
     case command(Command)
@@ -79,7 +92,7 @@ import SwiftUI
   }
 
   package private(set) var all: [Command] = []
-  package private(set) var problems: [String] = []
+  private(set) var problems: [String] = []
   package var documents: () -> [Offer] = { [] }
   package var settings: () -> [Offer] = { [] }
   package var extra: () -> [Offer] = { [] }   /* made as the palette opens */
@@ -91,7 +104,9 @@ import SwiftUI
     all.removeAll { $0.id == c.id }
     all.append(c)
     if c.action == nil && c.run == nil { problems.append("\(c.id): does nothing (no action, no run)") }
+    if c.agent != nil && c.run == nil { problems.append("\(c.id): offered to agents with no run") }
   }
+  package var forAgents: [Command] { all.filter { $0.agent != nil } }
 
   package static func capture(_ pattern: String) -> (String) -> String? {
     let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)
@@ -125,7 +140,7 @@ import SwiftUI
   package static let bringAllToFront: Entry = .command(.init(id: "window.front", title: "Bring All to Front", action: "arrangeInFront:", palette: false))
   /* opened a turn later, outside the menu item's action: run from a SwiftUI menu's button on a real ⌘P, the palette's
      first layout at its size inside that action lost its field's focus, so what was typed went nowhere */
-  package static let paletteCommand = Command(id: "view.palette", title: "Command Palette…", key: "p", palette: false, menu: "View", run: { _ in
+  static let paletteCommand = Command(id: "view.palette", title: "Command Palette…", key: "p", palette: false, menu: "View", run: { _ in
     DispatchQueue.main.async { Palette.shared.toggle(nil) }
   })
   package static let paletteItem: Entry = .command(paletteCommand)
@@ -172,7 +187,7 @@ import SwiftUI
     }
     return m
   }
-  package func item(_ c: Command) -> NSMenuItem {
+  func item(_ c: Command) -> NSMenuItem {
     let i = NSMenuItem(title: c.titleNow, action: c.action ?? #selector(runCommand(_:)), keyEquivalent: c.key)
     i.keyEquivalentModifierMask = c.mods
     i.tag = c.tag
@@ -202,11 +217,11 @@ import SwiftUI
   package struct Row: Identifiable {
     package enum Kind { case command, argument, document, setting }
     package let id: String, title: String, detail: String, key: String, kind: Kind
-    package var stem = ""
-    package var parse: ((String) -> String?)? = nil
-    package var also: [String] = []
+    var stem = ""
+    var parse: ((String) -> String?)? = nil
+    var also: [String] = []
     package let run: (String?) -> Void
-    package init(id: String, title: String, detail: String, key: String, kind: Kind, stem: String = "", parse: ((String) -> String?)? = nil, also: [String] = [], run: @escaping (String?) -> Void) {
+    init(id: String, title: String, detail: String, key: String, kind: Kind, stem: String = "", parse: ((String) -> String?)? = nil, also: [String] = [], run: @escaping (String?) -> Void) {
       self.id = id
       self.title = title
       self.detail = detail
@@ -234,7 +249,7 @@ import SwiftUI
         out.append(Row(id: c.id, title: title, detail: c.menu, key: c.keyShown, kind: .command, also: c.also) { _ in
           NSApp.sendAction(sel, to: target, from: probe)
         })
-      } else if let run = c.run, c.when?() ?? true, c.offered?() ?? true {
+      } else if let run = c.run, c.applies {
         out.append(Row(id: c.id, title: c.titleNow, detail: c.menu, key: c.key.isEmpty ? keyHints[c.id] ?? "" : c.keyShown, kind: c.parse == nil ? .command : .argument,
                        stem: c.stem, parse: c.parse, also: c.also, run: run))
       }
@@ -259,8 +274,8 @@ import SwiftUI
   /* by id, so a renamed command keeps its place */
   private let recentKey = "paletteRecent"
   package var store: UserDefaults = .standard   /* an app's trial keeps its own */
-  package var recent: [String] { store.stringArray(forKey: recentKey) ?? [] }
-  package func ran(_ id: String) {
+  var recent: [String] { store.stringArray(forKey: recentKey) ?? [] }
+  func ran(_ id: String) {
     var r = recent.filter { $0 != id }
     r.insert(id, at: 0)
     store.set(Array(r.prefix(20)), forKey: recentKey)

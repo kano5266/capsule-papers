@@ -50,7 +50,7 @@ final class ClaudeLink: Link {
     args += resume ? ["--resume", known] : ["--session-id", known]
     guard run(claude, args, in: agent.folder) else { return "Claude Code could not start." }
     send(["type": "control_request", "request_id": "capsule-initialize", "request": ["subtype": "initialize"]])   /* its models and mode, for the card */
-    say("\(agent.doc): started (\(resume ? "resumed" : "new") \(known.prefix(8)) of \(conversation.prefix(8)), tools \(servers.keys.sorted()))")
+    say("\(agent.doc): started \(claude) (\(resume ? "resumed" : "new") \(known.prefix(8)) of \(conversation.prefix(8)), tools \(servers.keys.sorted()))")
     return nil
   }
   /* pictures as image blocks and PDFs as document blocks before the words, as the Messages API takes them */

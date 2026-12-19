@@ -16,6 +16,7 @@ import PapersCore
     if help || command == "help" { print(Help.of(args.first ?? command) ?? usage); exit(0) }
     guard Help.of(command) != nil else { fail("papers: no command \(command). Run papers --help.", code: 2) }
     if command == "skill" { Skill.run(args, Out(json: json)) }
+    if ["actions", "do", "state"].contains(command) { AppWindow.run(command, args, Out(json: json)) }
     guard let root = Self.root(library) else {
       fail("papers: no library found. Open Papers once to choose one, or give its folder with --library.")
     }
@@ -36,7 +37,8 @@ import PapersCore
     case "untag": tag(lib, args, add: false, out)
     case "tags": tags(lib, args, out)
     case "trash": trash(lib, args, out)
-    case "open": open(lib, args)
+    case "open": open(lib, &args)
+    case "select": select(lib, args)
     default: fail(usage, code: 2)
     }
   }
@@ -162,8 +164,14 @@ import PapersCore
     guard var p = lib.paper(args[0]) else { fail("papers: no paper \(args[0]) in the library.") }
     let given = args.dropFirst().map { TagName.clean($0) }.filter { !$0.isEmpty }
     if add { for t in given where !p.tags.contains(t) { p.tags.append(t) } } else { p.tags.removeAll { given.contains($0) } }
-    do { try lib.save(p) } catch { fail("papers: \(p.key) could not be written: \(error.localizedDescription)") }
-    let now = lib.paper(p.key)?.tags ?? p.tags
+    let now: [String]
+    if AppWindow.holds(lib.root) {
+      for t in given { _ = AppWindow.ask("run_action", ["id": add ? "paper.tag" : "paper.untag", "argument": t, "papers": [p.key]]) }
+      now = p.tags
+    } else {
+      do { try lib.save(p) } catch { fail("papers: \(p.key) could not be written: \(error.localizedDescription)") }
+      now = lib.paper(p.key)?.tags ?? p.tags
+    }
     if out.json { out.print(["key": p.key, "tags": now]) } else { print("\(p.key): \(now.isEmpty ? "no tags" : now.joined(separator: ", "))") }
   }
   /* every tag and how many papers carry it, or one renamed on every paper */
@@ -193,19 +201,29 @@ import PapersCore
     }
     if out.json { out.print(["trashed": moved]) } else { for k in moved { print("Moved \(k) to Papers' Trash") } }
   }
-  /* the paper's document in the reader Papers is set to use, else the Mac's own for it: Papers itself takes nothing
-     handed to it by macOS */
-  static func open(_ lib: Library, _ args: [String]) {
+  /* both through Papers' link, so Papers opens the document as its own Open does: in its reader, or in the reader it is
+     set to use */
+  static func open(_ lib: Library, _ args: inout [String]) {
+    let page = value(&args, "--page")
     guard let key = args.first else { fail("papers open: give a paper's key.", code: 2) }
+    if let page, Int(page).map({ $0 < 1 }) ?? true { fail("papers open: --page takes a page number.", code: 2) }
     guard let p = lib.paper(key) else { fail("papers: no paper \(key) in the library.") }
     guard let doc = p.mainDocument else { fail("papers: \(key) has no document. Run papers show \(key) to see its files.") }
-    let url = lib.folder(key).appendingPathComponent(doc)
-    let app = Documents.isPDF(doc) ? settings?.string(forKey: "pdfApp").flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } : nil
+    ask(.open(key, page: page.flatMap(Int.init)), "\(doc) could not be opened")
+  }
+  static func select(_ lib: Library, _ args: [String]) {
+    guard let key = args.first else { fail("papers select: give a paper's key.", code: 2) }
+    guard lib.paper(key) != nil else { fail("papers: no paper \(key) in the library.") }
+    ask(.select(key), "Papers could not be asked to show \(key)")
+  }
+  /* to the Papers this command is inside, not whichever copy Launch Services would pick for the link */
+  static func ask(_ link: PaperLink, _ failed: String) {
+    let app = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let run = Process()
     run.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-    run.arguments = (app.map { ["-a", $0] } ?? []) + [url.path]
-    do { try run.run(); run.waitUntilExit() } catch { fail("papers: \(doc) could not be opened.") }
-    if run.terminationStatus != 0 { fail("papers: \(doc) could not be opened.") }
+    run.arguments = (app.flatMap { $0.pathExtension == "app" ? ["-a", $0.path] : nil } ?? []) + [link.url.absoluteString]
+    do { try run.run(); run.waitUntilExit() } catch { fail("papers: \(failed).") }
+    if run.terminationStatus != 0 { fail("papers: \(failed).") }
   }
 
    // ---------- adding ----------
@@ -223,7 +241,7 @@ import PapersCore
       for m in Material.given(given) {
         let taken = await Material.take(m, added: day, .live) { e in
           lib.load()
-          guard pdfOnAdd, !(lib.same(as: e)?.hasPDF ?? false) else { return nil }
+          guard pdfOnAdd, !(lib.same(as: e)?.hasPaperPDF ?? false) else { return nil }
           return await Lookup.findPDF(for: e, email: Lookup.email())
         }
         var r: [String: Any] = ["given": given]
@@ -348,12 +366,18 @@ import PapersCore
     bib     Print papers' BibTeX, as Papers exports it
     note    Print a paper's note and its PDF's marks, or add to the note
     open    Open a paper's document in its reader
+    select  Show a paper in Papers
     trash   Move papers to Papers' Trash
 
   Tags:
     tag     Tag a paper
     untag   Take tags off a paper
     tags    List the tags, or rename one
+
+  Papers' window:
+    state   Show what Papers' window shows: its tabs, list and chosen papers
+    actions List the actions papers do can run in Papers' window
+    do      Run an action in Papers' window
 
   Agents:
     skill   Set agents such as Claude Code and Codex up to use papers
@@ -413,13 +437,14 @@ import PapersCore
           papers note KEY --append WORDS
         """
       case "tag": return """
-        Tag a paper. A tag may be nested, as a/b.
+        Tag a paper. A tag may be nested, as a/b. With Papers open on the library, through Papers, whose Undo takes it
+        back.
 
         Usage:
           papers tag KEY TAG...
         """
       case "untag": return """
-        Take tags off a paper.
+        Take tags off a paper. With Papers open on the library, through Papers, whose Undo takes it back.
 
         Usage:
           papers untag KEY TAG...
@@ -438,10 +463,40 @@ import PapersCore
           papers trash KEY...
         """
       case "open": return """
-        Open a paper's document in the PDF reader Papers is set to use, or the Mac's own reader when Papers uses its own.
+        Open a paper's document as Papers opens it: in Papers' own reader, or in the reader Papers is set to use. With
+        --page, at that page, in Papers' reader or in Proof; another reader opens it where it last was. Papers opens if
+        it is not running.
 
         Usage:
-          papers open KEY
+          papers open KEY [--page N]
+        """
+      case "select": return """
+        Show a paper in Papers' window, chosen in the library. Papers opens if it is not running.
+
+        Usage:
+          papers select KEY
+        """
+      case "state": return """
+        Show what Papers' window shows: the tab shown (a paper and its page, or the library), the list, the search and
+        the tag filter, the papers chosen, the card's page and the open tabs. Papers opens if it is not running.
+
+        Usage:
+          papers state [--json]
+        """
+      case "actions": return """
+        List the actions papers do can run in Papers' window: id, use, title, and whether it acts on papers or takes an
+        argument. A use is shows (the window changes), quiet (the library changes, the window stays as it is) or asks
+        (the person runs it). Papers opens if it is not running.
+
+        Usage:
+          papers actions [--json]
+        """
+      case "do": return """
+        Run an action in Papers' window, as its menu item or key would, with Papers' Undo. An action on papers acts on
+        the papers given, else on those chosen in the window, whose selection stays as it is.
+
+        Usage:
+          papers do ID [ARGUMENT] [--papers KEY...]
         """
       case "skill": return """
         Set agents such as Claude Code and Codex up to use papers: a skill in each agent found on this Mac teaches it the

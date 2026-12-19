@@ -33,6 +33,8 @@ public struct LibraryInfo: Codable, Equatable {
   public var doubts: [String: Doubt]?
   /* until each is first chosen: a blue dot, as Mail's for unread mail */
   public var unseen: [String]?
+  /* by the paper's key: a retraction seen, its row grey from then on */
+  public var retractionsSeen: [String]?
   /* by People.parse's id ("nakajima kohei"): a person has no file of their own, so their star is the library's */
   public var starredPeople: [String]?
   /* the papers said not to be a person's, by the person's id */

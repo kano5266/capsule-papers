@@ -3,20 +3,21 @@ import CommonRules
 
 /// What a library sidebar needs of the app's tags.
 package struct SidebarTags {
-  package let rows: [(tag: String, inside: [String])]   /* TagName.pinnedRows */
-  package let all: [String]                             /* every tag, a nested one after its parent */
-  package let count: (String) -> Int
-  package let color: (String) -> String?               /* as shown, a parent's colour given to the tags inside it */
-  package let kept: (String) -> String?                /* the tag's own, for the menu's tick */
-  package let pinned: (String) -> Bool
-  package let pin: (String, Bool) -> Void
-  package let setColor: (String, String) -> Void
-  package let rename: (String, String) -> Void         /* the old name, the name typed */
-  package let remove: (String) -> Void
-  package let removing: (String) -> String             /* the Remove Tag alert's sentence */
-  package let none: LocalizedStringResource            /* a chip that would show nothing, for VoiceOver */
-  package let newTag: () -> Void
-  package init(rows: [(tag: String, inside: [String])], all: [String], count: @escaping (String) -> Int, color: @escaping (String) -> String?, kept: @escaping (String) -> String?, pinned: @escaping (String) -> Bool, pin: @escaping (String, Bool) -> Void, setColor: @escaping (String, String) -> Void, rename: @escaping (String, String) -> Void, remove: @escaping (String) -> Void, removing: @escaping (String) -> String, none: LocalizedStringResource, newTag: @escaping () -> Void) {
+  let rows: [(tag: String, inside: [String])]   /* TagName.pinnedRows */
+  let all: [String]                             /* every tag, a nested one after its parent */
+  let count: (String) -> Int
+  let color: (String) -> String?               /* as shown, a parent's colour given to the tags inside it */
+  let kept: (String) -> String?                /* the tag's own, for the menu's tick */
+  let pinned: (String) -> Bool
+  let pin: (String, Bool) -> Void
+  let setColor: (String, String) -> Void
+  let rename: (String, String) -> Void         /* the old name, the name typed */
+  let remove: (String) -> Void
+  let removing: (String) -> String             /* the Remove Tag alert's sentence */
+  let none: LocalizedStringResource            /* a chip that would show nothing, for VoiceOver */
+  let newTag: (String) -> Void                 /* the name typed in New Tag's chip */
+  let naming: Binding<Bool>                    /* New Tag's chip open after the last tag: by the +, or by File ▸ New Tag… */
+  package init(rows: [(tag: String, inside: [String])], all: [String], count: @escaping (String) -> Int, color: @escaping (String) -> String?, kept: @escaping (String) -> String?, pinned: @escaping (String) -> Bool, pin: @escaping (String, Bool) -> Void, setColor: @escaping (String, String) -> Void, rename: @escaping (String, String) -> Void, remove: @escaping (String) -> Void, removing: @escaping (String) -> String, none: LocalizedStringResource, newTag: @escaping (String) -> Void, naming: Binding<Bool>) {
     self.rows = rows
     self.all = all
     self.count = count
@@ -30,16 +31,17 @@ package struct SidebarTags {
     self.removing = removing
     self.none = none
     self.newTag = newTag
+    self.naming = naming
   }
 }
 
 /// An app's own item in a tag's menu, between Color and Rename Tag.
 package struct TagMenuItem {
-  package let title: LocalizedStringResource
-  package var onRows = true
-  package var onChips = true
-  package var enabled: () -> Bool = { true }
-  package let run: (String) -> Void
+  let title: LocalizedStringResource
+  var onRows = true
+  var onChips = true
+  var enabled: () -> Bool = { true }
+  let run: (String) -> Void
   package init(_ title: LocalizedStringResource, onRows: Bool = true, onChips: Bool = true, enabled: @escaping () -> Bool = { true }, run: @escaping (String) -> Void) {
     self.title = title
     self.onRows = onRows
@@ -53,23 +55,27 @@ package struct TagMenuItem {
    on that list: rows 32 apart, the chosen one inset 10, icons centred 28 in, names at 46, counts ending 21 from the
    right */
 package struct LibrarySidebar<Place: Hashable, Heading: View, Before: View, After: View>: View {
-  package let chosen: Place
-  package let choose: (Place) -> Void
-  package let before: [Place]
-  package let after: [Place]
-  package let place: (String) -> Place                   /* a pinned tag's */
-  package let open: (tag: String, title: String)?        /* the list open, when it is a tag's: its chips shown */
-  package let tags: SidebarTags
-  @Binding package var folded: Set<String>
-  @Binding package var filter: Set<String>
-  package let inView: Set<String>
-  package var items: [TagMenuItem] = []
+  let chosen: Place
+  let choose: (Place) -> Void
+  let before: [Place]
+  let after: [Place]
+  let place: (String) -> Place                   /* a pinned tag's */
+  let open: (tag: String, title: String)?        /* the list open, when it is a tag's: its chips shown */
+  let tags: SidebarTags
+  @Binding var folded: Set<String>
+  @Binding var filter: Set<String>
+  let inView: Set<String>
+  var items: [TagMenuItem] = []
+  /* the app's own section of a tag's menu, after Color, for items that change with the tag */
+  var section: ((_ tag: String) -> AnyView)? = nil
   /* the app's drop target over a tag, told whether something it takes is over it; nil: nothing is dropped on a tag */
-  package var drop: ((_ tag: String, _ over: @escaping (Bool) -> Void) -> AnyView)? = nil
-  package var chip: (_ tag: String, _ chip: AnyView) -> AnyView = { $1 }
-  @ViewBuilder package let heading: () -> Heading
-  @ViewBuilder package let rowsBefore: () -> Before
-  @ViewBuilder package let rowsAfter: () -> After
+  var drop: ((_ tag: String, _ over: @escaping (Bool) -> Void) -> AnyView)? = nil
+  var chip: (_ tag: String, _ chip: AnyView) -> AnyView = { $1 }
+  /* what a tag's row or chip carries when dragged; nil: a tag is not dragged */
+  var drag: ((_ tag: String) -> NSItemProvider)? = nil
+  @ViewBuilder let heading: () -> Heading
+  @ViewBuilder let rowsBefore: () -> Before
+  @ViewBuilder let rowsAfter: () -> After
   @Environment(\.appColour) private var colour
   @State private var dropOn: String?
   @State private var renaming: String?
@@ -86,13 +92,13 @@ package struct LibrarySidebar<Place: Hashable, Heading: View, Before: View, Afte
         rowsBefore()
         PinnedTagRows(rows: tags.rows, open: openTag, choose: { choose(place($0)) }, count: tags.count, color: tags.color,
                       folded: $folded) { t, _, row in
-          dropped(row, t).contextMenu { menu(t, chip: false) }
+          dragged(dropped(row, t), t).contextMenu { menu(t, chip: false) }
         }
         rowsAfter()
         TagSection(tags: tags.all, open: open, rows: Set(tags.rows.flatMap { [$0.tag] + $0.inside }),
                    away: { [rows = tags.rows] t in TagName.pinnedAway(t, rows.map(\.tag)) }, color: tags.color,
-                   filter: $filter, inView: inView, none: tags.none, add: (String(localized: "New Tag"), true, tags.newTag)) { t, chip in
-          self.chip(t, AnyView(dropped(chip, t, chip: true).contextMenu { menu(t, chip: true) }))
+                   filter: $filter, inView: inView, none: tags.none, naming: (tags.naming, tags.newTag)) { t, chip in
+          self.chip(t, AnyView(dragged(dropped(chip, t, chip: true), t).contextMenu { menu(t, chip: true) }))
         }
       }
       .sidebarFolds(tags.rows)
@@ -128,11 +134,16 @@ package struct LibrarySidebar<Place: Hashable, Heading: View, Before: View, Afte
     }
   }
 
+  @ViewBuilder private func dragged(_ v: some View, _ t: String) -> some View {
+    if let drag { v.onDrag { drag(t) } } else { v }
+  }
+
   @ViewBuilder private func menu(_ t: String, chip: Bool) -> some View {
     if chip { Button("Pin to Sidebar") { tags.pin(t, true) }; Divider() }
     else if tags.pinned(t) { Button("Unpin from Sidebar") { tags.pin(t, false) }; Divider() }
     TagColorMenu(kept: tags.kept(t)) { tags.setColor(t, $0) }
     Divider()
+    if let section { section(t); Divider() }
     let own = items.filter { chip ? $0.onChips : $0.onRows }
     if !own.isEmpty {
       ForEach(own.indices, id: \.self) { i in Button(String(localized: own[i].title)) { own[i].run(t) }.disabled(!own[i].enabled()) }
@@ -142,7 +153,7 @@ package struct LibrarySidebar<Place: Hashable, Heading: View, Before: View, Afte
     Button("Remove Tag…", role: .destructive) { removing = t }
   }
 
-  package init(chosen: Place, choose: @escaping (Place) -> Void, before: [Place], after: [Place], place: @escaping (String) -> Place, open: (tag: String, title: String)?, tags: SidebarTags, folded: Binding<Set<String>>, filter: Binding<Set<String>>, inView: Set<String>, items: [TagMenuItem] = [], drop: ((_ tag: String, _ over: @escaping (Bool) -> Void) -> AnyView)? = nil, chip: @escaping (_ tag: String, _ chip: AnyView) -> AnyView = { $1 }, @ViewBuilder heading: @escaping () -> Heading, @ViewBuilder before rowsBefore: @escaping () -> Before, @ViewBuilder after rowsAfter: @escaping () -> After) {
+  package init(chosen: Place, choose: @escaping (Place) -> Void, before: [Place], after: [Place], place: @escaping (String) -> Place, open: (tag: String, title: String)?, tags: SidebarTags, folded: Binding<Set<String>>, filter: Binding<Set<String>>, inView: Set<String>, items: [TagMenuItem] = [], section: ((_ tag: String) -> AnyView)? = nil, drop: ((_ tag: String, _ over: @escaping (Bool) -> Void) -> AnyView)? = nil, chip: @escaping (_ tag: String, _ chip: AnyView) -> AnyView = { $1 }, drag: ((_ tag: String) -> NSItemProvider)? = nil, @ViewBuilder heading: @escaping () -> Heading, @ViewBuilder before rowsBefore: @escaping () -> Before, @ViewBuilder after rowsAfter: @escaping () -> After) {
     self.chosen = chosen
     self.choose = choose
     self.before = before
@@ -154,8 +165,10 @@ package struct LibrarySidebar<Place: Hashable, Heading: View, Before: View, Afte
     self._filter = filter
     self.inView = inView
     self.items = items
+    self.section = section
     self.drop = drop
     self.chip = chip
+    self.drag = drag
     self.heading = heading
     self.rowsBefore = rowsBefore
     self.rowsAfter = rowsAfter

@@ -19,6 +19,7 @@ cask "capsule-papers" do
   desc "Paper library for LaTeX writers, its papers kept as plain files"
   homepage "https://github.com/$REPO"
 
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: :sequoia
 
@@ -27,6 +28,7 @@ cask "capsule-papers" do
 
   zap trash: [
     "~/Library/Application Support/$ID",
+    "~/Library/Caches/$ID",
     "~/Library/Preferences/$ID.plist",
   ]
 end

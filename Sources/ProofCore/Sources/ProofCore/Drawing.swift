@@ -353,6 +353,35 @@ public enum Drawn {
         default: return a.bounds
         }
     }
+    /// The page under an ink, the ink on it, at the page's size, for the list: the drawing's box with 10 points of room
+    /// and at least 60 by 60 round its middle, so a mark in the margin brings the words beside it (Zotero's reader
+    /// draws this region). Made again only when the ink or its place changes.
+    public static func picture(_ a: PDFAnnotation, on page: PDFPage, scale: CGFloat) -> CGImage? {
+        guard a.type == "Ink", let paths = a.paths, !paths.isEmpty else { return nil }
+        let box = shown(a)
+        let key = PictureKey(box: box, strokes: paths.count, width: a.border?.lineWidth ?? line, color: a.color, scale: scale)
+        if let kept = pictures.object(forKey: a), kept.key == key { return kept.image }
+        let crop = page.bounds(for: .cropBox)
+        var r = box.insetBy(dx: -10, dy: -10)
+        r = r.insetBy(dx: min(0, (r.width - 60) / 2), dy: min(0, (r.height - 60) / 2)).intersection(crop)
+        guard !r.isNull, r.width > 1, r.height > 1, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: Int((r.width * scale).rounded(.up)), height: Int((r.height * scale).rounded(.up)), bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.scaleBy(x: scale, y: scale)
+        ctx.addPath(CGPath(roundedRect: CGRect(origin: .zero, size: r.size), cornerWidth: 3, cornerHeight: 3, transform: nil))
+        ctx.clip()
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1)); ctx.fill(CGRect(origin: .zero, size: r.size))
+        ctx.translateBy(x: -(r.minX - crop.minX), y: -(r.minY - crop.minY))   // the crop box's corner where the page is drawn
+        page.draw(with: .cropBox, to: ctx)
+        let image = ctx.makeImage()
+        picturesMade += 1
+        if let image { pictures.setObject(Picture(key: key, image: image), forKey: a) }
+        return image
+    }
+    private struct PictureKey: Equatable { let box: CGRect, strokes: Int, width: CGFloat, color: NSColor, scale: CGFloat }
+    private final class Picture { let key: PictureKey, image: CGImage; init(key: PictureKey, image: CGImage) { self.key = key; self.image = image } }
+    nonisolated(unsafe) private static let pictures = NSMapTable<PDFAnnotation, Picture>.weakToStrongObjects()
+    nonisolated(unsafe) public private(set) static var picturesMade = 0   // read by the checks
     public static func inked(_ paths: [NSBezierPath], at o: CGPoint, width w: CGFloat) -> CGRect? {
         let r = paths.reduce(CGRect.null) { $0.union($1.bounds) }
         return r.isNull ? nil : r.offsetBy(dx: o.x, dy: o.y).insetBy(dx: -w / 2, dy: -w / 2)

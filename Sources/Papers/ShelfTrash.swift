@@ -26,7 +26,7 @@ extension Shelf {
     }) { [weak self] result in
       guard let self, case .success(let (moved, failed)) = result else { return }
       gone.value.items = moved
-      for f in failed { self.notice = String(localized: "\(f.what) could not be moved to the Trash: \(f.why)") }
+      if !failed.isEmpty { self.notices.fail(String(localized: "Couldn’t move to the Trash"), failed.map { String(localized: "\($0.what) could not be moved to the Trash: \($0.why)") }) }
     }
   }
   /* a paper before its files, which come back into the key it came back under: one taken since gives it another. The
@@ -52,7 +52,11 @@ extension Shelf {
     }) { [weak self] result in
       guard let self, case .success(let (papers, folders, failed)) = result else { return }
       back.value.items = (papers, folders)
-      for t in failed { self.notice = t.kind == .file ? String(localized: "\(t.title) could not be restored: its paper is gone") : String(localized: "\(t.title) could not be restored.") }
+      if !failed.isEmpty {
+        self.notices.fail(String(localized: "Couldn’t restore"), failed.map { t in
+          t.kind == .file ? String(localized: "\(t.title) could not be restored: its paper is gone") : String(localized: "\(t.title) could not be restored.")
+        })
+      }
       if shows, let k = papers.first?.key { self.select(k) }
     }
   }

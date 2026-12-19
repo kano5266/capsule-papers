@@ -2,12 +2,37 @@
    rows, then Click with keyboard */
 import SwiftUI
 
-/// A colour an app keeps, under its key; an app with one keeps it as "colour", named Colour.
+/// A colour an app keeps, under its key; an app with one keeps it as "colour", named Colour. `offer` names a colour as
+/// the palette offers it.
 package struct ColourSetting: Identifiable {
-  package let title: LocalizedStringResource, key: String, standard: AppColour
+  let title: LocalizedStringResource, key: String, standard: AppColour
+  let offer: @Sendable (String) -> String
   package var id: String { key }
-  package init(_ title: LocalizedStringResource, key: String, standard: AppColour) { self.title = title; self.key = key; self.standard = standard }
-  package static let app = ColourSetting("Colour", key: "colour", standard: .blue)
+  package init(_ title: LocalizedStringResource, key: String, standard: AppColour, offer: @escaping @Sendable (String) -> String) {
+    self.title = title; self.key = key; self.standard = standard; self.offer = offer
+  }
+  static let app = ColourSetting("Colour", key: "colour", standard: .blue) { String(localized: "Colour: \($0)") }
+}
+
+extension AppCommands.Offer {
+  /// The palette's rows for the section's settings, each choice not taken, in the section's order: the app's own rows
+  /// before Click with keyboard.
+  @MainActor package static func general(colours: [ColourSetting] = [.app], _ own: [AppCommands.Offer] = []) -> [AppCommands.Offer] {
+    let d = UserDefaults.standard, setting = String(localized: "Setting")
+    let appearance = d.string(forKey: "appearance") ?? "system"
+    var out: [AppCommands.Offer] = []
+    for (v, name) in [("system", String(localized: "System")), ("light", String(localized: "Light")), ("dark", String(localized: "Dark"))] where v != appearance {
+      out.append(.init(id: "set:appearance:" + v, title: String(localized: "Appearance: \(name)"), detail: setting, kind: .setting) { d.set(v, forKey: "appearance"); Appearance.apply(v) })
+    }
+    for s in colours {
+      let now = AppColour(rawValue: d.string(forKey: s.key) ?? "") ?? s.standard
+      for c in AppColour.offered where c != now {
+        out.append(.init(id: "set:\(s.key):\(c.rawValue)", title: s.offer(c.name), detail: setting, kind: .setting) { d.set(c.rawValue, forKey: s.key) })
+      }
+    }
+    let on = Hints.enabled
+    return out + own + [.init(id: "set:labels", title: on ? String(localized: "Click with Keyboard: Off") : String(localized: "Click with Keyboard: On"), detail: setting, kind: .setting) { d.set(!on, forKey: Hints.setting) }]
+  }
 }
 
 package struct GeneralSection<Rows: View>: View {

@@ -17,13 +17,11 @@ public final class CiteSearch {
     }
 
     public let doc: PDFDocument, url: URL?
-    private lazy var anchors = CiteFinder.Anchors(doc)   // lazy: answers from Saved need none
-    private var texts: [ObjectIdentifier: CiteFinder.PageText] = [:]
     private var inks: [ObjectIdentifier: LinkFinder.InkMap] = [:]
     private var found: [String: Found?] = [:]
     /// jump: a mention's target; page: the page's label, nil for a citation's reference.
     public typealias Found = (entry: CiteFinder.Entry, jump: Jump?, page: String?)
-    let index: CiteIndex
+    public let index: CiteIndex
     /// The references cited in the text, read page by page (Cited.swift).
     public internal(set) var cited: [Cited] = []
     var citedKeys: [String: Int] = [:]
@@ -94,10 +92,7 @@ public final class CiteSearch {
         let up = Sideways.upright(page); uprights[i] = up; changed = true; return up
     }
 
-    private func text(_ p: PDFPage) -> CiteFinder.PageText {
-        if let t = texts[ObjectIdentifier(p)] { return t }
-        let t = CiteFinder.PageText(p); texts[ObjectIdentifier(p)] = t; return t
-    }
+    private func text(_ p: PDFPage) -> CiteFinder.PageText { index.text(p) }
     private func ink(_ p: PDFPage, _ t: CiteFinder.PageText) -> LinkFinder.InkMap {
         if let m = inks[ObjectIdentifier(p)] { return m }
         let m = LinkFinder.InkMap(p, text: t); inks[ObjectIdentifier(p)] = m; return m
@@ -115,9 +110,13 @@ public final class CiteSearch {
             let close = { (r: CGRect) in abs(r.minX - bounds.minX) < 0.01 && abs(r.minY - bounds.minY) < 0.01 && abs(r.width - bounds.width) < 0.01 && abs(r.height - bounds.height) < 0.01 }
             if let page = doc.page(at: i), let a = page.annotations.first(where: { $0.type == "Link" && close($0.bounds) }),
                let e = entry(for: a, on: page) { out = (e.entry, nil, e.page) }
-        case .mention(_, let m) where m.isCited:
-            // an author-year citation: its entry read from the bibliography's text, with no page label
-            if let r = LinkFinder.reference(for: m, index: index) { out = (r.entry, Jump(page: doc.index(for: r.page), point: r.point), nil) }
+        case .mention(let i, let m) where m.isCited || m.kind == .citation:
+            // a citation's entry in the reference list, with no page label
+            if let list = index.list, let page = doc.page(at: i), LinkFinder.resolve(m, from: page, index: index) != nil,
+               let k = m.isCited ? list.entry(cited: m) : Int(m.label).flatMap(list.entry(number:)) {
+                let e = list.entries[k]
+                out = (e.card, Jump(page: e.top.page, point: e.top.point), nil)
+            }
         case .mention(let i, let m):
             if let page = doc.page(at: i), let t = LinkFinder.resolve(m, from: page, index: index) {
                 let a = PDFAnnotation(bounds: m.rect, forType: .link, withProperties: nil)
@@ -128,6 +127,14 @@ public final class CiteSearch {
         found[key] = out
         return out
     }
+    /// The references of the range a citation's pointer is on (`Mention.pointed`), in its order, those found; nil for
+    /// any other ask, or a citation its numbers' rule refuses.
+    public func range(_ ask: Ask) -> [Found]? {
+        guard case .mention(let i, let m) = ask, m.kind == .citation, !m.pointed.isEmpty, index.numbers(of: m) != nil,
+              let numbers = LinkFinder.numbers(cited: m.pointed, last: index.list?.lastLabel ?? 0) else { return nil }
+        return numbers.compactMap { find(.mention(page: i, m.citing($0))) }
+    }
+
     private var marked: [Int: (mentions: [LinkFinder.Mention], links: [[CGRect]])] = [:]
     private var names: [String: Bool] = [:]   // whether a mention's kind and label find anything, read once
     /// A page's mentions that find what they name (none standing on one of the PDF's own links), and its links.
@@ -142,12 +149,11 @@ public final class CiteSearch {
         return out
     }
 
-    /// A citation's entry; any other link's cut by its kind, with its page's label; a link landing on a bibliography's
-    /// entry, the entry as a citation's, with no label.
+    /// A link into the reference list, its entry, with no page label; any other link's cut by its kind, with its page's
+    /// label.
     private func entry(for a: PDFAnnotation, on page: PDFPage) -> (entry: CiteFinder.Entry, page: String?)? {
-        if anchors.isCitation(a, on: page) { return CiteFinder.entry(for: a, on: page, in: doc, anchors: anchors, text: text).map { ($0, nil) } }
+        if let list = index.list, let k = list.entry(for: a, on: page) { return (list.entries[k].card, nil) }
         guard let cut = LinkFinder.cut(for: a, on: page, text: text, ink: ink) else { return nil }
-        if cut.kind == .reference { return (CiteFinder.entry(for: a, on: page, in: doc, anchors: anchors, force: true, text: text) ?? cut.entry, nil) }
         let p = cut.entry.pieces.first?.page
         return (cut.entry, p.map { $0.label ?? "\(doc.index(for: $0) + 1)" })
     }

@@ -5,7 +5,7 @@ import Foundation
 
 package final class ToolServer: @unchecked Sendable {   /* its state is touched on its queue only */
   package typealias Call = @MainActor (_ chat: String, _ tool: String, _ args: [String: Any]) async -> [String: Any]
-  package let name: String, port: UInt16
+  let name: String, port: UInt16
   private let title: String, instructions: String, tools: [[String: Any]], call: Call
   private let queue: DispatchQueue
   private let server: LocalServer
@@ -19,8 +19,10 @@ package final class ToolServer: @unchecked Sendable {   /* its state is touched 
     server = LocalServer(port: own ?? port, queue: queue)
     server.handle = { [weak self] req, reply in self?.handle(req, reply) }
   }
+  /// Listening from now, not from the first chat's address.
+  package func start() { if !started { started = true; server.start() } }
   package func address(for chat: String) -> String {
-    if !started { started = true; server.start() }
+    start()
     return "http://127.0.0.1:\(port)/mcp/" + (chat.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? chat)
   }
 

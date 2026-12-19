@@ -20,9 +20,22 @@ extension View {
   package func floatingLine() -> some View {
     padding(.trailing, Frame.buttonInset - Frame.floatingTextInset).padding(.vertical, Frame.buttonInset - Frame.floatingTextInset)
   }
+  /// Rows grouped on a card, as a form groups them: a faint ground, the rows Frame.rowInset in at its sides; `lit`
+  /// outlines it in the app colour, as a drop's target.
+  package func cardGroup(lit: Bool = false) -> some View { modifier(CardGroup(lit: lit)) }
+}
+struct CardGroup: ViewModifier {
+  let lit: Bool
+  @AppSetting(\.appColour, "cardGroup") private var colour
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: Frame.radius - Frame.floatingInset, style: .continuous)
+    content.padding(.horizontal, Frame.rowInset)
+      .background(shape.fill(Color.primary.opacity(0.04)))
+      .overlay { if lit { shape.strokeBorder(colour.pen, lineWidth: 2) } }
+  }
 }
 package struct FloatingGlass: ViewModifier {
-  package var kind: FloatingKind = .chip
+  var kind: FloatingKind = .chip
   package func body(content: Content) -> some View {
     content.padding(kind == .chip ? Frame.floatingInset : Frame.floatingTextInset)
       .appGlass(in: RoundedRectangle(cornerRadius: Frame.radius, style: .continuous), floating: true)
@@ -32,11 +45,11 @@ package struct FloatingGlass: ViewModifier {
    (CitePopup, TabPeek) */
 package struct FloatingCard<Content: View>: View {
   package static var inner: RoundedRectangle { RoundedRectangle(cornerRadius: Frame.radius - Frame.floatingInset, style: .continuous) }
-  package var shown = true
-  package var kind: FloatingKind = .chip
-  package var caption: Text? = nil
-  package var captionPlace: CaptionPlace = .below
-  @ViewBuilder package let content: () -> Content
+  var shown = true
+  var kind: FloatingKind = .chip
+  var caption: Text? = nil
+  var captionPlace: CaptionPlace = .below
+  @ViewBuilder let content: () -> Content
   package var body: some View {
     GlassGroup(spacing: 0) {
       ZStack {
@@ -75,12 +88,12 @@ package enum CaptionPlace { case below, above, trailing }
 /* a floating card and its caption, without the host's container: FloatingCard lays one in its host, a column lays many,
    each in a container of its own */
 package struct FloatingCardBody<Content: View>: View {
-  package var kind: FloatingKind = .chip
-  package var caption: Text? = nil
-  package var captionPlace: CaptionPlace = .below
+  var kind: FloatingKind = .chip
+  var caption: Text? = nil
+  var captionPlace: CaptionPlace = .below
   /// A click on the card, not its caption.
-  package var tap: (() -> Void)? = nil
-  @ViewBuilder package let content: () -> Content
+  var tap: (() -> Void)? = nil
+  @ViewBuilder let content: () -> Content
   package var body: some View {
     if captionPlace == .trailing {
       HStack(alignment: .top, spacing: Frame.captionGap) {
@@ -110,10 +123,10 @@ package struct FloatingCardBody<Content: View>: View {
 
 /* a picture on a floating card's chip, its boxes on the tint; the boxes in the picture's points from its top left */
 package struct MarkedPicture: View {
-  package let image: NSImage?
-  package let size: CGSize
-  package var marks: [CGRect] = []
-  package var tint: Color = .clear
+  let image: NSImage?
+  let size: CGSize
+  var marks: [CGRect] = []
+  var tint: Color = .clear
   package var body: some View {
     ZStack(alignment: .topLeading) {
       if let image {
@@ -137,7 +150,7 @@ package struct MarkedPicture: View {
 
 /* a floating card's caption: a capsule of glass beside the card, materializing with it */
 package struct FloatingCaption: View {
-  package let text: Text
+  let text: Text
   package var body: some View {
     text.font(.subheadline.weight(.semibold))
       .padding(.horizontal, Frame.captionInset).frame(height: Frame.captionHeight)

@@ -46,7 +46,7 @@ extension Shelf {
   }
   func completeNames(_ keys: [String], quietly: Bool = false) {
     let wanted = withInitials(keys).filter { $0.doi != nil || $0.arXiv != nil }
-    guard !wanted.isEmpty else { if !quietly { notice = String(localized: "No authors' names here are initials that a DOI or an arXiv id could complete.") }; return }
+    guard !wanted.isEmpty else { if !quietly { notices.fail(String(localized: "No names to complete"), [String(localized: "No authors' names here are initials that a DOI or an arXiv id could complete.")]) }; return }
     Task {
       var changed: [(key: String, author: String)] = []
       for p in wanted {
@@ -55,7 +55,7 @@ extension Shelf {
         let done = People.completed(ours, from: theirs)
         if done != ours { changed.append((p.key, done)) }
       }
-      guard !changed.isEmpty else { if !quietly { notice = String(localized: "No fuller names were found.") }; return }
+      guard !changed.isEmpty else { if !quietly { notices.fail(String(localized: "No fuller names were found.")) }; return }
       let write = {
         self.write(changed.compactMap { c in self.library.paper(c.key).map { var p = $0; p.entry["author"] = c.author; return p } })
         self.reload()

@@ -29,12 +29,13 @@ class ReaderPanel: NSObject {
     init(url: URL, hosted: Bool) {
         reader = Reader(url: url)
         reader.ownsUndo = hosted   // Papers' window's undo is the library's: the shown paper's marks undone apart
-        reader.keepsRecent = hosted
         super.init()
         model.hosted = hosted
         if hosted { buildFrame(); wire() }
         buttonsWatch = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.model.buttons != ReaderPanel.asked else { return }
+            guard let self else { return }
+            if !self.model.hosted { self.panesChanged() }
+            guard self.model.buttons != ReaderPanel.asked else { return }
             self.look()
         }
     }
@@ -51,16 +52,51 @@ class ReaderPanel: NSObject {
         for list in [reader.contents.list, reader.contents.pages, reader.contents.marks] as [NSTableView] { list.backgroundColor = .clear }
         // hosted, Papers lays the page and the lists in its own cards
         if model.hosted { holder.view = NSView(); return }
-        let host = NSHostingView(rootView: ProofFrame(model: model, page: page, lists: lists, room: { [weak page = page] l, full in page?.room(l, full: full) }))
+        let host = NSHostingView(rootView: ProofFrame(model: model, page: page, lists: lists, contents: reader.contents,
+                                                      room: { [weak page = page] l, full in page?.room(l, full: full) },
+                                                      paneRoom: { [weak self] r, full in self?.paneRoom(r, full: full) }))
         host.sizingOptions = []
         host.frame = NSRect(x: 0, y: 0, width: 760, height: 980)
         holder.view = host
     }
 
+    /// Hosted with no header, the page's view the whole window: the room the host's bars and cards take above the pages
+    /// and right of them, the pages laid out and centred beside it.
+    func hostRoom(top: CGFloat? = nil, right: CGFloat? = nil) {
+        let top = top ?? model.roomTop, right = right ?? model.roomRight
+        guard abs(top - model.roomTop) > 0.25 || abs(right - model.roomRight) > 0.25 else { return }
+        model.roomTop = top; model.roomRight = right
+        reader.scrollerBeside = Frame.inset   // against the window's edge or the card's, the inset being the gap before it
+        let keep = reader.pdf.readingPlace, was = reader.barInset
+        reader.barInset = top
+        reader.setInsets(left: 0, right: right)
+        reader.noInset()
+        if let k = keep, abs(top - was) > 0.5 { reader.keep(k) }
+    }
+
+    /// With panes, the right area's room at each step of its slide: the pages beside it, the scroll bar in the gap
+    /// before it as against the window's edge.
+    func paneRoom(_ r: CGFloat, full: CGFloat) {
+        model.roomRight = r
+        reader.scrollerBeside = full > 0 ? min(Frame.inset, r * Frame.inset / full) : 0
+        reader.setInsets(left: 0, right: r)
+    }
+    /// The trial of panes switched in Settings: the room the column or the right area took given back.
+    private func panesChanged() {
+        let on = UserDefaults.standard.bool(forKey: ProofPanes.key)
+        guard on != model.panes else { return }
+        model.panes = on
+        model.roomRight = 0
+        reader.scrollerBeside = on ? 0 : nil
+        reader.setInsets(left: 0, right: 0)
+        sidebarShown = false
+    }
+
     func wire() {
         if !model.hosted { swiping = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in self?.swipe(e) ?? e } }   // Papers' sidebar card takes no swipe
         reader.onPane = { [weak self] p in self?.showPane(p) }
-        reader.sidebarOpen = { [weak self] in self?.sidebarShown == true }
+        reader.sidebarOpen = { [weak self] in self?.sidebarShown == true && self?.model.panes == false }
+        if model.panes { reader.scrollerBeside = 0 }
         reader.onSearchKey = { [weak self] in self?.askSearch() }
         let pane = Pane.remembered
         reader.contents.show(pane)
@@ -133,19 +169,40 @@ class ReaderPanel: NSObject {
     /// Chosen again while shown, the sidebar stays, as Preview's.
     private var picturing: DispatchWorkItem?   // a scan's selection drawn as a picture, once it rests
     func choosePane(_ p: Pane) {
+        if model.panes { showView(p, toggles: false); return }
         reader.contents.show(p); if p != .results { UserDefaults.standard.set(p.rawValue, forKey: "pane") }
         model.pane = p
         sidebarShown = true
         reader.focusContents()
     }
     func showPane(_ p: Pane) {
+        if model.panes { showView(p, toggles: true); return }
         if sidebarShown && reader.contents.mode == p { toggleContents(); return }
         choosePane(p)
     }
 
+    /* with panes, a list's key: its view shown, the panel brought out; again while shown, the view closed. Thumbnails
+       and Contents are Pages' two lists */
+    private func showView(_ p: Pane, toggles: Bool) {
+        let store = ProofPanes.store(model)
+        let item: PaneItem
+        switch p {
+        case .pages, .contents: item = ReaderPanes.pages
+        case .marks: item = ReaderPanes.marks
+        case .chat: item = ProofPanes.chatItem
+        case .results: return
+        }
+        let lists = p == .pages || p == .contents, was = UserDefaults.standard.integer(forKey: ReaderPanes.pagesKey)
+        let showing = sidebarShown && store.shown().contains(item) && (!lists || was == p.rawValue)
+        if lists { UserDefaults.standard.set(p.rawValue, forKey: ReaderPanes.pagesKey) }
+        if showing { if toggles { MainActor.assumeIsolated { store.close(item) { [weak self] in self?.toggleContents() } } }; return }
+        store.add(item)
+        if !sidebarShown { toggleContents() }
+    }
+
     private var swipeBegan = false
     private func swipe(_ e: NSEvent) -> NSEvent? {
-        guard let w = reader.view.window, e.window === w, e.hasPreciseScrollingDeltas, NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return e }
+        guard !model.panes, let w = reader.view.window, e.window === w, e.hasPreciseScrollingDeltas, NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return e }
         if e.phase.contains(.began) {
             let overSidebar = model.reveal > 0.5 && e.locationInWindow.x <= Frame.inset + model.column
             let across = reader.pdf.scroller.map { ($0.documentView?.frame.width ?? 0) > $0.contentView.bounds.width + 1 } ?? false
@@ -183,7 +240,7 @@ class ReaderPanel: NSObject {
         guard reader.view.window != nil, let root = reader.pdf.superview else { return }
         root.layoutSubtreeIfNeeded()
         let was = reader.barInset, keep = reader.pdf.readingPlace
-        reader.barInset = (model.hosted ? 0 : Frame.inset) + Frame.header
+        reader.barInset = model.headerless ? model.roomTop : (model.hosted ? 0 : Frame.inset) + Frame.header
         reader.noInset()
         pocketGone()
         if let k = keep, abs(reader.barInset - was) > 0.5 { reader.keep(k) }
@@ -213,7 +270,7 @@ class ReaderPanel: NSObject {
     }
     func endSearch() {
         searching?.cancel(); searching = nil; searched = ""
-        withAnimation(SidebarModel.glassMotion) { model.searching = false }; model.query = ""
+        withAnimation(SidebarModel.glassMotion) { model.searching = false }; model.query = ""; model.pagesInSearch = nil
         reader.endFind()
         if model.pane == .results { choosePane(.remembered) }
         reader.backToPage()

@@ -3,7 +3,7 @@ import SwiftUI
 /* `faint` for what lies beside the text read: a sidebar, a list */
 
 package struct Card: ViewModifier {
-  package var faint = false
+  var faint = false
   @Environment(\.colorScheme) private var scheme
   /* the ground white by day and 0.11 white at night, at `amount`; the edge white; the light along the top white, fading
      to nothing halfway down; the shadow black (the Gallery lists these) */

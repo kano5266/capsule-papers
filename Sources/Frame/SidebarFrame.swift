@@ -6,18 +6,18 @@ import SwiftUI
    out vanished as a swipe let go short of the end. `material`: the system's thinnest material under it, for a column
    lying over the card beside it */
 package struct SideColumn<Content: View>: View {
-  package let width: CGFloat
-  package var least: CGFloat = Frame.columnLeast
-  package var most: CGFloat = Frame.columnMost
-  package var standard: CGFloat = Frame.sidebar
-  package var parked: CGFloat? = nil
-  package var material: Double = 0
-  package var edgeLive = true
-  package var lit = false
-  package var set: ((CGFloat) -> Void)? = nil
-  package var ended: () -> Void = {}
-  package var reset: () -> Void = {}
-  @ViewBuilder package let content: () -> Content
+  let width: CGFloat
+  var least: CGFloat = Frame.columnLeast
+  var most: CGFloat = Frame.columnMost
+  var standard: CGFloat = Frame.sidebar
+  var parked: CGFloat? = nil
+  var material: Double = 0
+  var edgeLive = true
+  var lit = false
+  var set: ((CGFloat) -> Void)? = nil
+  var ended: () -> Void = {}
+  var reset: () -> Void = {}
+  @ViewBuilder let content: () -> Content
 
   package var body: some View {
     content().frame(width: width)
@@ -53,11 +53,11 @@ package struct SideColumn<Content: View>: View {
 /* the sidebar's column and the card read beside it, on the window's wash; the sidebar never wider than leaves the card
    read its `least` */
 package struct SidebarFrame<Sidebar: View, Content: View>: View {
-  @Binding package var width: Double
-  package let shown: Bool
-  package let least: CGFloat
-  @ViewBuilder package let sidebar: () -> Sidebar
-  @ViewBuilder package let content: () -> Content
+  @Binding var width: Double
+  let shown: Bool
+  let least: CGFloat
+  @ViewBuilder let sidebar: () -> Sidebar
+  @ViewBuilder let content: () -> Content
 
   package var body: some View {
     GeometryReader { geo in

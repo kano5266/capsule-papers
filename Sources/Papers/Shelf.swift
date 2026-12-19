@@ -35,8 +35,6 @@ enum StarTarget {
   private(set) var trashed: [TrashItem] = []
   private(set) var trashRows: [TrashRow] = []
   private(set) var info = LibraryInfo()
-  var notice: String?
-  var noticeSettings = false
   var newlyRetracted: [String] = []   /* papers found retracted since last seen */
   /* the library's search as shown, its words and Spotlight's hits, so a paper opened from it is searched inside (open) */
   var searched: (words: [String], inText: [String: Set<String>]) = ([], [:])
@@ -47,6 +45,8 @@ enum StarTarget {
     withAnimation(.smooth(duration: 0.32)) { panel.toggle() }
     UserDefaults.standard.set(panel, forKey: "inspector")
   }
+  /* the sidebar's empty chip open, a new tag's name typed in it */
+  var namingTag = false
   /* the left card open or closed for the whole window: the library's lists or a paper's, one state */
   private(set) var sidebar = UserDefaults.standard.object(forKey: "sidebar") as? Bool ?? true
   /* a paper shown: the reader opens its column, giving its lists the keys, and says so (setSidebar) */
@@ -65,6 +65,8 @@ enum StarTarget {
   private let worker: LibraryWorker
   let tabs: ReaderTabs
   @ObservationIgnored private var watcher: Watcher?
+  let bibliographies: Bibliographies
+  let citing: NotesCiting
   /* not published, so the window is not drawn again for it */
   let folderChanged = PassthroughSubject<Void, Never>()
 
@@ -74,10 +76,13 @@ enum StarTarget {
     library = Library(root: root)
     worker = LibraryWorker(root: root)
     tabs = ReaderTabs(root: root)
+    bibliographies = Bibliographies(library: library, notices: notices)
+    citing = NotesCiting(library: root, cache: cacheFile.map { $0.deletingPathExtension().appendingPathExtension("notes.json") })
     tabs.sidebarOut = sidebar
     tabs.onSidebar = { [weak self] on in self?.setSidebar(on) }
     tabs.shelf = self
     worker.run { Library(root: root).emptyOld() }   /* it reads only the Trash */
+    citing.start()
     watcher = Watcher(root) { [weak self] change, last in self?.fetch(change, events: last) { self?.folderChanged.send() } }
     volume = Watcher.volume(of: root)
     /* read on the main thread, a library of 20,000 papers held the window back 10 s */
@@ -247,12 +252,15 @@ enum StarTarget {
   /* the undo steps taken off the windows: the window stays, and they would write into a library no longer open */
   func close() {
     watcher = nil
+    bibliographies.close()
     tabs.closeAll()
     for w in NSApp.windows { w.undoManager?.removeAllActions(withTarget: self) }
   }
 
   var undoManager: UndoManager? {
-    return NSApp.keyWindow?.undoManager ?? NSApp.mainWindow?.undoManager
+    /* the library window's, not the key or main window's: an agent or the papers command acts with Papers in the
+       background, where there is neither */
+    return LibraryWindow.shown?.undoManager ?? NSApp.keyWindow?.undoManager
   }
 
   func rename(_ name: String) {
@@ -419,6 +427,7 @@ enum StarTarget {
     var kept = library.info
     let joined = kept.register(now ?? library.papers.flatMap(\.tags))
     if kept.colorNew(Set(kept.tags.keys.filter { !$0.contains("/") })) || joined { write(kept); madeFrom = library.version }
+    bibliographies.write(touching: touching)
     if touching.map({ !$0.isEmpty }) ?? true { writePhrases(only: touching) }
   }
 
@@ -468,7 +477,7 @@ enum StarTarget {
     for p in papers {
       if let base = library.stage(p) { edits.append(Library.Edit(key: p.key, base: base, mine: p.entry)); continue }
       onWorker([p.key], { library in try library.save(p) }) { [weak self] result in
-        if case .failure(let error) = result { self?.notice = String(localized: "\(p.key) could not be saved: \(error.localizedDescription)") }
+        if case .failure(let error) = result { self?.notices.fail(String(localized: "Couldn’t save changes"), [String(localized: "\(p.key) could not be saved: \(error.localizedDescription)")]) }
       }
     }
     send(edits, info: nil)
@@ -484,9 +493,11 @@ enum StarTarget {
       DispatchQueue.main.async { [weak self] in
         MainActor.assumeIsolated {
           guard let self else { return }
-          for (key, error) in failed.sorted(by: { $0.key < $1.key }) {
-            self.notice = key == LibraryInfo.name ? String(localized: "The library's settings could not be saved: \(error.localizedDescription)")
-              : String(localized: "\(key) could not be saved: \(error.localizedDescription)")
+          if !failed.isEmpty {
+            self.notices.fail(String(localized: "Couldn’t save changes"), failed.sorted(by: { $0.key < $1.key }).map { key, error in
+              key == LibraryInfo.name ? String(localized: "The library's settings could not be saved: \(error.localizedDescription)")
+                : String(localized: "\(key) could not be saved: \(error.localizedDescription)")
+            })
           }
           let change = self.library.take(r)
           if !change.isEmpty { self.made(change) }
@@ -533,6 +544,14 @@ enum StarTarget {
   var chosenItems: [(key: String, file: String?)] = []
   /* in the table's order: what Copy and Copy Path take */
   var chosenRows: [(key: String, file: String?)] = []
+  /* a command run on the papers an agent names, in place of the chosen ones; the table's selection is left as it is,
+     since these follow the table and never lead it */
+  func acting(on keys: [String], _ run: () -> Void) {
+    let kept = (chosen, chosenPeople, chosenItems, chosenRows)
+    chosen = keys; chosenPeople = []; chosenItems = keys.map { ($0, nil) }; chosenRows = keys.map { ($0, nil) }
+    run()
+    (chosen, chosenPeople, chosenItems, chosenRows) = kept
+  }
 
   func copy(_ text: String) {
     NSPasteboard.general.clearContents()

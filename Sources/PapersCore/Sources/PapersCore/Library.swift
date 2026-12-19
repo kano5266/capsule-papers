@@ -9,7 +9,7 @@ public enum Reading: String, CaseIterable {
   public var label: String { String(localized: name) }
 }
 
-public struct Paper: Identifiable, Equatable {
+public struct Paper: Identifiable, Equatable, Sendable {
   public var entry: BibEntry { didSet { tagList = Self.tags(of: entry) } }
   public var files: [String]   /* by name, but the .bib and the originals */
   public var originals: [String] = []   /* <name>.orig.pdf, not listed */
@@ -65,6 +65,11 @@ public struct Paper: Identifiable, Equatable {
   public var doi: String? { entry.doi }
   public func carries(_ tag: String) -> Bool { tags.contains { TagName.within($0, tag) } }
   public var hasPDF: Bool { files.contains(where: Documents.isPDF) }
+  /// A PDF that may be the paper itself: one not named as its slides, poster, supplement or code. A PDF dropped on it
+  /// keeps its own name, and its role reads Other.
+  public var hasPaperPDF: Bool {
+    files.contains { f in Documents.isPDF(f) && Documents.role(of: f, key: key).map { ![.slides, .poster, .supplement, .code].contains($0) } == true }
+  }
   public var publishedDOI: String? { entry.publishedDOI }
 }
 

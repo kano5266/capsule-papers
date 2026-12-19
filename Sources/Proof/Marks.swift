@@ -571,7 +571,7 @@ final class MarkList: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
         case .mark(let a, let p):
             let id = NSUserInterfaceItemIdentifier("mark")
             let c = t.makeView(withIdentifier: id, owner: nil) as? MarkCell ?? { let c = MarkCell(); c.identifier = id; return c }()
-            c.show(a, on: p, width: (column?.width ?? t.bounds.width) - 30)
+            c.show(a, on: p, width: (column?.width ?? t.bounds.width) - 30, scale: t.window?.backingScaleFactor ?? 2)
             return c
         }
     }
@@ -586,6 +586,8 @@ final class MarkList: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
         quiet = true; selectRowIndexes([r], byExtendingSelection: false); quiet = false
         scrollRowToVisible(r)
     }
+    /// each mark row made, as it shows: its words, its picture's size, its note
+    var cellsShown: [String] { (0..<numberOfRows).compactMap { (view(atColumn: 0, row: $0, makeIfNecessary: false) as? MarkCell)?.shown } }
     /// after a deletion, the list going on as the Finder's does
     func chooseRow(near r: Int) {
         let marks = rows.indices.filter { !tableView(self, isGroupRow: $0) }
@@ -613,33 +615,47 @@ final class MarkList: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
 }
 
 final class MarkCell: NSTableCellView {
-    private let tone = NSView(), quote = NSTextField(wrappingLabelWithString: ""), note = NSTextField(wrappingLabelWithString: "")
+    private let tone = NSView(), quote = NSTextField(wrappingLabelWithString: ""), ink = NSImageView(), note = NSTextField(wrappingLabelWithString: "")
+    private lazy var inkWidth = ink.widthAnchor.constraint(equalToConstant: 0)
+    private lazy var inkHeight = ink.heightAnchor.constraint(equalToConstant: 0)
     init() {
         super.init(frame: .zero)
         tone.wantsLayer = true; tone.layer?.cornerRadius = 2
+        ink.imageScaling = .scaleProportionallyUpOrDown
         // wrapped, the last line shown cut short: a tail truncation alone draws one line
         for (l, size) in [(quote, 13.0), (note, 12.0)] {
             l.maximumNumberOfLines = 3; l.lineBreakMode = .byWordWrapping; l.cell?.truncatesLastVisibleLine = true; l.font = .systemFont(ofSize: size)
         }
         note.textColor = .secondaryLabelColor
         quote.isSelectable = false; note.isSelectable = false
-        let stack = NSStackView(views: [quote, note]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 4
+        let stack = NSStackView(views: [quote, ink, note]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 4
         [tone, stack].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; addSubview($0) }
         NSLayoutConstraint.activate([
             tone.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4), tone.widthAnchor.constraint(equalToConstant: 4),
             tone.topAnchor.constraint(equalTo: stack.topAnchor, constant: 1), tone.bottomAnchor.constraint(equalTo: stack.bottomAnchor, constant: -1),
             stack.leadingAnchor.constraint(equalTo: tone.trailingAnchor, constant: 10), stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 7), stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7)
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 7), stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
+            inkWidth, inkHeight
         ])
     }
     required init?(coder: NSCoder) { fatalError("made in code") }
-    func show(_ a: PDFAnnotation, on page: PDFPage, width: CGFloat) {
-        let t = Marks.tone(a), drawn = Drawn.isDrawn(a)
+    var shown: String {
+        [quote.isHidden ? "" : quote.stringValue, ink.image.map { "ink \(Int($0.size.width))x\(Int($0.size.height))" } ?? "", note.isHidden ? "" : note.stringValue]
+            .filter { !$0.isEmpty }.joined(separator: " | ")
+    }
+    func show(_ a: PDFAnnotation, on page: PDFPage, width: CGFloat, scale: CGFloat) {
+        let t = Marks.tone(a), row = Marks.listed(a, on: page, scale: scale)
         tone.layer?.backgroundColor = (Marks.filled(a) ? t.color : t.pen).cgColor
-        quote.stringValue = drawn ? Drawn.quote(a, on: page) : Marks.text(a, on: page)
+        quote.stringValue = row.quote
         quote.isHidden = quote.stringValue.isEmpty
-        let n = a.type == "FreeText" ? "" : (a.contents ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        note.stringValue = !n.isEmpty ? n : drawn ? Drawn.title(a) : a.type == "Underline" ? String(localized: "Underline", comment: "Mark kind") : a.type == "StrikeOut" ? String(localized: "Strike Through", comment: "Mark kind") : ""
+        ink.image = row.ink.map { NSImage(cgImage: $0, size: NSSize(width: CGFloat($0.width) / scale, height: CGFloat($0.height) / scale)) }
+        // its own size, or the words' width where it is wider, its height following
+        if let size = ink.image?.size {
+            inkWidth.constant = min(size.width, max(60, width - 20)); inkHeight.constant = (inkWidth.constant * size.height / max(size.width, 1)).rounded()
+        }
+        ink.isHidden = row.ink == nil
+        ink.setAccessibilityLabel(row.ink == nil ? nil : Drawn.title(a))
+        note.stringValue = row.note
         note.isHidden = note.stringValue.isEmpty
         quote.preferredMaxLayoutWidth = max(60, width - 20); note.preferredMaxLayoutWidth = max(60, width - 20)
     }

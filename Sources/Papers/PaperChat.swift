@@ -5,6 +5,7 @@ import PDFKit
 import SwiftUI
 import PapersCore
 import ProofCore
+import CommonPDF
 
 /* the Dock's count, made again whenever the replies or the library change, never kept as a count of its own */
 @MainActor enum PapersBadge {
@@ -42,6 +43,8 @@ import ProofCore
     let folder = shelf.url(key, Documents.note(key)).deletingLastPathComponent(), pdf = shelf.paper(key)?.mainDocument
     let c = chats[folder] ?? Chat(doc: "paper:" + folder.lastPathComponent, folder: folder)   /* the paper's, the same in Proof (ProofChat.swift) */
     chats[folder] = c
+    let key = folder.lastPathComponent
+    c.looking = { PaperActions.looking(chat: key) }
     guard pdfs[folder] != .some(pdf) else { return c }
     pdfs[folder] = .some(pdf)
     c.asPaper(pdf: pdf)
@@ -56,10 +59,8 @@ import ProofCore
      there. */
   static func cites(_ shelf: Shelf, _ key: String) -> ChatCites {
     func pdf(_ c: ChatCite) -> URL? { shelf.opened(c.paper ?? key).flatMap { $0.pathExtension.lowercased() == "pdf" ? $0 : nil } }
-    return ChatCites(found: { c in
-      guard let u = pdf(c) else { return false }
-      return CiteChecks.shared.found(c, in: u)
-    }, open: { c in
+    let library = AgentsSocket.real(shelf.url(key, Documents.note(key)).deletingLastPathComponent().deletingLastPathComponent().path) + "/"
+    let open: (ChatCite) -> Void = { c in
       guard let u = pdf(c) else { NSSound.beep(); return }
       if Prefs.pdfInPapers {
         let k = c.paper ?? key, tab = { shelf.open(k, cite: c) }
@@ -77,6 +78,17 @@ import ProofCore
       p.executableURL = proof.appendingPathComponent("Contents/MacOS/Proof")
       p.arguments = ["cite", u.path, String(c.page), c.quoted ? "1" : "0", c.words]
       if (try? p.run()) == nil { shelf.openFile(u) }
+    }
+    return ChatCites(found: { c in
+      guard let u = pdf(c) else { return false }
+      return CiteChecks.shared.found(c, in: u)
+    }, open: open, file: { u in
+      /* a file of a paper's folder opens the paper */
+      let path = AgentsSocket.real(u.path)
+      guard path.hasPrefix(library), let k = path.dropFirst(library.count).split(separator: "/").first.map(String.init),
+            shelf.paper(k) != nil else { return false }
+      open(ChatCite(words: "p. 1", quoted: false, paper: k, page: 1))
+      return true
     })
   }
 }

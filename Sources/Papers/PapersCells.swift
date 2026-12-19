@@ -8,7 +8,7 @@ import PapersCore
 final class TitleCellView: NSTableCellView {
   private let dot = DotView()
   private let chat = NSImageView()   /* its chat's reply not yet seen */
-  private let retracted = NSImageView()
+  let retracted = NSImageView()
   private let icon = NSImageView()
   private let name = NSTextField(labelWithString: "")
   private let doubt = NSImageView()
@@ -68,6 +68,8 @@ final class TitleCellView: NSTableCellView {
     }
   }
   required init?(coder: NSCoder) { fatalError() }
+  var shownTitle: String { name.stringValue }
+  var titleColour: NSColor? { name.textColor }
 
   func shape(file: Bool, opens: Bool, open: Bool) {
     lead = Self.room + (file ? Self.indent : 0)
@@ -77,7 +79,7 @@ final class TitleCellView: NSTableCellView {
     arrow.setAccessibilityValue(open ? 1 : 0)
   }
 
-  func show(_ r: Row, new: Bool, chat unseen: Bool = false, doubt d: LibraryInfo.Doubt?) {
+  func show(_ r: Row, new: Bool, chat unseen: Bool = false, doubt d: LibraryInfo.Doubt?, seen: Bool = false) {
     chat.isHidden = !unseen || r.file != nil
     if let f = r.file {
       name.stringValue = f
@@ -91,10 +93,11 @@ final class TitleCellView: NSTableCellView {
       name.font = .systemFont(ofSize: 13)
       icon.isHidden = true
       dot.isHidden = !new
-      let notice = r.paper.entry["retraction"]   /* retracted, as Crossref records it */
-      retracted.isHidden = notice == nil
-      retracted.toolTip = notice.map { String(localized: "Retracted (\($0))") }
+      let retraction = Retraction(r.paper)
+      retracted.isHidden = retraction == nil || seen
+      retracted.toolTip = retraction.map { $0.day.map { String(localized: "Retracted on \(Day.long($0)).") } ?? String(localized: "Retracted.") }
     }
+    name.textColor = r.file == nil && seen ? .secondaryLabelColor : .labelColor
     name.toolTip = r.title
     doubt.isHidden = d == nil
     doubt.toolTip = d.map { String(localized: "Looks like “\($0.title ?? $0.id)” (\($0.id))") }

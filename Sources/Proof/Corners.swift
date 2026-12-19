@@ -16,7 +16,10 @@ enum PageCorners {
         let r = radius
         for v in doc.subviews {
             guard let l = v.layer, l.cornerRadius != r || l.masksToBounds != (r > 0), isPage(v, in: pdf, doc) else { continue }
+            /* the page view's layer has no delegate, so a change made with actions on is animated over 0.25 s */
+            CATransaction.begin(); CATransaction.setDisableActions(true)
             l.cornerRadius = r; l.cornerCurve = .continuous; l.masksToBounds = r > 0
+            CATransaction.commit()
         }
     }
     private static func isPage(_ v: NSView, in pdf: PDFView, _ doc: NSView) -> Bool {

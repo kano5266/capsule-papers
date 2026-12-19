@@ -1,9 +1,9 @@
 /* vim's footer, in the system's clear glass over the text's foot. It knows vim alone: what is an app's own the app
    names and colours through `own` and `badge`. vim's line (VimBar) is kept unseen, still hearing vim and owning the
    command line's field; this draws what it says. The: and / line at the top floats as Neovim's floating command line.
-   Footer.mono = { Mono.font($0, $1) } an app's own monospaced face, set at launch footer.own = "DECK"; footer.owning =
-   true the app's own mode in vim's place, while the keys are the app's footer.badge = ("ARRANGE", aqua) a chip of the
-   app's after the mode footer.showsPosition = true where the caret is, for a text with no gutter (a note written live) */
+   The caret's position is a capsule of its own at the right, in every editor. Footer.mono = { Mono.font($0, $1) } an
+   app's own monospaced face, set at launch footer.own = "DECK"; footer.owning = true the app's own mode in vim's place,
+   while the keys are the app's footer.badge = ("ARRANGE", aqua) a chip of the app's after the mode */
 import AppKit
 import SwiftUI
 
@@ -11,7 +11,7 @@ package final class Footer: NSView {
   /// The footer's monospaced face; an app with one of its own sets it at launch.
   package static var mono: (CGFloat, NSFont.Weight) -> NSFont = { .monospacedSystemFont(ofSize: $0, weight: $1) }
   package enum Place: String { case bottom, top }   /* where the : and / line opens */
-  package let bar: VimBar
+  let bar: VimBar
   package var place: Place = .bottom { didSet { if place != oldValue { seat(); update(animated: false) } } }
   package var own = "" { didSet { if own != oldValue { update() } } }
   package var owning = false { didSet { if owning != oldValue { update() } } }
@@ -41,19 +41,11 @@ package final class Footer: NSView {
   private var laid: NSSize = .zero
 
   /* as vim's ruler: the column counts the hidden markup, as vim counts, so that it agrees with :8 and | */
-  package var showsPosition = false {
-    didSet {
-      guard showsPosition != oldValue else { return }
-      wordLabel.maximumNumberOfLines = showsPosition ? 1 : 4
-      wordLabel.lineBreakMode = showsPosition ? .byTruncatingTail : .byWordWrapping
-      follow(); position()
-    }
-  }
   private let placeLabel = Footer.label(), placeBox = NSView()
   private var placeText = "", following = false
 
   /* 4 puts a row of 28 concentric with a card's corner of 18 (4 + 14) */
-  package var inset: CGFloat = 4 { didSet { if inset != oldValue { update(animated: false) } } }
+  var inset: CGFloat = 4 { didSet { if inset != oldValue { update(animated: false) } } }
   private var size: CGFloat = 18, line: CGFloat = 28   /* SourceView's: the size, a line 1.55 of it */
   private var rowEdge: CGFloat = 4
   private var rowGap: CGFloat = 8, lineGap: CGFloat = 7   /* between the row's views; after the line's prefix */
@@ -65,7 +57,7 @@ package final class Footer: NSView {
     super.init(frame: .zero)
     host.frame = bounds; host.autoresizingMask = [.width, .height]
     addSubview(host)
-    for l in [wordLabel, wordAlone] { l.maximumNumberOfLines = 4; l.lineBreakMode = .byWordWrapping }
+    wordLabel.maximumNumberOfLines = 1
     keysLabel.textColor = .secondaryLabelColor
     prefixLabel.textColor = .secondaryLabelColor
     lineRow.orientation = .horizontal; lineRow.alignment = .centerY
@@ -83,45 +75,36 @@ package final class Footer: NSView {
     bar.onChange = { [weak self] in self?.update() }
     for g in [clip, wordBox] { g.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(clicked))) }
   }
-  package required init?(coder: NSCoder) { fatalError() }
+  required init?(coder: NSCoder) { fatalError() }
 
   package override var isFlipped: Bool { true }
   /* the hosting view over the whole footer would take every click from the text under it */
   package override func hitTest(_ point: NSPoint) -> NSView? {
     let p = convert(point, from: superview)
-    guard glass.on, glass.pieces.contains(where: { $0.frame.contains(p) }) else { return nil }
+    guard glass.pieces.contains(where: { $0.frame.contains(p) }) else { return nil }
     let v = super.hitTest(point)
     return v === self || v === host ? nil : v
   }
   /* for the self-test */
-  package private(set) var capsuleFrame: NSRect = .zero
-  package var modeFrame: NSRect { modeChip.convert(modeChip.bounds, to: self) }
-  package var onWordClick: (() -> Void)?
+  private(set) var capsuleFrame: NSRect = .zero, placeFrame: NSRect = .zero
+  var modeFrame: NSRect { modeChip.convert(modeChip.bounds, to: self) }
+  var onWordClick: (() -> Void)?
   @objc private func clicked() { if !bar.isPromptOpen { onWordClick?() } }
   /* so that a second press answered as the first was is seen */
-  package func blinkWord() {
+  func blinkWord() {
     for l in [wordLabel, wordAlone] { l.alphaValue = 0 }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in
       guard let self else { return }
       for l in [self.wordLabel, self.wordAlone] { l.alphaValue = 1 }
     }
   }
-  /* SwiftUI's.materialize, as the system's glass comes and goes: AppKit's glass has no transition of its own (the macOS
-     27 SDK) */
-  package var isShown: Bool { glass.on }
-  package func show(_ on: Bool, animated: Bool = true) {
-    guard on != glass.on else { return }
-    if on { update(animated: false) }
-    let motion: Animation? = !animated || window == nil ? nil : Frame.glassMotion(on).speed(1 / Self.slow)
-    var t = Transaction(animation: motion)
-    t.disablesAnimations = motion == nil
-    withTransaction(t) { glass.on = on }
-  }
   private static var curve: Animation { Frame.glassMotion(true).speed(1 / slow) }
   /* for a trial copy */
   private var findLook = false
   package override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
+    /* once the app has set the text's own hooks, which follow() chains */
+    if window != nil { follow(); position() }
     guard window != nil, !findLook, ProcessInfo.processInfo.environment["CAPSULE_FOOTER_FIND"] == "1" else { return }
     findLook = true
     func cycle() {
@@ -193,7 +176,7 @@ package final class Footer: NSView {
   }
 
   /* ---------- what is shown, and where ---------- */
-  package func update(animated: Bool = true) {
+  func update(animated: Bool = true) {
     let open = bar.isPromptOpen, mode = bar.mode.lowercased()
     let word = bar.message.isEmpty ? bar.note : bar.message
     let color: NSColor = bar.message.isEmpty ? bar.noteColor : .labelColor
@@ -223,7 +206,7 @@ package final class Footer: NSView {
     let W = bounds.width, H = bounds.height, i = inset, h = line
     guard W > 0, H > 0 else { return }
     let something = !mode.isEmpty || owned || finds || badge != nil || !bar.keys.isEmpty || (!word.isEmpty && !alone)
-    let placed = showsPosition && !placeText.isEmpty && !holdsLine
+    let placed = !placeText.isEmpty && !holdsLine
     let ppad = ((size * 0.72).rounded() * 0.6 + 4).rounded()
     let pw = placeLabel.fittingSize.width + 2 * ppad
     let px = W - i - pw - (alone && !word.isEmpty ? min(W * 0.6, wordAlone.fittingSize.width + 2 * (size * 0.7).rounded()) + 6 : 0)
@@ -252,9 +235,7 @@ package final class Footer: NSView {
       if !keysLabel.isHidden { row.append((keysLabel, keysLabel.fittingSize, rowGap)) }
       if !wordLabel.isHidden {
         let room = max(1, most - row.reduce(2 * edge) { $0 + $1.size.width + $1.gap })
-        /* measured as the cell draws it: a label's intrinsic size leaves out the margins it draws inside, and at that
-           width a word breaks onto a second line its frame does not show */
-        var s = showsPosition ? wordLabel.fittingSize : wordLabel.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: room, height: 10_000)) ?? .zero
+        var s = wordLabel.fittingSize
         s.width = min(ceil(s.width) + 1, room); s.height = ceil(s.height)
         row.append((wordLabel, s, 0))
       }
@@ -270,7 +251,7 @@ package final class Footer: NSView {
     var places: [(view: NSView, frame: NSRect)] = []
     for v in row {
       let w = v.view === bar.field ? max(0, cw - x - edge) : v.size.width
-      let y = v.size.height > h - 2 * edge + 0.5 && v.view === wordLabel ? edge : ((h - v.size.height) / 2).rounded()
+      let y = ((h - v.size.height) / 2).rounded()
       places.append((v.view, NSRect(x: x, y: y, width: w, height: v.size.height)))
       x += w + v.gap
     }
@@ -285,13 +266,14 @@ package final class Footer: NSView {
     let lineShown = open && place == .top
     let placeFrame = backingAlignedRect(NSRect(x: px, y: H - i - h, width: pw, height: h), options: .alignAllEdgesNearest)
     self.capsuleFrame = capsuleFrame
+    self.placeFrame = placed ? placeFrame : .zero
 
     var pieces: [FooterGlass.Piece] = []
     if something || holdsLine { pieces.append(.init(id: 0, frame: capsuleFrame, radius: h / 2, view: clip)) }
     if alone && !word.isEmpty { pieces.append(.init(id: 1, frame: wordFrame, radius: h / 2, view: wordBox)) }
     if lineShown { pieces.append(.init(id: 2, frame: lineFrame, radius: (h + 12) / 2, view: lineRow)) }
     if placed { pieces.append(.init(id: 3, frame: placeFrame, radius: h / 2, view: placeBox)) }
-    let moving = animated && window != nil && glass.on
+    let moving = animated && window != nil
 
     let close = { (a: NSRect, b: NSRect) in abs(a.minX - b.minX) < 0.5 && abs(a.minY - b.minY) < 0.5 && abs(a.width - b.width) < 0.5 && abs(a.height - b.height) < 0.5 }
     let gliding = places.filter { p in
@@ -322,7 +304,7 @@ package final class Footer: NSView {
   /* ---------- the position, kept as the caret moves, the text changes and the view scrolls ---------- */
   private var resized = false   /* a resize's position queued */
   private func follow() {
-    guard showsPosition, !following, let text = bar.textView else { return }
+    guard !following, let text = bar.textView else { return }
     following = true
     let select = text.onSelect, edit = text.onEdit
     text.onSelect = { [weak self] in select?(); self?.position() }
@@ -355,7 +337,7 @@ package final class Footer: NSView {
   package typealias Counted = (view: ObjectIdentifier, at: Int, line: Int)
 
   /// As vim's ruler says them: "8,29 · top". `counted` is a line known in this text, and becomes the caret's.
-  package static func position(of text: NSTextView, counted: inout Counted?) -> String {
+  static func position(of text: NSTextView, counted: inout Counted?) -> String {
     let ns = text.string as NSString, head = min(text.selectedRange().location, ns.length)
     let known = counted.flatMap { $0.view == ObjectIdentifier(text) && $0.at <= ns.length ? $0 : nil }
     let line = Self.line(of: head, in: ns, from: known)
@@ -392,7 +374,7 @@ package final class Footer: NSView {
   }
 
   /// From 1.
-  package static func line(of at: Int, in ns: NSString, from known: Counted?) -> Int {
+  static func line(of at: Int, in ns: NSString, from known: Counted?) -> Int {
     let (a, b) = known.map { $0.at <= at ? ($0.at, at) : (at, $0.at) } ?? (0, at)
     var n = 0, i = a, buf = [unichar](repeating: 0, count: 4096)
     while i < b {
@@ -406,7 +388,7 @@ package final class Footer: NSView {
   }
 
   private func position() {
-    let now = showsPosition && bar.textView != nil ? Self.position(of: bar.textView!, counted: &counted) : ""
+    let now = bar.textView.map { Self.position(of: $0, counted: &counted) } ?? ""
     guard now != placeText else { return }
     placeText = now
     placeLabel.stringValue = now
@@ -414,30 +396,30 @@ package final class Footer: NSView {
   }
 }
 
-package final class Chip: NSView {
+final class Chip: NSView {
   private let label = NSTextField(labelWithString: "")
   private var ground: NSColor = .clear
   private var height: CGFloat = 22
-  package init() {
+  init() {
     super.init(frame: .zero)
     wantsLayer = true
     layer?.cornerCurve = .continuous
     addSubview(label)
   }
-  package func type(_ font: NSFont, height: CGFloat) {
+  func type(_ font: NSFont, height: CGFloat) {
     label.font = font; self.height = height; layer?.cornerRadius = height / 2
     invalidateIntrinsicContentSize(); needsLayout = true
   }
-  package required init?(coder: NSCoder) { fatalError() }
-  package func set(_ text: String, _ ground: NSColor, _ ink: NSColor) {
+  required init?(coder: NSCoder) { fatalError() }
+  func set(_ text: String, _ ground: NSColor, _ ink: NSColor) {
     label.stringValue = text; label.textColor = ink; self.ground = ground
     invalidateIntrinsicContentSize(); needsLayout = true; needsDisplay = true
   }
-  package override var wantsUpdateLayer: Bool { true }
-  package override func updateLayer() { effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = ground.cgColor } }
+  override var wantsUpdateLayer: Bool { true }
+  override func updateLayer() { effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = ground.cgColor } }
   private var pad: CGFloat { (height * 0.45).rounded() }
-  package override var intrinsicContentSize: NSSize { NSSize(width: label.intrinsicContentSize.width + 2 * pad, height: height) }
-  package override func layout() {
+  override var intrinsicContentSize: NSSize { NSSize(width: label.intrinsicContentSize.width + 2 * pad, height: height) }
+  override func layout() {
     super.layout()
     let s = label.intrinsicContentSize
     /* a label draws its text 2 in from its left edge but is measured without it, and clips at its right edge */
@@ -447,42 +429,39 @@ package final class Chip: NSView {
 
 /* ---------- the footer's glass, SwiftUI's ---------- */
 /* frames in the footer's flipped coordinates */
-@MainActor package final class FooterGlass: ObservableObject {
+@MainActor final class FooterGlass: ObservableObject {
   package struct Piece: Identifiable, Equatable {
     package let id: Int; package let frame: CGRect; package let radius: CGFloat; package let view: NSView
     package static func == (a: Piece, b: Piece) -> Bool { a.id == b.id && a.frame == b.frame && a.radius == b.radius && a.view === b.view }
-    package init(id: Int, frame: CGRect, radius: CGFloat, view: NSView) { self.id = id; self.frame = frame; self.radius = radius; self.view = view }
+    init(id: Int, frame: CGRect, radius: CGFloat, view: NSView) { self.id = id; self.frame = frame; self.radius = radius; self.view = view }
   }
-  @Published package var pieces: [Piece] = []
-  @Published package var on = true
+  @Published var pieces: [Piece] = []
 }
 
-package struct FooterHeld: NSViewRepresentable {
-  package let view: NSView
-  package func makeNSView(context: Context) -> NSView { view }
-  package func updateNSView(_ v: NSView, context: Context) {}
+struct FooterHeld: NSViewRepresentable {
+  let view: NSView
+  func makeNSView(context: Context) -> NSView { view }
+  func updateNSView(_ v: NSView, context: Context) {}
 }
 
 /* a piece's view at its whole size at once and the glass moved to it, so that what it holds shows as the glass reaches
    it; spacing 0, so that pieces side by side stay two */
-package struct FooterGlassView: View {
-  @ObservedObject package var glass: FooterGlass
-  package var body: some View {
+struct FooterGlassView: View {
+  @ObservedObject var glass: FooterGlass
+  var body: some View {
     GlassGroup(spacing: 0) {
       ZStack(alignment: .topLeading) {
         Color.clear
-        if glass.on {
-          ForEach(glass.pieces) { p in
-            let shape = RoundedRectangle(cornerRadius: p.radius, style: .continuous)
-            FooterHeld(view: p.view)
-              .frame(width: p.frame.width, height: p.frame.height)
-              .transaction { $0.animation = nil }
-              .frame(width: p.frame.width, height: p.frame.height, alignment: .topLeading)
-              .clipShape(shape)
-              .rimmedGlass(.clear, in: shape)
-              .glassTransition(.materialize)
-              .offset(x: p.frame.minX, y: p.frame.minY)
-          }
+        ForEach(glass.pieces) { p in
+          let shape = RoundedRectangle(cornerRadius: p.radius, style: .continuous)
+          FooterHeld(view: p.view)
+            .frame(width: p.frame.width, height: p.frame.height)
+            .transaction { $0.animation = nil }
+            .frame(width: p.frame.width, height: p.frame.height, alignment: .topLeading)
+            .clipShape(shape)
+            .rimmedGlass(.clear, in: shape)
+            .glassTransition(.materialize)
+            .offset(x: p.frame.minX, y: p.frame.minY)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

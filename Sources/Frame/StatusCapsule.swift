@@ -27,20 +27,20 @@ package struct StatusStyle: Equatable {
 /// `symbol` in place of the kind's own (a warning's triangle, an error's octagon); `trailing` buttons after the words,
 /// each a caption's size (CardButton's.caption), the capsule's end concentric with theirs.
 package struct StatusCapsule<Trailing: View>: View {
-  package let text: String
-  package let kind: StatusKind
-  package var style = StatusStyle()
-  package var symbol: String? = nil
+  let text: String
+  let kind: StatusKind
+  var style = StatusStyle()
+  var symbol: String? = nil
   /// The words' change rolls as a counter's.
-  package var rolls = false
-  package var minWidth: CGFloat = 0
+  var rolls = false
+  var minWidth: CGFloat = 0
   /// Buttons after the words; nil, whether `trailing` is more than EmptyView.
-  package var buttons: Bool? = nil
+  var buttons: Bool? = nil
   /// What the glass grows into above the line while `open`, its corners then a floating card's; nil, a capsule that
   /// never grows.
-  package var card: AnyView? = nil
-  package var open = false
-  @ViewBuilder package var trailing: () -> Trailing
+  var card: AnyView? = nil
+  var open = false
+  @ViewBuilder var trailing: () -> Trailing
   @Environment(\.cardGlass) private var glass
   @Environment(\.appColour) private var colour
 
@@ -67,10 +67,14 @@ package struct StatusCapsule<Trailing: View>: View {
     HStack(spacing: 5) {
       if kind == .working { ProgressView().controlSize(.small) }
       if let shown = symbol ?? ownSymbol { Image(systemName: shown).font(.system(size: 12, weight: .medium)).foregroundStyle(symbolStyle) }
-      Text(text)
-        .font(.body.weight(.semibold).monospacedDigit())
-        .contentTransition(rolls ? .numericText() : .opacity)
-        .lineLimit(1).fixedSize()
+      if kind == .place {
+        RollingWords(text: text, rolls: rolls)
+      } else {
+        Text(text)
+          .font(statusWords)
+          .contentTransition(.opacity)
+          .lineLimit(1).fixedSize()
+      }
     }
     .foregroundStyle(words)
   }
@@ -116,9 +120,9 @@ extension StatusCapsule where Trailing == EmptyView {
 
 /// A button after the capsule's words, a caption's size (CardButton's.caption).
 package struct StatusButton {
-  package var symbol: String? = nil
-  package var title: LocalizedStringResource? = nil
-  package let help: LocalizedStringResource
+  var symbol: String? = nil
+  var title: LocalizedStringResource? = nil
+  let help: LocalizedStringResource
   package let action: () -> Void
   package init(symbol: String? = nil, title: LocalizedStringResource? = nil, help: LocalizedStringResource, action: @escaping () -> Void) {
     self.symbol = symbol
@@ -129,9 +133,9 @@ package struct StatusButton {
 }
 /// What the capsule says. Two are the same when they show the same: the buttons' actions are not compared.
 package struct StatusLine: Equatable {
-  package var text: String
+  var text: String
   package var kind: StatusKind
-  package var symbol: String? = nil
+  var symbol: String? = nil
   package var buttons: [StatusButton] = []
   package static func == (a: StatusLine, b: StatusLine) -> Bool {
     a.text == b.text && a.kind == b.kind && a.symbol == b.symbol
@@ -144,6 +148,38 @@ package struct StatusLine: Equatable {
     self.buttons = buttons
   }
 }
+private let statusWords = Font.body.weight(.semibold).monospacedDigit()
+
+/* The page number rolls by moving whole characters, never through numericText: numericText draws each frame of its roll
+   on the CPU, the main thread waiting on the window server before each drawing, and on macOS 26 a page number changing
+   several times a second stalled the scroll for 100 to 250 ms at a time. */
+private struct RollingWords: View {
+  let text: String
+  let rolls: Bool
+  private struct Glyph: Identifiable {
+    let id: String
+    let character: Character
+  }
+  private var glyphs: [Glyph] {
+    let characters = Array(text)
+    return characters.indices.map { i in Glyph(id: "\(characters.count - 1 - i)\(characters[i])", character: characters[i]) }
+  }
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(glyphs) { g in
+        Text(String(g.character))
+          .transition(rolls ? .asymmetric(insertion: .offset(y: Self.rise).combined(with: .opacity),
+                                          removal: .offset(y: -Self.rise).combined(with: .opacity)) : .opacity)
+      }
+    }
+    .font(statusWords)
+    .lineLimit(1).fixedSize()
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(text)
+  }
+  private static let rise: CGFloat = 8
+}
+
 /// How a capsule already shown takes a change: its words cross-fading, rolling as a counter's (a page to the next; from
 /// another kind, a cross-fade), or at once (a zoom following the fingers).
 package enum StatusChange { case crossFade, roll, cut }
@@ -152,13 +188,13 @@ package enum StatusChange { case crossFade, roll, cut }
   @Published package var on = false
   @Published package var line = StatusLine(text: "", kind: .place)
   @Published package var style = StatusStyle()
-  @Published package var rolls = false
+  @Published var rolls = false
   @Published package var alignment = Alignment.bottom
-  @Published package var blur = Blur.drawn
+  @Published var blur = Blur.drawn
   /// Grown into `card`.
-  @Published package var open = false
-  @Published package var card: AnyView?
-  package var minWidth: CGFloat = 0
+  @Published var open = false
+  @Published var card: AnyView?
+  var minWidth: CGFloat = 0
   package var text: String { line.text }
   package var kind: StatusKind { line.kind }
 }
@@ -179,7 +215,7 @@ open class StatusCapsuleHost: NSView {
   /// The room round the capsule inside the view, for the glass's edge.
   package static let margin: CGFloat = 10
   package static let reshapeSeconds = 0.25, fadeSeconds = 0.3
-  package let motion: StatusMotion
+  let motion: StatusMotion
   package let model = StatusCapsuleModel()
   /// How many times slower its motion runs (a trial's, to see it frame by frame).
   package var slow = 1.0
@@ -187,12 +223,12 @@ open class StatusCapsuleHost: NSView {
   private let clicks: Bool
   /// It grows into a card, and `dismiss` is told when a click elsewhere in the window or Esc shrinks it, or a new line
   /// does.
-  package let grows: Bool
-  package var dismiss: () -> Void = {}
+  let grows: Bool
+  var dismiss: () -> Void = {}
   private var monitor: Any?
   /// Where the glass and each of its buttons lie, from the view's top left.
   package private(set) var glass = CGRect.zero
-  package private(set) var buttons: [Int: CGRect] = [:]
+  private(set) var buttons: [Int: CGRect] = [:]
   private lazy var host: NSHostingView<ModifiedContent<StatusCapsuleRoot, TintedGlassRoot>> = {
     let h = NSHostingView(rootView: StatusCapsuleRoot(model: model, motion: motion, grows: grows, placed: { [weak self] i, r in if let i { self?.buttons[i] = r } else { self?.glass = r } }).modifier(TintedGlassRoot()))
     h.sizingOptions = []; h.safeAreaRegions = []
@@ -268,7 +304,7 @@ open class StatusCapsuleHost: NSView {
     withTransaction(t) { model.open = false }
   }
   /// Grown into `card`, or shrunk back to the line.
-  package func grow(_ open: Bool, card: AnyView? = nil) {
+  func grow(_ open: Bool, card: AnyView? = nil) {
     guard grows, model.on, open != model.open else { return }
     if open, let card { model.card = card }
     withAnimation(morph) { model.open = open }
@@ -300,14 +336,14 @@ private struct Materializes: ViewModifier {
   }
 }
 
-package struct StatusCapsuleRoot: View {
-  @ObservedObject package var model: StatusCapsuleModel
-  package let motion: StatusMotion
-  package let grows: Bool
+struct StatusCapsuleRoot: View {
+  @ObservedObject var model: StatusCapsuleModel
+  let motion: StatusMotion
+  let grows: Bool
   /// Where the glass (nil) or a button (its index) lies in the root, the host's whole.
-  package let placed: (Int?, CGRect) -> Void
-  package static let space = "StatusCapsuleRoot"
-  package var body: some View {
+  let placed: (Int?, CGRect) -> Void
+  static let space = "StatusCapsuleRoot"
+  var body: some View {
     let line = model.line
     GlassGroup(spacing: 0) {
       ZStack(alignment: model.alignment) {
@@ -339,14 +375,14 @@ package struct StatusCapsuleRoot: View {
 /// height and StatusCapsuleHost.margin round it; with a `card`, as tall as the card grown above it. `open` grows it
 /// into `card`, and `dismiss` is told when it shrinks back on its own (a click elsewhere, Esc, a new line).
 package struct StatusCapsuleSlot: NSViewRepresentable {
-  package let motion: StatusMotion
-  package let line: StatusLine?
-  package var change: StatusChange = .crossFade
-  package var alignment = Alignment.bottom
-  package var slow = 1.0
-  package var card: AnyView? = nil
-  package var open = false
-  package var dismiss: () -> Void = {}
+  let motion: StatusMotion
+  let line: StatusLine?
+  var change: StatusChange = .crossFade
+  var alignment = Alignment.bottom
+  var slow = 1.0
+  var card: AnyView? = nil
+  var open = false
+  var dismiss: () -> Void = {}
   package func makeNSView(context: Context) -> StatusCapsuleHost { StatusCapsuleHost(motion, alignment: alignment, clicks: true, grows: card != nil) }
   /* the host's own SwiftUI is changed after this update: a change made inside it, as the window's view is updated, is
      drawn with no animation */

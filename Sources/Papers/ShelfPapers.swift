@@ -11,8 +11,9 @@ extension Shelf {
     case .people(let ids): !ids.isEmpty && ids.allSatisfy { person($0)?.starred == true }
     }
   }
-  func toggleStar(_ t: StarTarget) {
-    let off = starred(t)
+  func toggleStar(_ t: StarTarget) { setStar(t, !starred(t)) }
+  func setStar(_ t: StarTarget, _ on: Bool) {
+    let off = !on
     switch t {
     case .papers(let keys):
       let ps = keys.compactMap { library.paper($0) }
@@ -48,12 +49,12 @@ extension Shelf {
   }
   var venueNames: [String: String] { info.venues ?? [:] }
 
-  /* a PDF's original is kept first, on the worker, and the PDF opened once it is: before, the reader could write its
-     marks into it (Documents.swift) */
+  /* a PDF's original is kept first (Prefs.keepOriginals), on the worker, and the PDF opened once it is: before, the
+     reader could write its marks into it (Documents.swift) */
   func open(_ key: String, _ file: String? = nil, cite: ChatCite? = nil) {
     guard let u = opened(key, file) else { return }
-    let name = u.lastPathComponent
-    onWorker([key], { library in library.keepOriginal(key, name) }) { [weak self] _ in
+    let name = u.lastPathComponent, keep = Prefs.keepOriginals
+    onWorker([key], { library in if keep { library.keepOriginal(key, name) } }) { [weak self] _ in
       guard let self else { return }
       if u.pathExtension.lowercased() == "pdf", Prefs.pdfInPapers { self.tabs.open(u, key: key, find: cite == nil ? self.wordsInside(key) : nil, cite: cite); return }
       self.openFile(u)
@@ -74,7 +75,7 @@ extension Shelf {
     onWorker([key], { library in library.setRole(key, file, role) }) { [weak self] result in
       guard let self else { return }
       guard case .success(true) = result else {
-        self.notice = role == .paper ? String(localized: "This paper has a paper already.") : String(localized: "This paper has its \(role.label.lowercased()) already.")
+        self.notices.fail(role == .paper ? String(localized: "This paper has a paper already.") : String(localized: "This paper has its \(role.label.lowercased()) already."))
         return
       }
       self.forget(["\(key)/\(file)"])

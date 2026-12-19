@@ -59,9 +59,18 @@ package struct TagTint {
   }
 }
 
+extension TintedGlass {
+  /// Clear only: a part that stands for something tagged on its tag's colour; nil, the app's glass
+  package static let tagged = 0.2
+  package static func tagGlass(_ c: AppColour, tag colour: String?) -> FrameGlass? {
+    guard c == .clear, let colour else { return nil }
+    return .regular.tint(TagTint.of(colour).mark.opacity(tagged))
+  }
+}
+
 /* sized where it is used */
 package struct TagDot: View {
-  package let color: String?
+  let color: String?
   package var body: some View {
     if let color { Circle().fill(TagTint.of(color).mark) } else { Circle().strokeBorder(.secondary, lineWidth: 1.2) }
   }
@@ -70,14 +79,14 @@ package struct TagDot: View {
 
 /* a tag none of the things shown carries is dimmed, not disabled, so its right-click menu still works */
 package struct TagChip: View {
-  package let name: String
-  package let color: String?
-  package let on: Bool
-  package let usable: Bool
-  package let nested: Bool
-  package var small = false
-  package var none: LocalizedStringResource = "No papers shown"   /* said to VoiceOver when the tag would show nothing */
-  package let toggle: () -> Void
+  let name: String
+  let color: String?
+  let on: Bool
+  let usable: Bool
+  let nested: Bool
+  var small = false
+  var none: LocalizedStringResource = "No papers shown"   /* said to VoiceOver when the tag would show nothing */
+  let toggle: () -> Void
   package var body: some View {
     Button(action: toggle) {
       HStack(spacing: 4) {
@@ -107,18 +116,79 @@ package struct TagChip: View {
   }
 }
 
+/// The next tag, empty: a field in a chip's grey to type a tag's name in, and before it is opened a + at a chip's
+/// height when `plus` names one. Return or a click elsewhere gives what was typed, Esc drops it; either way it closes.
+package struct NewTagChip: View {
+  @Binding package var text: String?        /* nil: closed */
+  package var plus: String? = nil           /* the +'s name and tooltip; nil: no +, the chip opened from elsewhere */
+  package var tab: (() -> Bool)? = nil      /* Tab while typing: true when it was taken */
+  package let give: (String) -> Void
+  @FocusState private var typing: Bool
+  @State private var lit = false
+  @State private var away: Any?             /* the click monitor while the field is open */
+
+  package var body: some View {
+    if let typed = text {
+      TextField("Tag", text: Binding(get: { typed }, set: { text = $0 }))
+        .textFieldStyle(.plain).font(.callout).frame(width: 110).focused($typing)
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(.quaternary.opacity(0.5), in: Capsule())
+        .onSubmit { done() }
+        .onExitCommand { text = nil }
+        .onKeyPress(.tab) { tab?() == true ? .handled : .ignored }
+        /* a moment later, so that a click taking the focus first (Info's suggestion) wins */
+        .onChange(of: typing) { if !typing { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { if text != nil { done() } } } }
+        /* after SwiftUI's pass that makes the chip: on a real click it runs this request inside that pass, before the
+           field's AppKit view is in the window, and gives the keys to another focusable view */
+        .onAppear { DispatchQueue.main.async { typing = true }; watchAway() }
+        .onDisappear { if let m = away { NSEvent.removeMonitor(m); away = nil } }
+    } else if let plus {
+      /* the + set as text so it is a chip's height (the callout's line and 4 above and below, 23); no glass, which is
+         for the controls over the content */
+      Button { text = "" } label: {
+        Text(Image(systemName: "plus")).font(.callout).foregroundStyle(.secondary)
+          .padding(.vertical, 4).frame(width: 23)
+          .background(.quaternary.opacity(lit ? 1 : 0.5), in: Circle())
+          .contentShape(Circle())
+      }
+      .accessibilityLabel(plus)
+      .buttonStyle(.plain).help(plus)
+      .onHover { lit = $0 }
+    }
+  }
+  private func done() { let t = text ?? ""; text = nil; give(t) }
+  /* a click anywhere but in the field ends the typing: a place that takes no keys (Info's empty space) left them with
+     the field, so the chip stayed open */
+  private func watchAway() {
+    away = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in
+      MainActor.assumeIsolated {
+        guard typing, let w = e.window, let editor = w.firstResponder as? NSText, let field = editor.delegate as? NSView,
+              let hit = w.contentView?.superview?.hitTest(e.locationInWindow), !hit.isDescendant(of: field) else { return }
+        typing = false
+      }
+      return e
+    }
+  }
+  package init(text: Binding<String?>, plus: String? = nil, tab: (() -> Bool)? = nil, give: @escaping (String) -> Void) {
+    self._text = text
+    self.plus = plus
+    self.tab = tab
+    self.give = give
+  }
+}
+
 /* the mark at its front is the dot a list's tags show, so a dot there is read from the chips */
 package struct TagFill: ViewModifier {
-  package let color: String?
-  package let on: Bool
+  let color: String?
+  let on: Bool
   @AppSetting(\.appColour, "TagFill") private var colour
   /* a ✕ in the mark's place, as Safari's tab puts its close where the site's icon is; given only while the pointer is
      over the chip */
-  package var remove: (() -> Void)? = nil
-  package var removeName: LocalizedStringResource = "Remove"
+  var remove: (() -> Void)? = nil
+  var removeName: LocalizedStringResource = "Remove"
   /* a tag offered, not the paper's */
   package enum Offered { case grey, lit }
-  package var offered: Offered? = nil
+  var offered: Offered? = nil
   package func body(content: Content) -> some View {
     let tint: AnyShapeStyle = offered.map { AnyShapeStyle(.quaternary.opacity($0 == .lit ? 1 : 0.5)) } ?? color.map { on ? AnyShapeStyle(TagTint.of($0).chosen) : AnyShapeStyle(TagTint.of($0).plain) }
       ?? AnyShapeStyle(on ? .tertiary : .quaternary)
@@ -150,10 +220,10 @@ package struct TagFill: ViewModifier {
 
 /* `kept`: "none" for a colour taken off, nil for none given (a nested tag then shows its parent's); `set` is handed a
    colour's name or "none". Title and icon, as macOS 27 hides a menu item's image unless asked to show it */
-package struct TagColorMenu: View {
-  package let kept: String?
-  package let set: (String) -> Void
-  package var body: some View {
+struct TagColorMenu: View {
+  let kept: String?
+  let set: (String) -> Void
+  var body: some View {
     Menu("Color") {
       item("none")
       Divider()
@@ -165,5 +235,5 @@ package struct TagColorMenu: View {
       Label { Text(TagTint.title(c)) } icon: { Image(nsImage: TagTint.menuDot(c == "none" ? nil : c)) }.labelStyle(.titleAndIcon)
     }
   }
-  package init(kept: String?, set: @escaping (String) -> Void) { self.kept = kept; self.set = set }
+  init(kept: String?, set: @escaping (String) -> Void) { self.kept = kept; self.set = set }
 }

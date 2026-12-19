@@ -56,7 +56,7 @@ struct PapersTable: NSViewRepresentable {
     t.delegate = c
     t.target = c
     t.doubleAction = #selector(Coordinator.opened(_:))
-    t.registerForDraggedTypes([.fileURL])
+    t.registerForDraggedTypes([.fileURL, TagDrag.type])
     t.setDraggingSourceOperationMask([.copy, .generic], forLocal: true)   /* a tag's row copies, the Trash moves (PaperDrop) */
     t.setDraggingSourceOperationMask(.copy, forLocal: false)
     t.draggingDestinationFeedbackStyle = .regular
@@ -88,6 +88,12 @@ struct PapersTable: NSViewRepresentable {
       let shown = t.rows(in: t.visibleRect), title = t.column(withIdentifier: PapersColumns.title)
       if shown.length > 0, title >= 0 { c.fill(shown.location..<(shown.location + shown.length), columns: "title", in: t) }
     }
+    /* the library's settings, not its papers: a retraction seen redraws no row on its own */
+    if c.seen != shelf.info.retractionsSeen {
+      c.seen = shelf.info.retractionsSeen
+      let shown = t.rows(in: t.visibleRect)
+      if shown.length > 0 { c.fill(shown.location..<(shown.location + shown.length), in: t) }
+    }
     c.select(selection, in: t)
   }
 
@@ -108,6 +114,7 @@ struct PapersTable: NSViewRepresentable {
     private var quiet = false   /* the table set from the window: its own notices not sent back */
     var given = ""   /* what the rows shown were made from (PapersTable.made and the order) */
     var unread: Set<String> = []   /* the replies not yet seen the titles were drawn with */
+    var seen: [String]?   /* the retractions seen the rows were drawn with */
     private var drawn = -1   /* the shelf's papersVersion the rows were last drawn for */
     private var catalog: Catalog? { parent?.shelf.catalog }
 
@@ -332,8 +339,15 @@ struct PapersTable: NSViewRepresentable {
     func tableView(_ t: NSTableView, draggingSession s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
       TableLook.dragging(t, false)
     }
-    /* a PDF dropped on a row attached to its paper, as Zotero's */
+    /* a PDF dropped on a row attached to its paper, as Zotero's; a tag from the sidebar added to the paper, or to the
+       papers chosen when it is one of them */
     func tableView(_ t: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow r: Int, proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
+      if TagDrag.carried(info) {
+        guard let p = place(t.row(at: t.convert(info.draggingLocation, from: nil))) else { return [] }
+        t.draggingDestinationFeedbackStyle = .regular
+        t.setDropRow(tableRow(ofPaper: p.paper), dropOperation: .on)
+        return .copy
+      }
       guard info.draggingSource == nil, !urls(info).isEmpty else { return [] }
       let under = t.row(at: t.convert(info.draggingLocation, from: nil))
       if let p = place(under) {
@@ -347,6 +361,13 @@ struct PapersTable: NSViewRepresentable {
       return .copy
     }
     func tableView(_ t: NSTableView, acceptDrop info: any NSDraggingInfo, row r: Int, dropOperation op: NSTableView.DropOperation) -> Bool {
+      if TagDrag.carried(info) {
+        guard let tag = TagDrag.tag(info), let k = key(r) else { return false }
+        var seen = Set<String>()
+        let chosen = t.selectedRowIndexes.compactMap(key).filter { seen.insert($0).inserted }
+        parent.shelf.addTag(tag, to: seen.contains(k) ? chosen : [k])
+        return true
+      }
       if let k = key(r) { parent.shelf.attachDropped(urls(info), to: k); return true }
       return TableLook.background?(urls(info)) ?? false
     }
@@ -396,6 +417,7 @@ final class PaperRowView: PapersRowView {
 }
 
 final class PapersRows: NSTableView {
+  private static let vim: Set<String> = ["h", "j", "k", "l", "d", "u", "g", "G"]
   override func accessibilityRole() -> NSAccessibility.Role? { .outline }
   /* the title cell holds the arrow where an outline view drew its own: 4 points left of a plain table's first cell,
      measured against the outline */
@@ -412,6 +434,11 @@ final class PapersRows: NSTableView {
     if w.initialFirstResponder == nil { w.initialFirstResponder = self }
   }
   override func keyDown(with e: NSEvent) {
+    /* the reader's Vim keys, under its setting; Space is Quick Look's */
+    if VimKeys.on, let w = window {
+      if let k = e.charactersIgnoringModifiers, Self.vim.contains(k) { if ScrollKeys.shared.key(e, in: w) { return } }
+      else { ScrollKeys.shared.pendingG = false }
+    }
     let plain = e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
     if let c = delegate as? PapersTable.Coordinator, plain, selectedRow >= 0 {
       switch e.keyCode {
@@ -493,7 +520,7 @@ struct UnderBars<Table: View>: View {
   static let set = TableColumns<Row>(kept: "papersColumns", swiftUI: "columns", [
     Spec(id: "title", name: String(localized: "Title"), width: 250, min: 160, max: 10000, order: { KeyPathComparator(\Row.title, order: $0) }),
     Spec(id: "star", name: "", width: 18, min: 18, max: 18, fixed: true, order: { KeyPathComparator(\Row.starredSort, order: $0) }),
-    Spec(id: "reading", name: String(localized: "Reading Status"), width: 62, min: 62, max: 62, fixed: true, order: { KeyPathComparator(\Row.readingSort, order: $0) }),
+    Spec(id: "reading", name: String(localized: "Reading Status"), width: 62, min: 62, max: 62, hidden: true, fixed: true, order: { KeyPathComparator(\Row.readingSort, order: $0) }),
     Spec(id: "key", name: String(localized: "Key", comment: "a paper's citation key"), width: 150, min: 80, max: 10000, hidden: true, order: { KeyPathComparator(\Row.key, order: $0) }),
     Spec(id: "authors", name: String(localized: "Authors"), width: 110, min: 70, max: 10000, order: { KeyPathComparator(\Row.authors, order: $0) }),
     Spec(id: "year", name: String(localized: "Year"), width: 40, min: 40, max: 40, fixed: true, order: { KeyPathComparator(\Row.year, order: $0) }),
@@ -510,13 +537,16 @@ struct UnderBars<Table: View>: View {
   /// A cell for the row, or the one given (`into`) filled with it.
   static func cell(_ column: String, _ r: Row, open: Bool, shelf: Shelf, in t: NSTableView, into: NSView? = nil) -> NSView {
     let own = r.file == nil
+    let seen = own && r.paper.entry["retraction"] != nil && shelf.retractionSeen(r.paper.key)   /* the whole row grey */
     switch column {
     case "title":
       let c: TitleCellView = Cells.made("title", in: t, into: into, TitleCellView.init)
       c.arrow.target = t.delegate
       c.arrow.action = #selector(PapersTable.Coordinator.arrowed(_:))
       c.shape(file: !own, opens: own && !(r.children ?? []).isEmpty, open: open)
-      c.show(r, new: own && shelf.isNew(r.paper.key), chat: own && ChatUnread.shared.has("paper:" + r.paper.key), doubt: r.file.flatMap { shelf.doubt(r.paper.key, $0) } ?? (open ? nil : shelf.doubts(of: r.paper).first?.doubt))
+      /* a file's own; on its paper's row the first, while the row is closed */
+      let doubt: LibraryInfo.Doubt? = if let f = r.file { shelf.doubt(r.paper.key, f) } else if open { nil } else { shelf.doubts(of: r.paper).first?.doubt }
+      c.show(r, new: own && shelf.isNew(r.paper.key), chat: own && ChatUnread.shared.has("paper:" + r.paper.key), doubt: doubt, seen: seen)
       return c
     case "star":
       let c: StarCellView = Cells.made("star", in: t, into: into, StarCellView.init)
@@ -537,9 +567,9 @@ struct UnderBars<Table: View>: View {
       c.show(own ? r.paper : nil)
       return c
     case "key": return Cells.text("key", in: t, into: into, r.key, mono: true, grey: true)
-    case "authors": return Cells.text("authors", in: t, into: into, r.authors)
-    case "year": return Cells.text("year", in: t, into: into, r.year, digits: true)
-    case "venue": return Cells.text("venue", in: t, into: into, r.venue)
+    case "authors": return Cells.text("authors", in: t, into: into, r.authors, dim: seen)
+    case "year": return Cells.text("year", in: t, into: into, r.year, digits: true, dim: seen)
+    case "venue": return Cells.text("venue", in: t, into: into, r.venue, dim: seen)
     case "type": return Cells.text("type", in: t, into: into, r.type, grey: true)
     case "id": return Cells.text("id", in: t, into: into, r.ident, mono: true, grey: true)
     default: return Cells.text("added", in: t, into: into, Day.short(r.added), digits: true, grey: true)
@@ -573,7 +603,7 @@ struct StarButton: View {
   let toggle: () -> Void
 
   var body: some View {
-    CardButton(symbol: symbol, help: help, name: name, tint: on ? .yellow : nil, action: toggle)
+    CardButton(symbol: symbol, help: help, name: name, tint: on ? .yellow : nil, action: toggle).meaning(.star)
       .accessibilityAddTraits(.isToggle)
   }
   private var symbol: String { on ? "star.fill" : "star" }
@@ -618,7 +648,7 @@ struct RowMenu: View {
     }
     if row.file == nil { Button(row.paper.starred ? String(localized: "Unstar") : String(localized: "Star", comment: "verb")) { shelf.toggleStar(.papers([key])) } }
     if row.file == nil { ReadingMenu(shelf: shelf, keys: [key]) }
-    if row.file == nil, !row.paper.hasPDF { Button("Find PDF") { shelf.findPDFs([key]) } }
+    if row.file == nil { Button("Find PDF") { shelf.findPDFs([key]) } }
     Button("Show in Finder") { shelf.reveal(key, row.file) }
     if let u = shelf.opened(key, row.file) { ShareLink(item: u) { Text("Share…") } }
     Divider()
@@ -642,7 +672,7 @@ struct RowsMenu: View {
   let rows: [Row]
   var body: some View {
     let keys = shelf.chosen.isEmpty ? Array(Set(rows.map(\.paper.key))).sorted() : shelf.chosen
-    if rows.contains(where: { !$0.paper.hasPDF }) { Button("Find PDFs") { shelf.findPDFs(keys) } }
+    Button("Find PDFs") { shelf.findPDFs(keys) }
     if Set(rows.map(\.paper.key)).count > 1 { Button("Merge Papers…") { shelf.merge(keys) } }
     ReadingMenu(shelf: shelf, keys: keys)
     Divider()

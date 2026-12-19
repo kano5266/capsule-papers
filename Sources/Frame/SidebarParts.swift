@@ -3,16 +3,16 @@ import SwiftUI
 /* chosen as the mouse goes down, as the Finder's, Mail's and Zotero's sidebars choose, where a button acts as it is let
    go; the button stays, for the keyboard and VoiceOver */
 package struct SidebarRow: View {
-  package let symbol: String
-  package let title: String
-  package let count: Int
-  package let chosen: Bool
-  package var depth = 0
-  package var mark: Color? = nil
-  package var markDims = true
-  package var pen: Color? = nil
-  package var struck = false
-  package let choose: () -> Void
+  let symbol: String
+  let title: String
+  let count: Int
+  let chosen: Bool
+  var depth = 0
+  var mark: Color? = nil
+  var markDims = true
+  var pen: Color? = nil
+  var struck = false
+  let choose: () -> Void
   @AppSetting(\.appColour, "SidebarRow") private var colour
   @Environment(\.sidebarFoldRoom) private var foldRoom
   @Environment(\.controlActiveState) private var state
@@ -23,7 +23,7 @@ package struct SidebarRow: View {
       HStack(spacing: Frame.buttonGap) {
         Image(systemName: symbol).imageScale(.large)
           .foregroundStyle(mark.map { AnyShapeStyle($0.opacity(lit || !markDims ? 1 : 0.5)) }
-                           ?? (lit ? AnyShapeStyle(pen ?? colour.pen) : AnyShapeStyle(.tertiary)))
+                           ?? (lit ? colour == .clear ? AnyShapeStyle(.primary) : AnyShapeStyle(pen ?? colour.pen) : AnyShapeStyle(.tertiary)))
           .frame(width: Frame.sidebarSymbol)
         Text(title).fontWeight(chosen ? .semibold : .regular).strikethrough(struck).lineLimit(1)
           .foregroundStyle(lit ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))   /* dimmed behind, as the system's */
@@ -58,8 +58,8 @@ package struct SidebarRow: View {
 
 /* in the card's margin, so the icons stay in one column */
 package struct SidebarFold: View {
-  package let open: Bool
-  package let toggle: () -> Void
+  let open: Bool
+  let toggle: () -> Void
   package var body: some View {
     Button(action: toggle) {
       /* one arrow turned, so an animated fold turns it as the rows come */
@@ -77,15 +77,15 @@ package struct SidebarFold: View {
 /* not AppKit's search field, which draws a bezel of its own that reads as a box beside the glass buttons. `find` is
    handed what puts the keys in it, for an app's Find (⌘F) */
 package struct SearchField: View {
-  @Binding package var text: String
-  package let prompt: LocalizedStringResource
-  package var find: ((@escaping () -> Void) -> Void)? = nil
-  package var exit: (() -> Void)? = nil   /* after Esc has cleared it */
-  package var joined = false   /* to a glass button that closes and clears it (FoldingSearch): its inset, no clear mark of its own */
-  package var steps: FindSteps? = nil
+  @Binding var text: String
+  let prompt: LocalizedStringResource
+  var find: ((@escaping () -> Void) -> Void)? = nil
+  var exit: (() -> Void)? = nil   /* after Esc has cleared it */
+  var joined = false   /* to a glass button that closes and clears it (FoldingSearch): its inset, no clear mark of its own */
+  var steps: FindSteps? = nil
   /* held by FoldingSearch, outside the glass's morph: asked from the field's own appearing, made inside the morph, the
      ask is sometimes dropped */
-  package var focus: FocusState<Bool>.Binding? = nil
+  var focus: FocusState<Bool>.Binding? = nil
   @AppSetting(\.cardGlass, "SearchField") private var appGlass
   @Environment(\.buttonSize) private var buttonSize
   @FocusState private var focused: Bool
@@ -135,12 +135,12 @@ package struct SearchField: View {
 /* a search that finds in a document rather than filtering a list: the count, the steps to the previous and next match,
    Return and ⇧Return stepping. `seeking`: still finding, so the count says nothing yet rather than "No Results" */
 package struct FindSteps {
-  package var count: Int
-  package var at: Int
-  package var seeking: Bool
-  package var previousHelp: LocalizedStringResource
-  package var nextHelp: LocalizedStringResource
-  package var step: (Int) -> Void
+  var count: Int
+  var at: Int
+  var seeking: Bool
+  var previousHelp: LocalizedStringResource
+  var nextHelp: LocalizedStringResource
+  var step: (Int) -> Void
   package init(count: Int, at: Int, seeking: Bool = false, previousHelp: LocalizedStringResource = "Previous (⇧Return)", nextHelp: LocalizedStringResource = "Next (Return)", step: @escaping (Int) -> Void) {
     self.count = count
     self.at = at
@@ -184,14 +184,14 @@ private struct FindStep: View {
 }
 
 package struct FoldingSearch: View {
-  @Binding package var text: String
-  package let fold: SearchFold
-  package let prompt: LocalizedStringResource
-  package var folds = true
-  package var keepsButton = true   /* folded, the button shown; without it the search opens only by Find */
-  package var width: CGFloat = 240
-  package var steps: FindSteps? = nil
-  package var folded: () -> Void = {}   /* after it folds: the app's keys back where they were */
+  @Binding var text: String
+  let fold: SearchFold
+  let prompt: LocalizedStringResource
+  var folds = true
+  var keepsButton = true   /* folded, the button shown; without it the search opens only by Find */
+  var width: CGFloat = 240
+  var steps: FindSteps? = nil
+  var folded: () -> Void = {}   /* after it folds: the app's keys back where they were */
   @Namespace private var glass
   @FocusState private var fieldKeys: Bool
   @Environment(\.buttonSize) private var buttonSize

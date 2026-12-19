@@ -14,11 +14,13 @@ import PapersCore
 }
 
 extension Shelf {
-  /// What came of a thing given. `given`: the line given that found nothing, to be corrected and given again.
+  /// What came of a thing given. `given`: the line given that found nothing, to be corrected and given again; `key`:
+  /// the paper it came to.
   struct AddResult: Identifiable {
     enum Came { case added, updated, unchanged, missed }
     let id = UUID(); let text: String; let ok: Bool; var published = false; var given: String? = nil
     var came: Came = .added
+    var key: String? = nil
   }
 
   /// What is given to add: lines of DOIs, arXiv ids, titles or BibTeX; PDFs and.bib files; a reference a paper prints,
@@ -145,7 +147,7 @@ extension Shelf {
     let tags = a.tags, pdfOnAdd = a.pdfOnAdd
     let taken = await Material.take(given, added: day, Material.Services.live) { e in
       guard pdfOnAdd else { return nil }
-      let had = await self.onWorker(nil) { library in library.load(); return library.same(as: e)?.hasPDF ?? false }
+      let had = await self.onWorker(nil) { library in library.load(); return library.same(as: e)?.hasPaperPDF ?? false }
       guard case .success(false) = had else { return nil }
       return await Lookup.findPDF(for: e, email: Lookup.email())
     }
@@ -153,19 +155,19 @@ extension Shelf {
     func said(_ added: Library.Added, from: String? = nil, withPDF: Bool = false) -> ([AddResult], [String]) {
       switch added {
       case .new(let k):
-        return ([AddResult(text: from.map { String(localized: "Added \(k) from \($0)") } ?? (withPDF ? String(localized: "Added \(k), with its PDF") : String(localized: "Added \(k)")), ok: true)], [k])
+        return ([AddResult(text: from.map { String(localized: "Added \(k) from \($0)") } ?? (withPDF ? String(localized: "Added \(k), with its PDF") : String(localized: "Added \(k)")), ok: true, key: k)], [k])
       case .updated(let k):
-        return ([AddResult(text: from.map { String(localized: "Updated \(k) from \($0)") } ?? (withPDF ? String(localized: "Updated \(k), with its PDF") : String(localized: "Updated \(k)")), ok: true, came: .updated)], [])
+        return ([AddResult(text: from.map { String(localized: "Updated \(k) from \($0)") } ?? (withPDF ? String(localized: "Updated \(k), with its PDF") : String(localized: "Updated \(k)")), ok: true, came: .updated, key: k)], [])
       case .published(let k):
         let p = library.paper(k), venue = p.flatMap { $0.venueShort(own: venueNames) }
-        return ([AddResult(text: venue.map { String(localized: "Updated \(k) to its \($0) \(p!.year) version") } ?? String(localized: "Updated \(k) to its published version"), ok: true, published: true, came: .updated)], [])
+        return ([AddResult(text: venue.map { String(localized: "Updated \(k) to its \($0) \(p!.year) version") } ?? String(localized: "Updated \(k) to its published version"), ok: true, published: true, came: .updated, key: k)], [])
       case .unchanged(let k):
-        return ([AddResult(text: String(localized: "\(k) is already in Library"), ok: true, came: .unchanged)], [])
+        return ([AddResult(text: String(localized: "\(k) is already in Library"), ok: true, came: .unchanged, key: k)], [])
       }
     }
     guard taken.found, let e = taken.entry else {
       if let e = taken.entry, case .success(let added) = await onWorker(nil, { library in try library.add(e, pdf: pdf, tags: tags) }) {
-        if case .new(let k) = added { return ([AddResult(text: String(localized: "Added \(k) from \(from), no details found"), ok: false)], [k]) }
+        if case .new(let k) = added { return ([AddResult(text: String(localized: "Added \(k) from \(from), no details found"), ok: false, key: k)], [k]) }
         return said(added, from: from)
       }
       return ([AddResult(text: String(localized: "Nothing found for \(from)"), ok: false, given: line)], [])
@@ -275,6 +277,15 @@ extension Shelf {
     write(i)
     reload()
   }
+  func retractionSeen(_ key: String) -> Bool { info.retractionsSeen?.contains(key) == true }
+  /* as the new dot's, kept with no undo: a paper looked at */
+  func seeRetraction(_ key: String) {
+    guard paper(key)?.entry["retraction"] != nil, !retractionSeen(key) else { return }
+    var i = library.info
+    i.retractionsSeen = ((i.retractionsSeen ?? []) + [key]).sorted()
+    write(i)
+    reload()
+  }
   func doubt(_ key: String, _ file: String) -> LibraryInfo.Doubt? { info.doubts?["\(key)/\(file)"] }
   func doubts(of p: Paper) -> [(file: String, doubt: LibraryInfo.Doubt)] { p.files.compactMap { f in doubt(p.key, f).map { (f, $0) } } }
   func forget(_ ids: [String]) {
@@ -296,7 +307,7 @@ extension Shelf {
       try library.trash(key, file: file)
     }) { [weak self] result in
       guard let self else { return }
-      if case .failure(let error) = result { self.notice = String(localized: "\(file) could not be moved out: \(error.localizedDescription)"); return }
+      if case .failure(let error) = result { self.notices.fail(String(localized: "Couldn’t add the file as a new paper"), [String(localized: "\(file) could not be moved out: \(error.localizedDescription)")]); return }
       self.forget(["\(key)/\(file)"])
       self.add(Adding(files: [out]))
     }
@@ -348,7 +359,7 @@ extension Shelf {
       guard let self else { return }
       let shot: URL?
       switch result {
-      case .failure(let error): self.notice = String(localized: "The papers could not be merged: \(error.localizedDescription)"); return
+      case .failure(let error): self.notices.fail(String(localized: "Couldn’t merge the papers"), [String(localized: "The papers could not be merged: \(error.localizedDescription)")]); return
       case .success(let s): shot = s
       }
       self.select(keep)
@@ -369,27 +380,36 @@ extension Shelf {
     um.registerUndo(withTarget: self) { s in s.merge(keys, into: keep) }
   }
 
-  /* Find PDF: arXiv, Unpaywall, the landing page */
+  /* Find PDF: arXiv, Unpaywall, the landing page; for every paper asked, whatever it holds, since a PDF the same as one
+     it has is not attached again */
   func findPDFs(_ keys: [String]) {
-    let wanted = keys.compactMap(paper).filter { !$0.hasPDF }
+    let wanted = keys.compactMap(paper)
     guard !wanted.isEmpty, !findingPDFs else { return }
     let email = Lookup.email()
     findingPDFs = true
     let work = notices.begin(.findingPDFs, total: wanted.count)
     Task {
-      var found = 0
+      var lines: [NoticeBoard.Line] = [], added = 0
       for (i, p) in wanted.enumerated() {
-        if let r = await Lookup.findPDF(for: p.entry, email: email), case .success = await onWorker([p.key], { library in try library.attach(r, to: p.key) }) { found += 1 }
+        let r = await Lookup.findPDF(for: p.entry, email: email)
+        var got: Bool?   /* nil: none found; false: the same as one it has */
+        if let r, case .success(let new) = await onWorker([p.key], { library in
+          let had = library.paper(p.key)?.files ?? []
+          return !had.contains(try library.attach(r, to: p.key))
+        }) { got = new }
+        let title = Notices.short(p.title.isEmpty ? p.key : p.title)
+        lines.append(.init(got == true ? String(localized: "Found a PDF for “\(title)”")
+                           : got == false ? String(localized: "“\(title)” has this PDF already") : String(localized: "No PDF found for “\(title)”"), ok: got != nil))
+        if got == true { added += 1 }
         notices.progress(work, done: i + 1, total: wanted.count)
       }
       findingPDFs = false
       reload()
-      notices.end(work, said: found > 0 ? inflected("Found ^[\(found) PDF file](inflect: true)") : nil)
-      let hint = email == nil && wanted.contains { $0.doi != nil } ? " " + String(localized: "An email for Unpaywall, in Settings, may find more.") : ""
-      if found < wanted.count {
-        notice = (wanted.count == 1 ? String(localized: "No PDF was found.") : inflected("PDFs were found for \(found) of ^[\(wanted.count) paper](inflect: true).")) + hint
-        noticeSettings = !hint.isEmpty
-      }
+      let found = lines.filter(\.ok).count
+      let failed = found == wanted.count ? nil
+        : NoticeBoard.Failure(.noPDF, missed: wanted.count - found, of: wanted.count, lines: lines,
+                              settings: email == nil && wanted.contains { $0.doi != nil })
+      notices.end(work, said: added > 0 ? inflected("Found ^[\(added) PDF file](inflect: true)") : found > 0 ? String(localized: "No new PDF found") : nil, failed: failed)
     }
   }
 }

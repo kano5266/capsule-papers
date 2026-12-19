@@ -43,6 +43,9 @@ import SwiftUI
     public enum Shape: Equatable, Sendable { case capsule, roundedRectangle(cornerRadius: CGFloat) }
     public var material: Material
     public var shape: Shape
+    /// The label's tint: nil, the clear glass at 85 % of the colour lightened (solid: the colour); else the regular
+    /// glass (solid: the regular material) under this amount of the colour as it is, its words in the label colour.
+    public var tint: Double? = nil
     public init(material: Material = .glass, shape: Shape = .capsule) { self.material = material; self.shape = shape }
   }
   public var style = Style()
@@ -51,7 +54,7 @@ import SwiftUI
   nonisolated public static let defaultAlphabet = "sadfjklewcmpgh"
   /// The letters labels are made of, those easiest to reach first; fewer than two different letters, the default.
   public var alphabet = Hints.defaultAlphabet
-  package static func letters(_ alphabet: String) -> [Character] {
+  static func letters(_ alphabet: String) -> [Character] {
     var seen = Set<Character>()
     let l = alphabet.lowercased().filter { $0.isLetter && seen.insert($0).inserted }
     return l.count >= 2 ? Array(l) : Array(defaultAlphabet)
@@ -87,7 +90,7 @@ import SwiftUI
     }
   }
   /// Whether letters typed are the responder's own: a text being edited, or a web page, whose scripts may take them.
-  package static func takesLetters(_ r: NSResponder?) -> Bool {
+  static func takesLetters(_ r: NSResponder?) -> Bool {
     if let t = r as? NSText, t.isEditable { return true }
     guard let web = NSClassFromString("WKWebView") else { return false }
     var v = r as? NSView
@@ -193,7 +196,7 @@ import SwiftUI
   }
 
   /* ---------- the labels: Vimium's hintStrings (link_hints.js) ---------- */
-  package static func labels(_ n: Int, from alphabet: [Character] = Array(defaultAlphabet)) -> [String] {
+  static func labels(_ n: Int, from alphabet: [Character] = Array(defaultAlphabet)) -> [String] {
     guard n > 0 else { return [] }
     var hints = [""], offset = 0
     while hints.count - offset < n || hints.count == 1 {
@@ -205,13 +208,13 @@ import SwiftUI
 
   /* ---------- the walk ---------- */
 
-  package static let controls: Set<String> = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXDisclosureTriangle",
+  static let controls: Set<String> = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXDisclosureTriangle",
                                       "AXLink", "AXComboBox", "AXSlider", "AXIncrementor", "AXColorWell"]
-  package static let fields: Set<String> = ["AXTextField", "AXSearchField"]
+  static let fields: Set<String> = ["AXTextField", "AXSearchField"]
   /* the system's keys reach these (⌘W, ⌘M, the arrows) */
-  package static let passedOver: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton",
+  static let passedOver: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton",
                                         "AXIncrementPage", "AXDecrementPage", "AXIncrementArrow", "AXDecrementArrow"]
-  package static let notEntered: Set<String> = ["AXScrollBar", "AXMenuBar", "AXMenu", "AXTextArea", "AXStaticText", "AXImage", "AXValueIndicator"]
+  static let notEntered: Set<String> = ["AXScrollBar", "AXMenuBar", "AXMenu", "AXTextArea", "AXStaticText", "AXImage", "AXValueIndicator"]
 
   /* SwiftUI makes its elements only for an assistive client (8 ms to ask for them on a test window); put back after the
      press, as an element pressed once they are let go may no longer answer, and as JUMP puts it back on a browser */
@@ -294,7 +297,7 @@ import SwiftUI
   }
 
   /* a toolbar item's element answers for the whole toolbar's height; its button is a view of its own inside */
-  package static func toolbarItem(_ e: NSObject) -> NSRect? {
+  static func toolbarItem(_ e: NSObject) -> NSRect? {
     guard let v = e as? NSView, String(describing: Swift.type(of: v)).contains("ToolbarItemViewer"),
           let inner = v.subviews.first(where: { !$0.isHidden && $0.frame.height > 4 }), let w = v.window else { return nil }
     return w.convertToScreen(inner.convert(inner.bounds, to: nil))
@@ -327,7 +330,7 @@ import SwiftUI
 
   /* ---------- pressing ---------- */
 
-  package static func press(_ e: NSObject, kind: Target.Kind, at f: NSRect, in w: NSWindow) {
+  static func press(_ e: NSObject, kind: Target.Kind, at f: NSRect, in w: NSWindow) {
     switch kind {
     case .field:
       if e.accessibilityIsAttributeSettable(.focused) { e.accessibilitySetValue(true, forAttribute: .focused) } else { click(w, at: NSPoint(x: f.midX, y: f.midY)) }
@@ -344,14 +347,14 @@ import SwiftUI
     return unsafeBitCast(method_getImplementation(m), to: Press.self)(e, sel)
   }
   /* read at the row's middle: a row's element is a mock one, reused, which may stand for another row by the press */
-  package static func row(of e: NSObject, at f: NSRect, in w: NSWindow) -> (NSTableView, Int)? {
+  static func row(of e: NSObject, at f: NSRect, in w: NSWindow) -> (NSTableView, Int)? {
     var p: NSObject? = e
     while let x = p, !(x is NSTableView) { p = x.accessibilityAttributeValue(.parent) as? NSObject }
     guard let table = p as? NSTableView else { return nil }
     let i = table.row(at: table.convert(w.convertPoint(fromScreen: NSPoint(x: f.midX, y: f.midY)), from: nil))
     return i >= 0 ? (table, i) : nil
   }
-  package static func choose(_ table: NSTableView, _ i: Int, in w: NSWindow, shifted: ((NSTableView, Int) -> Void)? = nil) {
+  static func choose(_ table: NSTableView, _ i: Int, in w: NSWindow, shifted: ((NSTableView, Int) -> Void)? = nil) {
     guard (0..<table.numberOfRows).contains(i) else { return }
     if let shifted { shifted(table, i); return }
     /* as a row chosen by a key leaves the keys in the list; else they stay with what the choice replaces, which may go
@@ -361,7 +364,7 @@ import SwiftUI
     table.scrollRowToVisible(i)
   }
   /// The point is on the screen; the pointer never moves.
-  package static func click(_ w: NSWindow, at screen: NSPoint) {
+  static func click(_ w: NSWindow, at screen: NSPoint) {
     let p = w.convertPoint(fromScreen: screen)
     for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
       guard let e = NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -375,10 +378,10 @@ import SwiftUI
 /* ---------- the labels drawn ---------- */
 
 package final class HintsView: NSView {
-  package var places: [(label: String, rect: NSRect, kind: Hints.Target.Kind)] = [] { didSet { refresh() } }
-  package var typed = "" { didSet { refresh() } }
-  package var tone: NSColor = .systemBlue { didSet { recolour() } }
-  package var style = Hints.Style() { didSet { model.style = style; recolour() } }
+  var places: [(label: String, rect: NSRect, kind: Hints.Target.Kind)] = [] { didSet { refresh() } }
+  var typed = "" { didSet { refresh() } }
+  var tone: NSColor = .systemBlue { didSet { recolour() } }
+  var style = Hints.Style() { didSet { model.style = style; recolour() } }
   package override var isFlipped: Bool { false }
   package override func hitTest(_ point: NSPoint) -> NSView? { nil }
   private let model = HintLabelsModel()
@@ -403,6 +406,7 @@ package final class HintsView: NSView {
 
   private func recolour() {
     let c = tone.usingColorSpace(.sRGB) ?? tone
+    if style.tint != nil { model.tone = Color(nsColor: c); model.ink = Color(nsColor: .labelColor); return }
     let ground = style.drawsGlass ? Self.lightened(c) : c
     model.tone = Color(nsColor: ground); model.ink = Color(nsColor: Self.ink(on: ground))
   }
@@ -413,9 +417,9 @@ package final class HintsView: NSView {
     guard l < least else { return c }
     return c.blended(withFraction: (least - l) / (1 - l), of: .white) ?? c
   }
-  package static let dark = NSColor(srgbRed: 0.17, green: 0.11, blue: 0, alpha: 1)
+  static let dark = NSColor(srgbRed: 0.17, green: 0.11, blue: 0, alpha: 1)
   /* the higher contrast ratio of WCAG 2's, by relative luminance */
-  package static func ink(on c: NSColor) -> NSColor {
+  static func ink(on c: NSColor) -> NSColor {
     func luminance(_ c: NSColor) -> CGFloat {
       let c = c.usingColorSpace(.sRGB) ?? c
       func lin(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
@@ -443,7 +447,7 @@ package final class HintsView: NSView {
 
 package struct HintLabel: Identifiable {
   package let id: String, typed: String, rest: String
-  package let frame: CGRect   /* in the labels' view, its origin at the top */
+  let frame: CGRect   /* in the labels' view, its origin at the top */
   package init(id: String, typed: String, rest: String, frame: CGRect) { self.id = id; self.typed = typed; self.rest = rest; self.frame = frame }
 }
 @MainActor package final class HintLabelsModel: ObservableObject {
@@ -454,7 +458,7 @@ package struct HintLabel: Identifiable {
   package init() {}
 }
 package struct HintLabels: View {
-  @ObservedObject package var model: HintLabelsModel
+  @ObservedObject var model: HintLabelsModel
   package init(model: HintLabelsModel) { self.model = model }
   package var body: some View {
     ZStack(alignment: .topLeading) {
@@ -476,11 +480,16 @@ package struct HintLabels: View {
   }
 }
 
-package struct LabelGround: ViewModifier {
-  package let style: Hints.Style, tone: Color, ink: Color
-  @ViewBuilder package func body(content: Content) -> some View {
+struct LabelGround: ViewModifier {
+  let style: Hints.Style, tone: Color, ink: Color
+  @ViewBuilder func body(content: Content) -> some View {
     if style.drawsGlass, #available(macOS 26, *) {
-      content.glassEffect(Glass.clear.tint(tone.opacity(0.85)), in: shape)
+      content.glassEffect(style.tint.map { Glass.regular.tint(tone.opacity($0)) } ?? Glass.clear.tint(tone.opacity(0.85)), in: shape)
+    } else if let t = style.tint {
+      content
+        .background(ZStack { shape.fill(.regularMaterial); shape.fill(tone.opacity(t)) })
+        .overlay(shape.stroke(Color.primary.opacity(0.17), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
     } else {
       content
         .background(shape.fill(tone))
@@ -497,7 +506,7 @@ package struct LabelGround: ViewModifier {
 }
 
 extension Hints.Style {
-  package var drawsGlass: Bool {
+  var drawsGlass: Bool {
     if #available(macOS 26, *) { material == .glass } else { false }
   }
 }

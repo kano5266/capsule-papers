@@ -8,10 +8,10 @@ import SwiftUI
    line, filling its width: the items marked headerEnd() at the line's end, at least `end` after the others where an
    HStack's Spacer(minLength:) stood; with none of those shown, the others reach the line's end. */
 package struct HeaderRow: Layout {
-  package var spacing: CGFloat
-  package var end: CGFloat? = nil
+  var spacing: CGFloat
+  var end: CGFloat? = nil
 
-  package struct AtEnd: LayoutValueKey { package static let defaultValue = false }
+  struct AtEnd: LayoutValueKey { package static let defaultValue = false }
 
   /* each place in the row in order, the others first and the end's after them; nil the room before the end's */
   private struct Places { var order: [Int?] = []; var shown: [Bool] = []; var widths: [CGFloat] = [] }
@@ -92,9 +92,9 @@ extension View {
   package func cardHeader(height: CGFloat = Frame.header) -> some View { frame(height: height).background(TitleBand()) }
   package func headerTitle() -> some View { modifier(HeaderTitle()) }
 }
-package struct HeaderTitle: ViewModifier {
+struct HeaderTitle: ViewModifier {
   @State private var id = UUID()
-  package func body(content: Content) -> some View {
+  func body(content: Content) -> some View {
     if HeaderTitle.recording {
       content.allowsHitTesting(false)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { HeaderTitle.frames[id] = $0 }
@@ -104,8 +104,8 @@ package struct HeaderTitle: ViewModifier {
     }
   }
   /// each title's frame from its window's top left, kept only for a trial (HeaderDrag)
-  @MainActor package static var frames: [UUID: CGRect] = [:]
-  package static let recording = ProcessInfo.processInfo.environment["CAPSULE_HEADERS"] == "1"
+  @MainActor static var frames: [UUID: CGRect] = [:]
+  static let recording = ProcessInfo.processInfo.environment["CAPSULE_HEADERS"] == "1"
 }
 
 /* not SwiftUI's WindowDragGesture: SwiftUI counts its own gesture views as content in the title bar's drag region, and
@@ -126,16 +126,16 @@ package struct TitleBand: NSViewRepresentable {
 /* a control lying over the title bar's height, content to the window server: AppKit builds the title bar's drag region
    from the controls under it, and SwiftUI 27 reports its own, SwiftUI 26 none. An empty NSControl behind it, which
    draws nothing and passes every hit on, is one on every macOS */
-package struct TitleBarContent: NSViewRepresentable {
-  package func makeNSView(context: Context) -> Mark { Mark() }
-  package func updateNSView(_ v: Mark, context: Context) {}
+struct TitleBarContent: NSViewRepresentable {
+  func makeNSView(context: Context) -> Mark { Mark() }
+  func updateNSView(_ v: Mark, context: Context) {}
   package final class Mark: NSControl {
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }
   }
 }
 extension View {
   /// A control in a header: the window does not move from a press on it.
-  package func titleBarContent() -> some View { background(TitleBarContent()) }
+  func titleBarContent() -> some View { background(TitleBarContent()) }
 }
 
 /* ---------- a header's title going away as the page scrolls down, and back ---------- Only a scroll by hand counts (a
@@ -180,7 +180,7 @@ package struct TitleLift {
     return (b, r)
   }
   /// Where they lie: over the scroll view's top `height`; lifted, just above its top edge.
-  package static func frames(_ sv: NSScrollView, height: CGFloat, lifted: Bool) -> (NSRect, NSRect) {
+  static func frames(_ sv: NSScrollView, height: CGFloat, lifted: Bool) -> (NSRect, NSRect) {
     let lift: CGFloat = lifted ? height + 1 : 0, w = sv.bounds.width
     let y = sv.isFlipped ? -lift : sv.bounds.height - height + lift
     return (NSRect(x: 0, y: y, width: w, height: height), NSRect(x: 0, y: sv.isFlipped ? y + height - 1 : y, width: w, height: 1))

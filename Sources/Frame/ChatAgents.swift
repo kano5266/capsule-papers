@@ -6,11 +6,11 @@ import SwiftUI
 package struct ChatOption: Identifiable, Equatable {
   package struct Value: Equatable { package let value: String; package let name: String; package let description: String }
   package let id: String
-  package let name: String
-  package let category: String
-  package var current: String
-  package let values: [Value]
-  package init?(_ m: [String: Any]) {
+  let name: String
+  let category: String
+  var current: String
+  let values: [Value]
+  init?(_ m: [String: Any]) {
     guard let id = m["id"] as? String else { return nil }
     self.id = id
     name = m["name"] as? String ?? id
@@ -21,12 +21,12 @@ package struct ChatOption: Identifiable, Equatable {
       return Value(value: value, name: v["name"] as? String ?? value, description: v["description"] as? String ?? "")
     }
   }
-  package var currentName: String { values.first { $0.value == current }?.name ?? current }
+  var currentName: String { values.first { $0.value == current }?.name ?? current }
   /* the model chosen, by its full name. Claude Code (2.1.339) names its default "Default (recommended)": signed in to
      an account its description begins with the model ("Opus 5.5 · Best for everyday, complex tasks"); with an API key
      or signed in to none, "Use the default model (currently Opus 5.5) · $4/$20 per Mtok", and the other models are
      named bare ("Opus"), their descriptions beginning "Opus 5.5 · " */
-  package var currentModel: String {
+  var currentModel: String {
     guard let v = values.first(where: { $0.value == current }) else { return current }
     let parts = v.description.components(separatedBy: " · "), lead = parts[0]
     if let r = lead.range(of: #"(?<=\(currently )[^)]+(?=\))"#, options: .regularExpression) { return String(lead[r]) }
@@ -34,8 +34,8 @@ package struct ChatOption: Identifiable, Equatable {
     return v.name
   }
   /* ACP's categories, in the order shown; an effort is its thought_level */
-  package static let shown = ["model", "thought_level", "mode"]
-  package var title: String {
+  static let shown = ["model", "thought_level", "mode"]
+  var title: String {
     switch category {
     case "model": return String(localized: "Model")
     case "thought_level": return String(localized: "Effort")
@@ -47,18 +47,21 @@ package struct ChatOption: Identifiable, Equatable {
 @MainActor package final class ChatAgents: ObservableObject {
   package static let shared = ChatAgents()
   /* title: the program's own name, as the service gives it (Claude Code); signedIn: its last answer, false once a turn
-     ended for want of a sign-in */
+     ended for want of a sign-in; app: the desktop app whose copy is used, nil for the terminal's install; install: its
+     maker's page on installing it, while it is not installed */
   package struct Agent: Identifiable, Equatable {
     package let id: String
-    package var title = ""
+    var title = ""
     package let installed: Bool
-    package var signedIn: Bool?
-    package let options: [ChatOption]
-    package var name: String { ChatAgents.name(id) }
+    var signedIn: Bool?
+    let options: [ChatOption]
+    var app: String?
+    var install: URL?
+    var name: String { ChatAgents.name(id) }
   }
   @Published package private(set) var all: [Agent] = []
-  @Published package private(set) var signingIn: String?
-  @Published package private(set) var trouble: [String: String] = [:]   /* a sign-in that did not finish: the agent's words */
+  @Published private(set) var signingIn: String?
+  @Published private(set) var trouble: [String: String] = [:]   /* a sign-in that did not finish: the agent's words */
   private var asked = false
   private init() {}
 
@@ -69,21 +72,21 @@ package struct ChatOption: Identifiable, Equatable {
   }
   package var installed: [Agent] { all.filter(\.installed) }
   package func title(_ id: String) -> String { all.first { $0.id == id }.map { $0.title.isEmpty ? $0.name : $0.title } ?? Self.name(id) }
-  package func signedIn(_ id: String) -> Bool? { all.first { $0.id == id }?.signedIn }
+  func signedIn(_ id: String) -> Bool? { all.first { $0.id == id }?.signedIn }
 
    // ---------- the app's defaults, for new conversations ----------
 
-  package static let agentKey = "chatAgent", defaultsKey = "chatDefaults"
+  static let agentKey = "chatAgent", defaultsKey = "chatDefaults"
   /* until one is chosen, the first agent found on this Mac; none, while none is found or the list is not yet known, for
      the service to choose by the same rule */
   package var defaultAgent: String { UserDefaults.standard.string(forKey: Self.agentKey) ?? installed.first?.id ?? "" }
   /* {agent: {option: value}} */
-  package var defaults: [String: [String: String]] { UserDefaults.standard.dictionary(forKey: Self.defaultsKey) as? [String: [String: String]] ?? [:] }
+  var defaults: [String: [String: String]] { UserDefaults.standard.dictionary(forKey: Self.defaultsKey) as? [String: [String: String]] ?? [:] }
   package func setDefault(agent: String) {
     UserDefaults.standard.set(agent, forKey: Self.agentKey); objectWillChange.send()
     AgentsClient.shared.reopen()
   }
-  package func setDefault(_ option: String, _ value: String, of agent: String) {
+  func setDefault(_ option: String, _ value: String, of agent: String) {
     var d = defaults
     d[agent, default: [:]][option] = value
     UserDefaults.standard.set(d, forKey: Self.defaultsKey); objectWillChange.send()
@@ -99,22 +102,23 @@ package struct ChatOption: Identifiable, Equatable {
     AgentsClient.shared.agents()
   }
   /* a turn's end as the service remembers it, so a card shows a sign-in's state before the next list */
-  package func heard(_ id: String, _ end: [String: Any]) {
+  func heard(_ id: String, _ end: [String: Any]) {
     guard let i = all.firstIndex(where: { $0.id == id }) else { return }
     if end["signin"] as? Bool == true { all[i].signedIn = false }
     else if end["reason"] as? String == "done" { all[i].signedIn = true }
   }
-  package func signIn(_ id: String) {
+  func signIn(_ id: String) {
     signingIn = id; trouble[id] = nil
     AgentsClient.shared.signIn(id)
   }
-  package func received(_ m: [String: Any]) {
+  func received(_ m: [String: Any]) {
     switch m["op"] as? String {
     case "agents":
       all = (m["list"] as? [[String: Any]] ?? []).compactMap { e in
         guard let id = e["id"] as? String else { return nil }
         return Agent(id: id, title: e["name"] as? String ?? "", installed: e["installed"] as? Bool ?? false, signedIn: e["signedIn"] as? Bool,
-                     options: (e["options"] as? [[String: Any]] ?? []).compactMap(ChatOption.init))
+                     options: (e["options"] as? [[String: Any]] ?? []).compactMap(ChatOption.init), app: e["app"] as? String,
+                     install: (e["install"] as? String).flatMap(URL.init(string:)))
       }
     case "signedIn":
       if let id = m["agent"] as? String {
@@ -127,9 +131,9 @@ package struct ChatOption: Identifiable, Equatable {
 }
 
 package struct ChatPill: View {
-  @ObservedObject package var chat: Chat
+  @ObservedObject var chat: Chat
   @ObservedObject private var agents = ChatAgents.shared
-  package var type: ChatType
+  var type: ChatType
   package var body: some View {
     let model = chat.options.first { $0.category == "model" }
     Menu {
@@ -163,11 +167,11 @@ package struct ChatPill: View {
     .onAppear { agents.refresh() }
   }
   /* every capsule over the chat's field: its height, and the spring they move on (the palette's) */
-  package static let height: CGFloat = 26
-  package static let spring = Animation.spring(duration: 0.35, bounce: 0.35)
-  package static let leave = Animation.spring(duration: 0.2, bounce: 0)
+  static let height: CGFloat = 26
+  static let spring = Animation.spring(duration: 0.35, bounce: 0.35)
+  static let leave = Animation.spring(duration: 0.2, bounce: 0)
   /* Claude Code's permission modes, and Codex's under the same ids, in the person's language; else as the agent names it */
-  package static func say(_ v: ChatOption.Value, of o: ChatOption, agent: String) -> String {
+  static func say(_ v: ChatOption.Value, of o: ChatOption, agent: String) -> String {
     guard ["claude", "codex"].contains(agent), o.category == "mode" else { return v.name }
     switch v.value {
     case "default": return String(localized: "Ask before edits")
@@ -188,11 +192,11 @@ package enum ChatPrompts {
     package init(id: String, words: String, file: String = "") { self.id = id; self.words = words; self.file = file }
   }
   /* a paper's summary: the agent told in English what to give */
-  package static var summary: Prompt {
+  static var summary: Prompt {
     Prompt(id: String(localized: "Summarize this paper"),
            words: "Summarize this paper in five points: the problem, the method, the main result, its evidence, and one limitation. Give each point two or three sentences, with the paper's own numbers and terms.", file: "summarize")
   }
-  package static func all(own builtIn: [Prompt] = []) -> [Prompt] {
+  static func all(own builtIn: [Prompt] = []) -> [Prompt] {
     let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/commands")
     let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "md" }
     let mine = files.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { u -> (name: String, prompt: Prompt)? in
@@ -230,13 +234,24 @@ package struct ChatAgentSettings: View {
         Section {
           ForEach(agents.all) { row($0) }
         } header: { Text("Agents on this Mac") } footer: {
-          if agents.installed.isEmpty { Text("Chat needs one of these installed on this Mac. Install one, then open Settings again.") }
-          else { Text("Each agent is a program on this Mac and uses its own account. \(app) doesn't sign in to these services. Sign in through the agent itself; when one asks for a sign-in, \(app) offers it here and in the chat.") }
+          if agents.installed.isEmpty { linked(String(localized: "Chat needs one of these installed on this Mac. Install one from its maker's site (\(missing)), then open Settings again.")) }
+          else {
+            VStack(alignment: .leading, spacing: 8) {
+              Text("Each agent is a program on this Mac and uses its own account. \(app) doesn't sign in to these services. Sign in through the agent itself; when one asks for a sign-in, \(app) offers it here and in the chat.")
+              if !missing.isEmpty { linked(String(localized: "To add an agent, install it from its maker's site: \(missing).")) }
+            }
+          }
         }
       }
     }
     .onAppear { agents.refresh(again: true) }
   }
+  /* the agents not installed, each a Markdown link to its maker's page, in the language's list */
+  private var missing: String {
+    agents.all.filter { !$0.installed }.map { a in a.install.map { "[\(a.title)](\($0.absoluteString))" } ?? a.title }
+      .formatted(.list(type: .and, width: .narrow))
+  }
+  private func linked(_ markdown: String) -> Text { Text((try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)) }
   @ViewBuilder private var defaults: some View {
     let chosen = agents.defaultAgent
     Picker("Agent", selection: Binding(get: { chosen }, set: { agents.setDefault(agent: $0) })) {
@@ -264,12 +279,15 @@ package struct ChatAgentSettings: View {
       else { Text("Installed") }
     } label: {
       Text(a.title.isEmpty ? a.name : a.title).foregroundStyle(a.installed ? .primary : .secondary)
+      if a.installed, let app = a.app { Text("From the \(app) app") }
       if asked { Text("Asked for a sign-in") }
+      /* OpenCode's ACP session runs in its background service, which takes no per-session permissions (#215) */
+      if a.id == "opencode" { Text("Decides its own permissions. It may run commands, use the web and read other folders without asking.") }
     }
     if let why = agents.trouble[a.id] { Text(why).font(.callout).foregroundStyle(.secondary) }
   }
   /* what Claude Code's and Codex's modes let it do; another agent's modes are its own to explain */
-  package static func does(_ mode: String, agent: String) -> String? {
+  static func does(_ mode: String, agent: String) -> String? {
     guard ["claude", "codex"].contains(agent) else { return nil }
     switch mode {
     case "default": return String(localized: "Asks before it changes a file.")
@@ -287,15 +305,15 @@ package struct ChatAgentSettings: View {
    ripple and going pulls it down. Each prompt's displacement from where the layout puts it: a jump of the layout (the
    pill's 32 points, the ring's 5) is set here at once and the springs bring it back. Tuned numerically: each prompt 40
    ms after the one below, 5 to 7 points past, five settled in 0.8 s */
-package final class PillChain: ObservableObject {
-  @Published package private(set) var moving = false
+final class PillChain: ObservableObject {
+  @Published private(set) var moving = false
   private var d: [Double] = []
   private var v: [Double] = []
   private var pill: Bool?
   private var ring: Bool?
   private var last: Date?
 
-  package func follow(count: Int, pill: Bool, ring: Bool) {
+  func follow(count: Int, pill: Bool, ring: Bool) {
     if d.count != count { d = Array(repeating: 0, count: count); v = d }
     var kicked = false
     if let was = self.pill, was != pill { for i in d.indices { d[i] += pill ? Double(ChatPill.height + 6) : -Double(ChatPill.height + 6) }; kicked = true }
@@ -304,7 +322,7 @@ package final class PillChain: ObservableObject {
     if kicked, !d.isEmpty, !moving { last = nil; DispatchQueue.main.async { self.moving = true } }
   }
 
-  package func step(_ now: Date) {
+  func step(_ now: Date) {
     defer { last = now }
     guard moving, let l = last else { return }
     let dt = min(now.timeIntervalSince(l), 1.0 / 30), n = 8, h = dt / Double(n)
@@ -324,13 +342,13 @@ package final class PillChain: ObservableObject {
     }
   }
 
-  package func offset(_ i: Int) -> CGFloat { i < d.count ? CGFloat(d[i]) : 0 }
+  func offset(_ i: Int) -> CGFloat { i < d.count ? CGFloat(d[i]) : 0 }
 }
 
 /* the model pill grows from 85 % of its size as it comes, past it and back */
-package struct PillPop: ViewModifier {
+struct PillPop: ViewModifier {
   @State private var grown = false
-  package func body(content: Content) -> some View {
+  func body(content: Content) -> some View {
     content.scaleEffect(grown ? 1 : 0.85, anchor: .leading)
       .onAppear { withAnimation(ChatPill.spring) { grown = true } }
   }

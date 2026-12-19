@@ -27,6 +27,12 @@ import PapersCore
   }
   /// A success with no work shown before it (a file attached).
   func say(_ text: String) { fade(board.say(text)) }
+  /// A failure with no work shown before it (a write, the Trash, a tag renamed).
+  func fail(_ f: NoticeBoard.Failure) { board.fail(f) }
+  /// A statement of what went wrong, with its reasons behind Show.
+  func fail(_ said: String, _ lines: [String] = []) {
+    board.fail(NoticeBoard.Failure(.said(said), missed: max(1, lines.count), lines: lines.map { .init($0, ok: false) }))
+  }
   func dismiss() { board.dismiss(); showing = false }
   func stoppable(_ id: Int) -> Bool { stops[id] != nil }
   func stop(_ id: Int) { stops[id]?() }
@@ -77,14 +83,19 @@ import PapersCore
     }
   }
   static func said(_ f: NoticeBoard.Failure) -> String {
-    if let of = f.of, !f.mixed {
-      switch f.kind {
-      case .notSaved: return String(localized: "safari.failed", defaultValue: "Couldn’t save.")
-      case .nothingOnPage: return String(localized: "safari.none", defaultValue: "No paper found on this page.")
-      case .notFound: return of == 1 ? String(localized: "Couldn’t find this paper.") : String(localized: "Couldn’t find \(f.missed) of \(of)")
-      }
+    if f.mixed { return f.adding ? inflected("Couldn’t add ^[\(f.missed) paper](inflect: true)") : inflected("^[\(f.missed) problem](inflect: true)") }
+    switch (f.kind, f.of) {
+    case (.said(let words), _): return words
+    case (.notSaved, _?): return String(localized: "safari.failed", defaultValue: "Couldn’t save.")
+    case (.nothingOnPage, _?): return String(localized: "safari.none", defaultValue: "No paper found on this page.")
+    case (.notFound, 1?): return String(localized: "Couldn’t find this paper.")
+    case (.notFound, let of?): return String(localized: "Couldn’t find \(f.missed) of \(of)")
+    case (.notFound, nil): return inflected("Couldn’t find ^[\(f.missed) paper](inflect: true)")
+    case (.noPDF, 1?): return String(localized: "No PDF was found")
+    case (.noPDF, let of?): return String(localized: "No PDF found for \(f.missed) of \(of)")
+    case (.noPDF, nil): return inflected("No PDF found for ^[\(f.missed) paper](inflect: true)")
+    case (.notSaved, nil), (.nothingOnPage, nil): return inflected("Couldn’t add ^[\(f.missed) paper](inflect: true)")
     }
-    return !f.mixed && f.kind == .notFound ? inflected("Couldn’t find ^[\(f.missed) paper](inflect: true)") : inflected("Couldn’t add ^[\(f.missed) paper](inflect: true)")
   }
   /* a title in the capsule's one line */
   static func short(_ title: String) -> String { title.count > 40 ? String(title.prefix(38)).trimmingCharacters(in: .whitespaces) + "…" : title }
@@ -139,6 +150,7 @@ struct NoticeCapsule: View {
     case .failure(let f):
       var buttons: [StatusButton] = []
       if !f.retry.isEmpty { buttons.append(StatusButton(title: "Edit", help: "Correct what was not found and add it again") { edit(f.retry) }) }
+      if f.settings { buttons.append(StatusButton(title: "Open Settings", help: "An email for Unpaywall, in Settings, may find more.") { SettingsWindow.show() }) }
       if !f.lines.isEmpty { buttons.append(StatusButton(title: "Show", help: "Show what came of each") { n.showing.toggle() }) }
       buttons.append(StatusButton(symbol: "xmark", help: "Close") { n.dismiss() })
       return StatusLine(text: Notices.said(f), kind: .warning, buttons: buttons)

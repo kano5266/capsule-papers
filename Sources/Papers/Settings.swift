@@ -20,6 +20,8 @@ enum Prefs {
   /* kept under its first name */
   static var pdfOnAdd: Bool { UserDefaults.standard.object(forKey: "arxivPDF") as? Bool ?? true }
   static var unpaywallEmail: String { UserDefaults.standard.string(forKey: "unpaywallEmail") ?? "" }
+  /* off: no <name>.orig.pdf made from then on; those kept stay */
+  static var keepOriginals: Bool { UserDefaults.standard.object(forKey: "keepOriginals") as? Bool ?? true }
 }
 
 enum PapersSettings {
@@ -40,14 +42,31 @@ enum PapersSettings {
 struct GeneralSettings: View {
   @AppStorage("searchButton") private var search = true   /* the library's header (Window.swift) and a paper's */
   @AppStorage("zoomButtons") private var zoom = true
+  @AppStorage("pdfApp") private var pdfApp = "papers"
+  @AppStorage(ReaderTabs.layoutKey) private var tabLayout = "compact"
+  @AppStorage("checkForUpdates") private var checkForUpdates = true   /* SparkleUpdates.swift */
 
   var body: some View {
     SettingsForm {
       GeneralSection()
       Section {
+        /* Safari's two, each a picture of the window; only Papers' own reader has tabs, so dimmed while PDFs open in
+           another app */
+        VStack(alignment: .leading, spacing: 8) {
+          Text("Tab layout")
+          HStack(spacing: 18) {
+            TabLayoutChoice(name: LocalizedStringResource("Separate", comment: "Tab layout: the tabs on a bar of their own across the window, as Safari's"),
+                            compact: false, chosen: tabLayout != "compact") { tabLayout = "separate" }
+            TabLayoutChoice(name: LocalizedStringResource("Compact", comment: "Tab layout: the tabs in the header, over the page, as Safari's"),
+                            compact: true, chosen: tabLayout == "compact") { tabLayout = "compact" }
+          }
+          .frame(maxWidth: .infinity)
+        }
+        .disabled(pdfApp != "papers").opacity(pdfApp != "papers" ? 0.4 : 1)
         Toggle("Show search", isOn: $search)
         Toggle("Show zoom controls", isOn: $zoom)
       }
+      Section { Toggle("Check for updates automatically", isOn: $checkForUpdates) }
     }
   }
 }
@@ -55,7 +74,6 @@ struct GeneralSettings: View {
 struct ReadingSettings: View {
   @AppStorage("pdfApp") private var pdfApp = "papers"
   @AppStorage("cite") private var cite = "cite"
-  @AppStorage(ReaderTabs.layoutKey) private var tabLayout = "compact"
   /* the reader's, Proof's code, under Proof's own keys and words */
   @AppStorage("roundedPages") private var rounded = true   // Corners.swift
   @AppStorage("markMentions") private var markMentions = true   // Cite.swift, Marks.swift's Signs
@@ -72,21 +90,8 @@ struct ReadingSettings: View {
           Divider()
           Text("Other…").tag("other")
         }
-        /* Safari's two, each a picture of the window; only Papers' own reader has tabs, so dimmed while PDFs open in
-           another app */
-        VStack(alignment: .leading, spacing: 8) {
-          Text("Tab layout")
-          HStack(spacing: 18) {
-            TabLayoutChoice(name: LocalizedStringResource("Separate", comment: "Tab layout: the tabs on a bar of their own across the window, as Safari's"),
-                            compact: false, chosen: tabLayout != "compact") { tabLayout = "separate" }
-            TabLayoutChoice(name: LocalizedStringResource("Compact", comment: "Tab layout: the tabs in the header, over the page, as Safari's"),
-                            compact: true, chosen: tabLayout == "compact") { tabLayout = "compact" }
-          }
-          .frame(maxWidth: .infinity)
-        }
-        .disabled(pdfApp != "papers").opacity(pdfApp != "papers" ? 0.4 : 1)
       }
-      /* Papers' own reader's, so dimmed while PDFs open in another app, as the tab layout */
+      /* Papers' own reader's, so dimmed while PDFs open in another app */
       Section("Pages") {
         Toggle("Rounded corners", isOn: $rounded)
         Toggle("Mark links and references", isOn: $markMentions)
@@ -282,6 +287,7 @@ struct LibrarySettings: View {
   @State private var importing = false
   @AppStorage("arxivPDF") private var pdfOnAdd = true   /* the Add sheet's own switch, the same setting */
   @AppStorage("unpaywallEmail") private var email = ""   /* Unpaywall's lookups ask for one, Crossref's polite pool takes one */
+  @AppStorage("keepOriginals") private var keepOriginals = true
 
   var body: some View {
     SettingsForm {
@@ -299,6 +305,10 @@ struct LibrarySettings: View {
         TextField(text: $email, prompt: Text("Optional")) {
           Text("Email for Unpaywall and Crossref")
           Text("Used to find open-access PDFs.")
+        }
+        Toggle(isOn: $keepOriginals) {
+          Text("Keep original PDFs")
+          Text("A copy of each PDF as it came, before any marks.")
         }
       }
 

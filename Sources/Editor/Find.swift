@@ -32,7 +32,7 @@ import AppKit
   /// For the app to mark its own again.
   package var onClose: (() -> Void)?
   package let field = NSTextField(), count = NSTextField(labelWithString: "")
-  package let previous = NSButton(), next = NSButton(), close = NSButton()
+  let previous = NSButton(), next = NSButton(), close = NSButton()
   package private(set) var isOpen = false
   private var matches: [NSRange] = [], current = -1
   private var again: DispatchWorkItem?
@@ -40,7 +40,7 @@ import AppKit
   private lazy var held: [NSLayoutConstraint] = [field.widthAnchor.constraint(greaterThanOrEqualToConstant: 160)]
     + [previous, next, close].map { $0.widthAnchor.constraint(equalToConstant: 22) }
 
-  package var footerViews: [NSView] { [field, count, previous, next, close] }
+  var footerViews: [NSView] { [field, count, previous, next, close] }
 
   private init(view: AnchoredTextView) {
     self.view = view
@@ -125,8 +125,8 @@ import AppKit
   }
   /// For trials.
   package func type(_ q: String) { field.stringValue = q; search(from: view?.selectedRange().location ?? 0) }
-  @objc package func goNext() { step(1) }
-  @objc package func goPrevious() { step(-1) }
+  @objc func goNext() { step(1) }
+  @objc func goPrevious() { step(-1) }
   package func step(_ by: Int) {
     if !isOpen { open() }
     guard !matches.isEmpty else { return }

@@ -136,7 +136,7 @@ final class TextCellView: NSTableCellView {
     return into as? V ?? t.makeView(withIdentifier: ident, owner: nil) as? V ?? make(ident)
   }
 
-  static func text(_ id: String, in t: NSTableView, into: NSView? = nil, _ s: String, mono: Bool = false, digits: Bool = false, grey: Bool = false, tip: String? = nil) -> NSView {
+  static func text(_ id: String, in t: NSTableView, into: NSView? = nil, _ s: String, mono: Bool = false, digits: Bool = false, grey: Bool = false, dim: Bool = false, tip: String? = nil) -> NSView {
     let ident = NSUserInterfaceItemIdentifier("text." + id)
     let cell = into as? NSTableCellView ?? t.makeView(withIdentifier: ident, owner: nil) as? NSTableCellView ?? {
       let c = TextCellView()
@@ -144,12 +144,12 @@ final class TextCellView: NSTableCellView {
       let f = NSTextField(labelWithString: "")
       f.lineBreakMode = .byTruncatingTail
       f.font = mono ? .monospacedSystemFont(ofSize: 12, weight: .regular) : digits ? .monospacedDigitSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 13)
-      f.textColor = grey ? .secondaryLabelColor : .labelColor
       c.addSubview(f)
       c.textField = f
       return c
     }()
     cell.textField?.stringValue = s
+    cell.textField?.textColor = grey || dim ? .secondaryLabelColor : .labelColor
     cell.textField?.toolTip = tip
     return cell
   }

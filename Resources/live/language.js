@@ -128,7 +128,7 @@ window.LANGUAGE = (function () {
      (core/programs/notes/live.js) are drawn from it, so that the two cannot read a text differently. Each node:
        { kind: code | math | escape | break | html | cite | span | link | image | bold | italic | strike | highlight, from, to, open: [from, to], close: [from, to],
          content: [from, to], children: [nodes in its content], and its own: text (code, escape: the character), tex and display (math),
-         keys (cite: [{ key, at }], at the place of its @; Pandoc's [@a] and [@a; @b], the form a deck numbers), url and title (link, image), attrs ({ id, def, tone }: bold, italic, highlight; { classes, id, data: [[key, value]], tone }: a span) }
+         keys (cite: [{ key, at, locator }], at the place of its @; Pandoc's [@a] and [@a; @b], the form a deck numbers, and [@a, p. 4], a key's locator as written), url and title (link, image), attrs ({ id, def, tone }: bold, italic, highlight; { classes, id, data: [[key, value]], tone }: a span) }
      Places count UTF-16 units of s, as JavaScript's strings do; close holds a mark's braces, and a link's address. */
   const TAG_NAME = "[A-Za-z][A-Za-z0-9-]*", TAG_ATTR = `\\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\\s*=\\s*(?:[^\\s"'=<>\`]+|'[^']*'|"[^"]*"))?`;
   const LITERAL = [
@@ -144,7 +144,7 @@ window.LANGUAGE = (function () {
     /* what is literal, in one pass, the leftmost first: CommonMark's precedence, where a code span, an autolink and raw
        HTML stand equal, whichever begins first */
     { kind: "literal", layer: "commonmark", literal: true },
-    { kind: "cite", layer: "capsule", re: /\[(@[\w.-]+(?:\s*;\s*@[\w.-]+)*)\]/g, literal: true },
+    { kind: "cite", layer: "capsule", re: /\[(@[\w.-]+(?:,[^;@\[\]\n]+)?(?:\s*;\s*@[\w.-]+(?:,[^;@\[\]\n]+)?)*)\]/g, literal: true },
     { kind: "bracket", layer: "commonmark", bracketed: true },
     /* a bare address as a link, GitHub's autolinks */
     { kind: "link", layer: "gfm", re: /(?<![^\s*_~(])(?:(?:https?|ftp):\/\/|www\.)[^\s<>"\uE000]*|(?<![^\s*_~(])[A-Za-z0-9._+-]+@[A-Za-z0-9._-]+/gi, auto: true },
@@ -223,7 +223,7 @@ window.LANGUAGE = (function () {
           else if (g.auto != null) { kind = "link"; n = { open: [from, from + 1], close: [to - 1, to], url: /^[^:]+@/.test(g.address) && !/^[A-Za-z][A-Za-z0-9+.-]{1,31}:/.test(g.address) ? "mailto:" + g.address : g.address }; }
           else { kind = "html"; n = { open: [from, from], close: [to, to] }; }
         }
-        else if (p.kind === "cite") { const keys = [], k = /@([\w.-]+)/g; let y; while ((y = k.exec(x[1]))) keys.push({ key: y[1], at: from + 1 + y.index }); n = { open: [from, from + 1], close: [to - 1, to], keys }; }
+        else if (p.kind === "cite") { const keys = [], k = /@([\w.-]+)(?:,\s*([^;]*[^;\s]))?/g; let y; while ((y = k.exec(x[1]))) keys.push({ key: y[1], at: from + 1 + y.index, locator: y[2] || null }); n = { open: [from, from + 1], close: [to - 1, to], keys }; }
         else if (p.auto) {
           const u = x[0], mail = !/^(?:(?:https?|ftp):\/\/|www\.)/i.test(u), parens = (t, c) => t.split(c).length - 1;
           let k = u.length, e;

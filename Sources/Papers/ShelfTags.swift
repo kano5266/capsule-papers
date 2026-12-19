@@ -107,27 +107,34 @@ extension Shelf {
   @discardableResult func toggleTag(_ t: String) -> Bool {
     let ps = chosen.compactMap { library.paper($0) }
     guard !ps.isEmpty else { return false }
-    let off = ps.allSatisfy { $0.tags.contains(t) }
-    edit(off ? "Remove Tag" : "Add Tag", ps) { p in p.tags = off ? p.tags.filter { $0 != t } : (p.tags.contains(t) ? p.tags : p.tags + [t]) }
+    setTag(t, !ps.allSatisfy { $0.tags.contains(t) })
     return true
+  }
+  /* on the chosen papers */
+  func setTag(_ t: String, _ on: Bool) {
+    let ps = chosen.compactMap { library.paper($0) }
+    guard !ps.isEmpty else { return }
+    edit(on ? "Add Tag" : "Remove Tag", ps) { p in p.tags = on ? (p.tags.contains(t) ? p.tags : p.tags + [t]) : p.tags.filter { $0 != t } }
   }
   func pin(_ tag: String, _ on: Bool) { change(on ? "Pin Tag" : "Unpin Tag") { $0.tags[tag, default: .init()].pinned = on ? true : nil } }
 
   func newTag(_ name: String) {
     let t = TagName.clean(name)
-    guard !t.isEmpty else { return }
+    guard !t.isEmpty, !allTags.contains(t) else { return }
     change { _ = $0.register([t]) }
   }
   /* nil when none was taken: empty, or the same */
   @discardableResult func renameTag(_ old: String, _ new: String) -> String? {
     let new = TagName.clean(new)
     guard !new.isEmpty, new != old else { return nil }
+    bibliographies.renamed(from: old, to: new)
     undoableOnWorker("Rename Tag", tagged(old), { library in try library.renameTag(old, to: new) }) { [weak self] error in
-      self?.notice = String(localized: "The tag could not be renamed: \(error.localizedDescription)")
+      self?.notices.fail(String(localized: "Couldn’t rename the tag"), [String(localized: "The tag could not be renamed: \(error.localizedDescription)")])
     }
     return new
   }
   func removeTag(_ tag: String) {
+    bibliographies.removed(tag)
     undoableOnWorker("Remove Tag", tagged(tag), { library in _ = try? library.removeTag(tag) })
   }
   func tagged(_ tag: String) -> [String] { papers.filter { $0.carries(tag) }.map(\.key) }

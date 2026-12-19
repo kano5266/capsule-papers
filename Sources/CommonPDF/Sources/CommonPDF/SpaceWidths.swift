@@ -1,9 +1,10 @@
-// A font whose /Widths gives code 32 a filler width it never draws with: PDFKit reads a word break where the gap
-// between two glyphs is at least about half that width (measured: Libertine's gaps of 0.25 em all kept with code 32 at
-// 450 or less, all lost at 600 or more), so with Acrobat Distiller's filler of 500, twice Libertine's space, the words
-// of a line run together. PDFKit is handed the file with that one width set to the font program's own space, as an
-// update appended to its bytes: nothing drawn moves, since the font never shows code 32, and the file on disk is not
-// touched by reading it.
+// PDFKit reads a word break only where the gap between two glyphs is wider than half the width the font's /Widths gives
+// code 32, whatever glyph code 32 is in that font, or none (measured on PDFs made for it: a gap breaks past 250 with
+// code 32 at 500, past 500 at 1000). A font that never draws code 32 can carry any width there: Acrobat Distiller's
+// filler of 500, T1 encoding's visible space at 500 (Ma 2026's TeX Gyre Termes), Gulliver's 1000 (Vlachas 2020). Where
+// the page draws a word's gap that such a width hides, PDFKit is handed the file with that one width set to a quarter
+// em, as an update appended to its bytes: nothing drawn moves, since the font never shows code 32, and the file on disk
+// is not touched by reading it.
 import Foundation
 import PDFKit
 
@@ -35,23 +36,23 @@ public enum SpaceWidths {
     /// The file's bytes with the faulty widths corrected, nil when it has none or the correction cannot be made and
     /// read back exactly.
     public static func corrected(_ data: Data) -> Data? { corrected(data, nil) }
-    static func corrected(_ data: Data, _ known: [Key: Int]?) -> Data? {
+    static func corrected(_ data: Data, _ known: Set<Key>?) -> Data? {
         guard let provider = CGDataProvider(data: data as CFData), let cg = CGPDFDocument(provider), !cg.isEncrypted else { return nil }
         let found = known ?? faults(in: cg)
         guard !found.isEmpty, let file = RawFile(data) else { return nil }
         var changed: [Int: String] = [:]
         for (number, text) in file.objects where text.contains("/BaseFont") && text.contains("/Widths") {
-            guard let key = Key(text, file), let fix = found[key] else { continue }
+            guard let key = Key(text, file), found.contains(key) else { continue }
             if let m = widthsInline.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
-                guard let array = replacing(32 - key.firstChar, in: (text as NSString).substring(with: m.range(at: 1)), by: fix) else { continue }
+                guard let array = replacing(32 - key.firstChar, in: (text as NSString).substring(with: m.range(at: 1)), by: space) else { continue }
                 changed[number] = (text as NSString).replacingCharacters(in: m.range(at: 1), with: array)
-            } else if let ref = key.widthsObject, let array = file.objects[ref], let made = replacing(32 - key.firstChar, in: array, by: fix) {
+            } else if let ref = key.widthsObject, let array = file.objects[ref], let made = replacing(32 - key.firstChar, in: array, by: space) {
                 changed[ref] = made
             }
         }
         guard !changed.isEmpty, let out = file.appending(changed),
               let p = CGDataProvider(data: out as CFData), let back = CGPDFDocument(p),
-              readsBack(back, cg, found) else { return nil }
+              readsBack(back, cg) else { return nil }
         return out
     }
 
@@ -65,32 +66,35 @@ public enum SpaceWidths {
         func hash(into h: inout Hasher) { h.combine(name); h.combine(firstChar); h.combine(count); h.combine(width32) }
     }
 
-    /// The faulty fonts, each with its program's space in thousandths of the type's size. A font alike in its key to
-    /// one that draws code 32 is left alone.
-    static func faults(in doc: CGPDFDocument) -> [Key: Int] {
+    /// The width code 32 is given: half of it, 0.125 em, is under every word's gap in the 312 PDFs of Papers' and
+    /// Zotero's libraries (0.17 em at the least) and over a glyph's kern or italic correction. Not the program's own
+    /// space: a Type 1 program gives CoreGraphics no advances, Vlachas 2020's and Ma 2026's subsets have no space
+    /// glyph, and with no width PDFKit's own measure for such a font runs words together (Berry & Das 2023's CMR12).
+    static let space = 250
+
+    /// The faulty fonts: fonts that never draw code 32 and draw a gap wider than half of `space` that half of their
+    /// code 32's width hides. A font alike in its key to one that draws code 32 is left alone.
+    static func faults(in doc: CGPDFDocument) -> Set<Key> {
         // the pages' own fonts, a figure's form's left out: resolving every image and form to find its fonts took 50 ms
         // on a paper of 29 pages (Kubota 2024), its pages' fonts alone 2
-        var fonts: [CGPDFDictionaryRef: (Key, Int?)] = [:]
-        guard doc.numberOfPages > 0 else { return [:] }
+        var fonts: [CGPDFDictionaryRef: Key] = [:]
+        guard doc.numberOfPages > 0 else { return [] }
         for i in 1...doc.numberOfPages {
             guard let page = doc.page(at: i)?.dictionary else { continue }
             var r: CGPDFDictionaryRef?, f: CGPDFDictionaryRef?
             guard CGPDFDictionaryGetDictionary(page, "Resources", &r), let r, CGPDFDictionaryGetDictionary(r, "Font", &f), let f else { continue }
             CGPDFDictionaryApplyBlock(f, { _, obj, _ in
                 var d: CGPDFDictionaryRef?
-                if CGPDFObjectGetValue(obj, .dictionary, &d), let d, fonts[d] == nil, let key = key(of: d) { fonts[d] = (key, space(of: d, key)) }
+                if CGPDFObjectGetValue(obj, .dictionary, &d), let d, fonts[d] == nil, let key = key(of: d) { fonts[d] = key }
                 return true
             }, nil)
         }
-        var faulty = fonts.filter { $0.value.1 != nil }
-        guard !faulty.isEmpty else { return [:] }
-        let drawing = Usage(Set(faulty.keys))
-        for i in 1...doc.numberOfPages { if let page = doc.page(at: i) { drawing.scan(page) } }
-        faulty = faulty.filter { !drawing.drawn.contains($0.key) }
-        let refused = Set(fonts.filter { faulty[$0.key] == nil }.map(\.value.0))
-        var out: [Key: Int] = [:]
-        for (_, (key, space)) in faulty where !refused.contains(key) { out[key] = space }
-        return out
+        guard !fonts.isEmpty else { return [] }
+        let drawing = Usage(fonts.mapValues(\.width32))
+        for i in 1...doc.numberOfPages where drawing.drawn.count < fonts.count { if let page = doc.page(at: i) { drawing.scan(page) } }
+        let faulty = fonts.filter { !drawing.drawn.contains($0.key) && drawing.hidden.contains($0.key) }
+        let refused = Set(fonts.filter { faulty[$0.key] == nil }.map(\.value))
+        return Set(faulty.values).subtracting(refused)
     }
 
     static func key(of d: CGPDFDictionaryRef) -> Key? {
@@ -99,56 +103,21 @@ public enum SpaceWidths {
         guard CGPDFDictionaryGetInteger(d, "FirstChar", &first), first <= 32,
               CGPDFDictionaryGetArray(d, "Widths", &w), let w, 32 - first < CGPDFArrayGetCount(w) else { return nil }
         var v: CGPDFReal = 0
-        guard CGPDFArrayGetNumber(w, 32 - first, &v), v > 0 else { return nil }
-        // a font with fewer than 20 widths besides code 32's filler sets no words: the faulty text fonts measured had
-        // 46 to 122, the faulty math and ornament fonts 3 to 17, and correcting MSBM10's put a space in a formula
-        var others = 0
-        for j in 0..<CGPDFArrayGetCount(w) { var x: CGPDFReal = 0; if CGPDFArrayGetNumber(w, j, &x), x != v { others += 1 } }
-        guard others >= 20 else { return nil }
+        guard CGPDFArrayGetNumber(w, 32 - first, &v), v > CGFloat(space) else { return nil }
         return Key(name: base, firstChar: first, count: CGPDFArrayGetCount(w), width32: Int(v.rounded()))
-    }
-    /// The program's space, when code 32 is the space and its width is half again the program's or more.
-    static func space(of d: CGPDFDictionaryRef, _ key: Key) -> Int? {
-        var enc: CGPDFDictionaryRef?
-        if CGPDFDictionaryGetDictionary(d, "Encoding", &enc), let enc, let named = differences(enc)[32], named != "space" { return nil }
-        var fd: CGPDFDictionaryRef?
-        guard CGPDFDictionaryGetDictionary(d, "FontDescriptor", &fd), let fd else { return nil }
-        // a Type 1 program (FontFile) gives CoreGraphics no advances
-        for file in ["FontFile3", "FontFile2"] {
-            var s: CGPDFStreamRef?
-            guard CGPDFDictionaryGetStream(fd, file, &s), let s else { continue }
-            var format = CGPDFDataFormat.raw
-            guard let bytes = CGPDFStreamCopyData(s, &format), let p = CGDataProvider(data: bytes), let font = CGFont(p) else { return nil }
-            var g = font.getGlyphWithGlyphName(name: "space" as CFString)
-            guard g != 0, font.unitsPerEm > 0 else { return nil }
-            var advance: Int32 = 0
-            guard font.getGlyphAdvances(glyphs: &g, count: 1, advances: &advance), advance > 0 else { return nil }
-            let space = Int((CGFloat(advance) * 1000 / CGFloat(font.unitsPerEm)).rounded())
-            return key.width32 * 2 >= space * 3 ? space : nil
-        }
-        return nil
-    }
-    static func differences(_ enc: CGPDFDictionaryRef) -> [Int: String] {
-        var a: CGPDFArrayRef?
-        guard CGPDFDictionaryGetArray(enc, "Differences", &a), let a else { return [:] }
-        var out: [Int: String] = [:], code = 0
-        for i in 0..<CGPDFArrayGetCount(a) {
-            var n: CGPDFInteger = 0, s: UnsafePointer<CChar>?
-            if CGPDFArrayGetInteger(a, i, &n) { code = n }
-            else if CGPDFArrayGetName(a, i, &s), let s { out[code] = String(cString: s); code += 1 }
-        }
-        return out
     }
     static func name(_ d: CGPDFDictionaryRef, _ k: String) -> String? {
         var s: UnsafePointer<CChar>?
         return CGPDFDictionaryGetName(d, k, &s) ? s.map { String(cString: $0) } : nil
     }
 
-    /// Which of the fonts draw code 32 somewhere on the pages or in their forms.
+    /// Which of the fonts, each with its code 32's width, draw code 32 somewhere on the pages or in their forms, and
+    /// which draw a gap in a TJ array that half of `space` reads as a word's and half of that width does not.
     final class Usage {
-        let watched: Set<CGPDFDictionaryRef>
-        var drawn = Set<CGPDFDictionaryRef>(), current: CGPDFDictionaryRef?, saved: [CGPDFDictionaryRef?] = [], depth = 0
-        init(_ w: Set<CGPDFDictionaryRef>) { watched = w }
+        let watched: [CGPDFDictionaryRef: Int]
+        var drawn = Set<CGPDFDictionaryRef>(), hidden = Set<CGPDFDictionaryRef>()
+        var current: CGPDFDictionaryRef?, saved: [CGPDFDictionaryRef?] = [], depth = 0
+        init(_ w: [CGPDFDictionaryRef: Int]) { watched = w }
         func scan(_ page: CGPDFPage) { let cs = CGPDFContentStreamCreateWithPage(page); run(cs); CGPDFContentStreamRelease(cs) }
         func run(_ cs: CGPDFContentStreamRef) {
             guard depth < 8 else { return }
@@ -158,8 +127,37 @@ public enum SpaceWidths {
             depth -= 1
         }
         func show(_ str: CGPDFStringRef) {
-            guard let f = current, watched.contains(f), !drawn.contains(f), let p = CGPDFStringGetBytePtr(str) else { return }
+            guard let f = current, watched[f] != nil, !drawn.contains(f), let p = CGPDFStringGetBytePtr(str) else { return }
             if UnsafeBufferPointer(start: p, count: CGPDFStringGetLength(str)).contains(32) { drawn.insert(f) }
+        }
+        func gap(_ adjustment: CGPDFReal) {
+            guard let f = current, let w = watched[f], -adjustment * 2 > CGFloat(space), -adjustment * 2 <= CGFloat(w) else { return }
+            hidden.insert(f)
+        }
+        /// Whether a form's resources, or a form's inside them, can hold one of the fonts: a figure's form is scanned
+        /// only then (Vlachas 2020's forms took 29 ms of its 37, another paper's 190 of 200). A form with no resources
+        /// of its own uses those of what draws it.
+        func reaches(_ resources: CGPDFDictionaryRef?, depth: Int = 0) -> Bool {
+            guard let resources, depth < 8 else { return true }
+            var found = false
+            var f: CGPDFDictionaryRef?, x: CGPDFDictionaryRef?
+            if CGPDFDictionaryGetDictionary(resources, "Font", &f), let f {
+                CGPDFDictionaryApplyBlock(f, { _, obj, _ in
+                    var d: CGPDFDictionaryRef?
+                    if CGPDFObjectGetValue(obj, .dictionary, &d), let d, self.watched[d] != nil { found = true }
+                    return !found
+                }, nil)
+            }
+            if !found, CGPDFDictionaryGetDictionary(resources, "XObject", &x), let x {
+                CGPDFDictionaryApplyBlock(x, { _, obj, _ in
+                    var st: CGPDFStreamRef?, inner: CGPDFDictionaryRef?
+                    guard CGPDFObjectGetValue(obj, .stream, &st), let st, let d = CGPDFStreamGetDictionary(st),
+                          SpaceWidths.name(d, "Subtype") == "Form" else { return true }
+                    found = CGPDFDictionaryGetDictionary(d, "Resources", &inner) && self.reaches(inner, depth: depth + 1)
+                    return !found
+                }, nil)
+            }
+            return found
         }
         static func me(_ i: UnsafeMutableRawPointer?) -> Usage { Unmanaged<Usage>.fromOpaque(i!).takeUnretainedValue() }
         static let table: CGPDFOperatorTableRef = {
@@ -180,7 +178,10 @@ public enum SpaceWidths {
             on("TJ") { s, i in
                 var a: CGPDFArrayRef?
                 guard CGPDFScannerPopArray(s, &a), let a else { return }
-                for k in 0..<CGPDFArrayGetCount(a) { var str: CGPDFStringRef?; if CGPDFArrayGetString(a, k, &str), let str { me(i).show(str) } }
+                for k in 0..<CGPDFArrayGetCount(a) {
+                    var str: CGPDFStringRef?, v: CGPDFReal = 0
+                    if CGPDFArrayGetString(a, k, &str), let str { me(i).show(str) } else if CGPDFArrayGetNumber(a, k, &v) { me(i).gap(v) }
+                }
             }
             on("Do") { s, i in
                 let cs = CGPDFScannerGetContentStream(s)
@@ -190,8 +191,10 @@ public enum SpaceWidths {
                       SpaceWidths.name(d, "Subtype") == "Form" else { return }
                 var res: CGPDFDictionaryRef?
                 CGPDFDictionaryGetDictionary(d, "Resources", &res)
+                let h = me(i)
+                guard h.reaches(res) else { return }
                 let inner = CGPDFContentStreamCreateWithStream(st, res ?? d, cs)
-                let h = me(i), font = h.current
+                let font = h.current
                 h.run(inner)
                 h.current = font
                 CGPDFContentStreamRelease(inner)
@@ -201,8 +204,8 @@ public enum SpaceWidths {
     }
 
     /// Whether the corrected file reads as the original but for the corrected widths: every font's widths the same,
-    /// code 32's in the faulty ones the program's space.
-    static func readsBack(_ back: CGPDFDocument, _ original: CGPDFDocument, _ found: [Key: Int]) -> Bool {
+    /// code 32's in the faulty ones `space`.
+    static func readsBack(_ back: CGPDFDocument, _ original: CGPDFDocument) -> Bool {
         guard back.numberOfPages == original.numberOfPages else { return false }
         func widths(_ doc: CGPDFDocument) -> [[String: [CGFloat]]] {
             (1...max(1, doc.numberOfPages)).map { i in
@@ -232,7 +235,7 @@ public enum SpaceWidths {
                 guard let wb = b[k], wa.count == wb.count else { return false }
                 for j in 0..<wa.count where wa[j] != wb[j] {
                     // only code 32's entry, and only to a fault's space
-                    guard j == 32 - Int(wa[0]) + 1, found.values.contains(Int(wb[j])) else { return false }
+                    guard j == 32 - Int(wa[0]) + 1, Int(wb[j]) == space else { return false }
                 }
             }
         }
@@ -252,44 +255,45 @@ public enum SpaceWidths {
         return ns.replacingCharacters(in: all[index].range, with: String(value))
     }
 
-    /// The file's objects by number, those in object streams too (one written outside a stream taken first), and what
-    /// its last trailer says.
+    /// The file's objects that can be a font's widths, by number: dictionaries naming /Widths and arrays, those in
+    /// object streams too (one written outside a stream taken first); and what its last trailer says.
     struct RawFile {
         let data: Data
-        var objects: [Int: String] = [:]
+        var objects: [Int: String] = [:], outside = Set<Int>()
         var size = 0, prev = 0, root = "", info: String?, id: String?, streamed = false
 
         init?(_ data: Data) {
             self.data = data
-            guard let text = String(data: data, encoding: .isoLatin1) else { return nil }
-            let ns = text as NSString
-            let head = try! NSRegularExpression(pattern: "(?<![0-9])(\\d+)\\s+(\\d+)\\s+obj\\b")
+            // the bytes searched, never the file as text: a regular expression over a paper of 40 MB of pictures took a
+            // second
             var streams: [(dict: String, at: Int)] = []
-            for m in head.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                let start = m.range.upperBound
-                let end = ns.range(of: "endobj", range: NSRange(location: start, length: ns.length - start))
-                guard end.location != NSNotFound, let n = Int(ns.substring(with: m.range(at: 1))) else { continue }
-                var body = ns.substring(with: NSRange(location: start, length: end.location - start))
-                if let s = body.range(of: "stream") {
-                    let dict = String(body[..<s.lowerBound])
-                    if dict.range(of: "/Type\\s*/ObjStm", options: .regularExpression) != nil { streams.append((dict, start + dict.utf16.count)) }
-                    body = dict
+            var i = 0
+            while let o = Self.find("obj", in: data, from: i) {
+                i = o + 3
+                guard let number = Self.header(before: o, in: data) else { continue }
+                let end = Self.find("endobj", in: data, from: i) ?? data.count
+                var body = i..<end
+                if let s = Self.find("stream", in: data, from: i, to: end) { body = i..<s }
+                if body.upperBound < end, Self.find("/ObjStm", in: data, from: body.lowerBound, to: body.upperBound) != nil {
+                    streams.append((Self.text(body, of: data), body.upperBound))
                 }
-                objects[n] = body.trimmingCharacters(in: .whitespacesAndNewlines)
+                outside.insert(number)
+                objects[number] = Self.widthsLike(body, in: data) ? Self.text(body, of: data).trimmingCharacters(in: .whitespacesAndNewlines) : nil
+                i = min(end + 6, data.count)
             }
-            for s in streams { unpack(s.dict, at: s.at, in: ns) }
-            guard let sx = ns.range(of: "startxref", options: .backwards).nilIfAbsent,
-                  let at = Int(ns.substring(from: sx.upperBound).trimmingCharacters(in: .whitespacesAndNewlines).prefix { $0.isNumber }),
-                  at < ns.length else { return nil }
+            for s in streams { unpack(s.dict, at: s.at) }
+            var sx: Int?, from = max(0, data.count - 4096)
+            while let x = Self.find("startxref", in: data, from: from) { sx = x; from = x + 9 }
+            guard let sx, let at = Int(Self.text(sx + 9..<min(sx + 40, data.count), of: data)
+                    .trimmingCharacters(in: .whitespacesAndNewlines).prefix { $0.isNumber }), at < data.count else { return nil }
             prev = at
-            let rest = ns.substring(from: at)
             let trailer: String
-            if rest.hasPrefix("xref") {
-                guard let t = rest.range(of: "trailer") else { return nil }
-                trailer = String(rest[t.upperBound...].prefix(4000))
+            if Self.text(at..<min(at + 4, data.count), of: data) == "xref" {
+                guard let t = Self.find("trailer", in: data, from: at) else { return nil }
+                trailer = Self.text(t + 7..<min(t + 4007, data.count), of: data)
             } else {
-                guard let s = rest.range(of: "stream") else { return nil }
-                trailer = String(rest[..<s.lowerBound])
+                guard let s = Self.find("stream", in: data, from: at) else { return nil }
+                trailer = Self.text(at..<s, of: data)
                 streamed = true
             }
             guard trailer.range(of: "/Encrypt") == nil,
@@ -300,33 +304,65 @@ public enum SpaceWidths {
             id = Self.first("/ID\\s*(\\[[^\\]]*\\])", in: trailer)
         }
 
+        /// Where `word` is first in the bytes from `from` to `to`.
+        static func find(_ word: StaticString, in data: Data, from: Int, to: Int? = nil) -> Int? {
+            let to = min(to ?? data.count, data.count)
+            guard from < to else { return nil }
+            return data.withUnsafeBytes { raw -> Int? in
+                guard let base = raw.baseAddress else { return nil }
+                return memmem(base + from, to - from, word.utf8Start, word.utf8CodeUnitCount).map { UnsafeRawPointer($0) - base }
+            }
+        }
+        /// Whether the object written there can be a font's widths: a dictionary naming /Widths, or an array.
+        static func widthsLike(_ range: Range<Int>, in data: Data) -> Bool {
+            find("/Widths", in: data, from: range.lowerBound, to: range.upperBound) != nil
+                || data[data.startIndex + range.lowerBound..<data.startIndex + range.upperBound].first { ![0, 9, 10, 12, 13, 32].contains($0) } == 91
+        }
+        static func text(_ range: Range<Int>, of data: Data) -> String {
+            String(data: data.subdata(in: range), encoding: .isoLatin1) ?? ""
+        }
+        /// The object's number when the "obj" at `o` ends a header "number generation obj".
+        static func header(before o: Int, in data: Data) -> Int? {
+            func at(_ k: Int) -> UInt8 { k >= 0 ? data[data.startIndex + k] : 0 }
+            func white(_ k: Int) -> Bool { [0, 9, 10, 12, 13, 32].contains(at(k)) && k >= 0 }
+            func digit(_ k: Int) -> Bool { (48...57).contains(at(k)) }
+            var k = o - 1
+            guard white(k) else { return nil }
+            while white(k) { k -= 1 }
+            guard digit(k) else { return nil }
+            while digit(k) { k -= 1 }
+            guard white(k) else { return nil }
+            while white(k) { k -= 1 }
+            guard digit(k) else { return nil }
+            let end = k + 1
+            while digit(k) { k -= 1 }
+            return Int(text(k + 1..<end, of: data))
+        }
+
         static func first(_ pattern: String, in s: String) -> String? {
             let re = try! NSRegularExpression(pattern: pattern)
             guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) else { return nil }
             return (s as NSString).substring(with: m.range(at: 1))
         }
 
-        /// An object stream's objects, the ones not written outside one.
-        private mutating func unpack(_ dict: String, at: Int, in ns: NSString) {
+        /// An object stream's objects, the ones not written outside one; `at`, where its keyword "stream" is.
+        private mutating func unpack(_ dict: String, at: Int) {
             guard dict.range(of: "/FlateDecode") != nil, dict.range(of: "/DecodeParms") == nil,
                   let n = Self.first("/N\\s+(\\d+)", in: dict).flatMap({ Int($0) }),
                   let first = Self.first("/First\\s+(\\d+)", in: dict).flatMap({ Int($0) }) else { return }
             var from = at + 6
-            if from < ns.length, ns.character(at: from) == 13 { from += 1 }
-            if from < ns.length, ns.character(at: from) == 10 { from += 1 }
-            let end = ns.range(of: "endstream", range: NSRange(location: from, length: ns.length - from))
-            guard end.location != NSNotFound, end.location - from > 2 else { return }
-            let packed = data.subdata(in: (from + 2)..<end.location)   // past zlib's two bytes: Foundation's.zlib is raw deflate
-            guard let raw = try? (packed as NSData).decompressed(using: .zlib) as Data,
-                  let text = String(data: raw, encoding: .isoLatin1), first <= (text as NSString).length else { return }
-            let t = text as NSString
-            let pairs = t.substring(to: first).split(whereSeparator: { $0.isWhitespace }).compactMap { Int($0) }
+            if from < data.count, data[data.startIndex + from] == 13 { from += 1 }
+            if from < data.count, data[data.startIndex + from] == 10 { from += 1 }
+            guard let end = Self.find("endstream", in: data, from: from), end - from > 2 else { return }
+            let packed = data.subdata(in: (from + 2)..<end)   // past zlib's two bytes: Foundation's.zlib is raw deflate
+            guard let raw = try? (packed as NSData).decompressed(using: .zlib) as Data, first <= raw.count else { return }
+            let pairs = Self.text(0..<first, of: raw).split(whereSeparator: { $0.isWhitespace }).compactMap { Int($0) }
             guard pairs.count >= 2 * n else { return }
             for k in 0..<n {
                 let number = pairs[2 * k], off = first + pairs[2 * k + 1]
-                let next = k + 1 < n ? first + pairs[2 * k + 3] : t.length
-                guard off <= next, next <= t.length, objects[number] == nil else { continue }
-                objects[number] = t.substring(with: NSRange(location: off, length: next - off)).trimmingCharacters(in: .whitespacesAndNewlines)
+                let next = k + 1 < n ? first + pairs[2 * k + 3] : raw.count
+                guard off <= next, next <= raw.count, !outside.contains(number), Self.widthsLike(off..<next, in: raw) else { continue }
+                objects[number] = Self.text(off..<next, of: raw).trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
 
@@ -391,8 +427,4 @@ extension SpaceWidths.Key {
         }
         return String(decoding: bytes, as: UTF8.self)
     }
-}
-
-private extension NSRange {
-    var nilIfAbsent: NSRange? { location == NSNotFound ? nil : self }
 }

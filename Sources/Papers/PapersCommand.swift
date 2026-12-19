@@ -121,7 +121,7 @@ import SwiftUI
         self.tool = Self.toolState()
         if failed {
           let a = NSAlert()
-          a.messageText = String(localized: "The command line tool couldn’t be changed.")
+          a.messageText = String(localized: "The papers command couldn’t be changed.")
           a.informativeText = said.trimmingCharacters(in: .whitespacesAndNewlines)
           a.runModal()
         }
@@ -166,7 +166,7 @@ struct CommandLineSection: View {
         case .homebrew, .other: EmptyView()
         }
       } label: {
-        Text("Command line tool")
+        Text("“papers” command", comment: "Settings: the Terminal command named papers")
         switch command.tool {
         case .missing: Text("Lets you type papers in Terminal.")
         case .installed: Text("Installed in /usr/local/bin")

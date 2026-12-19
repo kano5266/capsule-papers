@@ -120,6 +120,14 @@ public enum Marks {
         }
         return out
     }
+    /// a row of the list, on the Mac and the iPad: the words, an ink's picture, the note, else the kind when no picture shows it
+    public static func listed(_ a: PDFAnnotation, on page: PDFPage, scale: CGFloat) -> (quote: String, ink: CGImage?, note: String) {
+        let drawn = Drawn.isDrawn(a), ink = Drawn.picture(a, on: page, scale: scale)
+        let note = a.type == "FreeText" ? "" : (a.contents ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let kind = ink != nil ? "" : drawn ? Drawn.title(a)
+            : a.type == "Underline" ? String(localized: "Underline", comment: "Mark kind") : a.type == "StrikeOut" ? String(localized: "Strike Through", comment: "Mark kind") : ""
+        return (drawn ? Drawn.quote(a, on: page) : text(a, on: page), ink, note.isEmpty ? kind : note)
+    }
     /// in reading order: the left column before the right, then down
     public static func onPage(_ page: PDFPage) -> [PDFAnnotation] {
         let half = page.bounds(for: .mediaBox).midX

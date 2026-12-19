@@ -6,7 +6,7 @@ import SwiftUI
    nothing over an even ground */
 extension Frame {
   static let card: CGFloat = 320   /* the paper card's least width */
-  static let panel: Double = 372   /* the paper card's width until dragged, and after a double-click at its edge */
+  static let panel: Double = Double(paneStandard)   /* the paper card's width until dragged, and after a double-click at its edge */
   static let papers: CGFloat = 380   /* the papers card's least width */
 }
 

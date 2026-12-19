@@ -7,9 +7,9 @@ import PapersCore
 struct ZoteroImportCard: View {
   let root: URL
   let name: String
-  let skip: LocalizedStringKey, done: LocalizedStringKey
+  let skip: LocalizedStringResource, done: LocalizedStringResource
   var back: (() -> Void)? = nil   /* Welcome's card before, offered until an import starts */
-  var skipFirst = false   /* `skip` the default button, as Welcome's way on; Import an action inside the content, recommended by neither */
+  var skipLit = false   /* Welcome's: `skip` the way on, lit, Import beside it unlit */
   /* true once something was brought in */
   let leave: (Bool) -> Void
   @AppStorage("colour") private var colour = AppColour.blue.rawValue
@@ -26,17 +26,17 @@ struct ZoteroImportCard: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      Image(systemName: "square.and.arrow.down").font(.system(size: 44)).foregroundStyle((AppColour(rawValue: colour) ?? .blue).pen).frame(height: 88)
+      Image(systemName: "square.and.arrow.down").font(.system(size: 40)).foregroundStyle((AppColour(rawValue: colour) ?? .blue).pen).frame(height: 64)
       Text("Import from Zotero").font(.title2.weight(.semibold)).padding(.top, 10)
-      Text("Collections become tags.").foregroundStyle(.secondary).padding(.top, 6)
+      Text("Collections become pinned tags.").foregroundStyle(.secondary).padding(.top, 6)
       content.padding(.top, 18)
-      HStack {
+      HStack(spacing: Frame.buttonGap) {
         Spacer()
         buttons
       }
-      .controlSize(.large).padding(.top, 22)
+      .floatingButtons()
     }
-    .padding(28)
+    .padding(Frame.titleInset)
     .frame(width: 460)
     .task { await read() }
   }
@@ -48,7 +48,7 @@ struct ZoteroImportCard: View {
     case .missing:
       VStack(spacing: 10) {
         Text("No Zotero library was found in ~/Zotero.").foregroundStyle(.secondary)
-        Button("Choose Zotero Folder…") { chooseFolder() }
+        CardButton(title: "Choose Zotero Folder…", help: "Choose Zotero Folder…") { chooseFolder() }
       }
     case .choosing(let z):
       VStack(alignment: .leading, spacing: 8) {
@@ -56,28 +56,30 @@ struct ZoteroImportCard: View {
           ForEach(Array(z.sources.enumerated()), id: \.element.id) { i, s in
             if i > 0 { Divider() }
             VStack(alignment: .leading, spacing: 8) {
+              /* switches at the rows' ends, as a form's */
               HStack {
-                Toggle(isOn: member(s.id, of: $chosen)) { Text(s.name) }
+                Text(s.name)
                 Spacer()
                 Text(inflected("^[\(s.papers) paper](inflect: true)")).foregroundStyle(.secondary)
+                Toggle(isOn: member(s.id, of: $chosen)) { Text(s.name) }.labelsHidden().toggleStyle(.switch).controlSize(.small)
               }
               if s.isGroup, chosen.contains(s.id) {
-                Toggle("Only papers I added (\(s.mine))", isOn: member(s.id, of: $onlyMine)).padding(.leading, 20)
+                HStack {
+                  Text("Only papers I added (\(s.mine))")
+                  Spacer()
+                  Toggle(isOn: member(s.id, of: $onlyMine)) { Text("Only papers I added (\(s.mine))") }.labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
+                .padding(.leading, 20)
               }
             }
             .padding(.vertical, 10)
           }
         }
-        .padding(.horizontal, 14)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
-        HStack {
-          Text("Brought into “\(name)”. Zotero is left unchanged.").font(.callout).foregroundStyle(.secondary)
-          Spacer()
-          Button("Import \(count(z))") { start(z) }.disabled(count(z) == 0)
-        }
+        .cardGroup()
+        Text("Brought into “\(name)”. Zotero is left unchanged.").font(.callout).foregroundStyle(.secondary)
       }
     case .importing(let done, let of):
-      ProgressView(value: Double(done), total: Double(max(of, 1))) { Text("Importing \(done) of \(of)…") }
+      Opening(what: String(localized: "Importing from Zotero…"), done: done, total: of, tint: (AppColour(rawValue: colour) ?? .blue).pen)
     case .done(let r):
       VStack(spacing: 8) {
         row("Papers added", r.new)
@@ -87,8 +89,7 @@ struct ZoteroImportCard: View {
         if r.notes > 0 { row("Notes", r.notes) }
         if r.annotations > 0 { row("Annotations", r.annotations) }
       }
-      .padding(14)
-      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+      .padding(.vertical, 12).cardGroup()
     }
   }
 
@@ -96,16 +97,21 @@ struct ZoteroImportCard: View {
     switch stage {
     case .reading: EmptyView()
     case .importing:
-      if let back { Button("Back", action: back).disabled(true) }
-      Button(skip) {}.disabled(true)
+      if let back { CardButton(title: "Back", help: "Back", action: back).disabled(true) }
+      CardButton(title: skip, help: skip) {}.disabled(true)
     case .missing:
-      if let back { Button("Back", action: back) }
-      Button(done) { leave(false) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-    case .done: Button(done) { leave(true) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+      if let back { CardButton(title: "Back", help: "Back", action: back) }
+      CardButton(title: done, help: done, lit: true) { leave(false) }.keyboardShortcut(.defaultAction)
+    case .done: CardButton(title: done, help: done, lit: true) { leave(true) }.keyboardShortcut(.defaultAction)
     case .choosing(let z):
-      if let back { Button("Back", action: back) }
-      if skipFirst { Button(skip) { leave(false) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
-      else { Button(skip) { leave(false) }.keyboardShortcut(.cancelAction) }
+      if let back { CardButton(title: "Back", help: "Back", action: back) }
+      if skipLit {
+        CardButton(title: "Import \(count(z))", help: "Import \(count(z))") { start(z) }.disabled(count(z) == 0)
+        CardButton(title: skip, help: skip, lit: true) { leave(false) }.keyboardShortcut(.defaultAction)
+      } else {
+        CardButton(title: skip, help: skip) { leave(false) }.keyboardShortcut(.cancelAction)
+        CardButton(title: "Import \(count(z))", help: "Import \(count(z))", lit: true) { start(z) }.keyboardShortcut(.defaultAction).disabled(count(z) == 0)
+      }
     }
   }
 
@@ -146,10 +152,10 @@ struct ZoteroImportCard: View {
 
   private func start(_ z: ZoteroLibrary) {
     stage = .importing(done: 0, of: count(z))
-    let root = root, from = chosen, mine = onlyMine
+    let root = root, from = chosen, mine = onlyMine, keep = Prefs.keepOriginals
     Task.detached {
       try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-      let r = ZoteroImport.run(z, from: from, onlyMine: mine, into: Library(root: root)) { n, of in
+      let r = ZoteroImport.run(z, from: from, onlyMine: mine, into: Library(root: root), keepOriginals: keep) { n, of in
         Task { @MainActor in stage = .importing(done: n, of: of) }
       }
       await MainActor.run { stage = .done(r) }

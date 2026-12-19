@@ -7,7 +7,7 @@ extension EnvironmentValues {
 package struct ButtonSize: Equatable {
   package var size: CGFloat = Frame.button
   package var symbol: CGFloat? = nil   // nil, the button's own
-  package var weight: Font.Weight = .regular
+  var weight: Font.Weight = .regular
   /* at the window's own level, the Mac's 36 with symbols of 15, as in Finder's toolbar */
   package static let window = ButtonSize(size: 36, symbol: 15)
   package init(size: CGFloat = Frame.button, symbol: CGFloat? = nil, weight: Font.Weight = .regular) {
@@ -20,26 +20,26 @@ package struct ButtonSize: Equatable {
 /* a plain button on glass of our drawing, not Apple's glass button, which takes no tint of an app's glass and cannot be
    joined to other glass and morph with it */
 package struct CardButton: View {
-  package var symbol: String? = nil
-  package var title: LocalizedStringResource? = nil
-  package var trailing: String? = nil   // a symbol after the title
-  package let help: LocalizedStringResource
-  package var name: LocalizedStringResource? = nil
-  package var tint: Color? = nil
+  var symbol: String? = nil
+  var title: LocalizedStringResource? = nil
+  var trailing: String? = nil   // a symbol after the title
+  let help: LocalizedStringResource
+  var name: LocalizedStringResource? = nil
+  var tint: Color? = nil
   /// A field's own part (its close, its clear): the symbol and the hover's disc smaller, the button's room kept.
-  package var inField = false
+  var inField = false
   /// .small for a button set in a line of words: Frame.smallButton tall, not the place's button size;.caption beside a
   /// floating card's caption, its height, inset and type
-  package var size = Size.standard
+  var size = Size.standard
   package enum Size { case standard, small, caption }
-  package var lit = false
-  package var mark = false   // a filled mark (a field's clear), which the hover's disc would ring: the mark darker instead
+  var lit = false
+  var mark = false   // a filled mark (a field's clear), which the hover's disc would ring: the mark darker instead
   @State private var over = false
   @AppSetting(\.cardGlass, "CardButton") private var glass
   @AppSetting(\.onGlass, "CardButton") private var chosen
   @Environment(\.buttonSize) private var buttonSize
   @Environment(\.appearsActive) private var active
-  package let action: () -> Void
+  let action: () -> Void
   package var body: some View {
     Button(action: action) {
       /* white while lit, as the system's prominent glass draws it; in a window not in use the glass's tint drops */
@@ -152,12 +152,12 @@ private struct CardFill: ButtonStyle {
 /* a part of a group's one glass (a step's arrows, a half of Before | Now); `hovers` false where the pointer itself does
    the work */
 package struct CardPart<Label: View>: View {
-  package var lit = false
-  package var litFill: Color = .accentColor
-  package var hovers = true
-  package let help: LocalizedStringResource
-  package let action: () -> Void
-  @ViewBuilder package let label: () -> Label
+  var lit = false
+  var litFill: Color = .accentColor
+  var hovers = true
+  let help: LocalizedStringResource
+  let action: () -> Void
+  @ViewBuilder let label: () -> Label
   @State private var over = false
   @Environment(\.appearsActive) private var active   /* faded in a window not in front, as the system's buttons */
   package var body: some View {

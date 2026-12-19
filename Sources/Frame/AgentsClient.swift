@@ -1,9 +1,9 @@
 import AppKit
 
-@MainActor package final class AgentsClient {
-  package static let shared = AgentsClient()
+@MainActor final class AgentsClient {
+  static let shared = AgentsClient()
   /* this app, as the service's log names it */
-  package let app = ProcessInfo.processInfo.processName
+  let app = ProcessInfo.processInfo.processName
   private var fd: Int32 = -1
   private let io = DispatchQueue(label: "capsule.agents.client")
   private var shown: [String: Chat] = [:]
@@ -20,29 +20,29 @@ import AppKit
 
    // ---------- what the Chats and the app ask ----------
 
-  package func show(_ chat: Chat) {
+  func show(_ chat: Chat) {
     shown[chat.doc] = chat
     debug("open \(chat.doc), connected \(fd >= 0)")
     send(["op": "open", "doc": chat.doc, "folder": chat.folder.path, "setup": chat.setup])
   }
-  package func hide(_ chat: Chat) {
+  func hide(_ chat: Chat) {
     guard shown[chat.doc] === chat else { return }
     shown[chat.doc] = nil
     debug("close \(chat.doc)")
     send(["op": "close", "doc": chat.doc], connecting: false)
     letGoIfIdle()
   }
-  package func ask(_ m: [String: Any]) { send(m) }
-  package func newChat(_ chat: Chat) { send(["op": "new", "doc": chat.doc, "conversation": chat.conversation ?? ""]) }
-  package func interrupt(_ chat: Chat) { send(["op": "interrupt", "doc": chat.doc]) }
-  package func answer(_ m: [String: Any]) { send(m) }
-  package func choose(_ chat: Chat, _ id: String) { send(["op": "choose", "doc": chat.doc, "conversation": id]) }
+  func ask(_ m: [String: Any]) { send(m) }
+  func newChat(_ chat: Chat) { send(["op": "new", "doc": chat.doc, "conversation": chat.conversation ?? ""]) }
+  func interrupt(_ chat: Chat) { send(["op": "interrupt", "doc": chat.doc]) }
+  func answer(_ m: [String: Any]) { send(m) }
+  func choose(_ chat: Chat, _ id: String) { send(["op": "choose", "doc": chat.doc, "conversation": id]) }
   /* sent only while its card is shown, so connected */
-  package func seen(_ doc: String) { send(["op": "seen", "doc": doc]) }
-  package func set(_ doc: String, _ option: String, _ value: String) { send(["op": "set", "doc": doc, "option": option, "value": value]) }
-  package func agents() { send(["op": "agents"]) }
-  package func signIn(_ agent: String) { send(["op": "signin", "agent": agent]) }
-  package func reopen() {
+  func seen(_ doc: String) { send(["op": "seen", "doc": doc]) }
+  func set(_ doc: String, _ option: String, _ value: String) { send(["op": "set", "doc": doc, "option": option, "value": value]) }
+  func agents() { send(["op": "agents"]) }
+  func signIn(_ agent: String) { send(["op": "signin", "agent": agent]) }
+  func reopen() {
     guard fd >= 0 else { return }
     for chat in shown.values { send(["op": "open", "doc": chat.doc, "folder": chat.folder.path, "setup": chat.setup]) }
   }

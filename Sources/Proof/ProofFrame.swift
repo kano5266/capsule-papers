@@ -12,8 +12,21 @@ final class SidebarModel: ObservableObject {
     @Published var reveal: CGFloat = 0
     /// held by a tab of Capsule Papers' (ReaderPanel): no window of its own, and a card's buttons rather than the window's
     var hosted = false
+    /// hosted with no card header over the page: its search the right column's top
+    var headerless = false
+    /// headerless, the window's room above the pages and right of them (ReaderPanel.hostRoom)
+    @Published var roomTop: CGFloat = 0
+    @Published var roomRight: CGFloat = 0
     @Published var fullScreen = false   // the window's buttons then come down with the menu bar, on a pill (FullScreenForm), no room kept for them
     @Published var pane: Pane = .first
+    /// Settings' trial of panes: the lists views of a right area (PaneStack) in place of the column
+    @Published var panes = UserDefaults.standard.bool(forKey: ProofPanes.key)
+    /// a search on: the list Pages shows, if one was chosen during it (else its results)
+    @Published var pagesInSearch: Pane?
+    func pagesPane(_ shows: Int) -> Pane { searching ? pagesInSearch ?? .results : Pane(rawValue: shows) ?? .pages }
+    @Published var paneWidth: CGFloat = UserDefaults.standard.object(forKey: "paneWidth") as? CGFloat ?? Frame.paneStandard {
+        didSet { UserDefaults.standard.set(Double(paneWidth), forKey: "paneWidth") }
+    }
     @Published var buttons = Buttons()
     /// the page's search, open while a search is on (PageSearch)
     let searchFold: SearchFold = MainActor.assumeIsolated { let f = SearchFold(); f.motion = SidebarModel.glassMotion; return f }
@@ -82,7 +95,9 @@ struct ProofFrame: View {
     @ObservedObject var model: SidebarModel
     let page: NSView
     let lists: NSView
+    let contents: Contents
     let room: (CGFloat, CGFloat) -> Void   // the column's room at each step of its slide, for the pages' inset, and its room when out
+    let paneRoom: (CGFloat, CGFloat) -> Void   // with panes, the right area's, the same way
 
     var body: some View {
         ZStack {
@@ -92,6 +107,9 @@ struct ProofFrame: View {
                never the white or black of a page, which a page lying by it would vanish into: drawn by the diff itself
                round the washes (DiffView.ground) */
             PageSheets(model: model, page: page)   // the whole window
+            if model.panes {
+                ProofPanes(model: model, contents: contents, room: paneRoom)
+            } else {
             ZStack(alignment: .topLeading) {
                 /* the column's room (its inset, itself and the gap after it), measured as it moves */
                 HStack(spacing: 0) {
@@ -106,6 +124,7 @@ struct ProofFrame: View {
                     .allowsHitTesting(model.reveal > 0.5)
             }
             .coordinateSpace(.named("proofFrame"))
+            }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.windowWidth = $0 }
         .dropLayer()
@@ -123,7 +142,9 @@ struct PageSheets: View {
     private var top: CGFloat { model.hosted ? 0 : Frame.inset }
     /* the window's buttons' room as the pages reach them; none with the column out (the title the row's 8 after its
        card) and none in full screen (the buttons come down with the menu bar, on a pill, FullScreenForm) */
-    private var room: CGFloat { model.fullScreen ? 0 : 1 - model.reveal }
+    private var room: CGFloat { model.fullScreen ? 0 : 1 - reveal }
+    /* with panes the column is never out: the right area's reveal moves nothing on the left */
+    private var reveal: CGFloat { model.panes ? 0 : model.reveal }
     /// the header's last button and the right column under it: 3 beyond the page's scroll bar widened under the pointer
     /// (its knob measured 3 to 14 in), as the knob is 3 from the edge
     static let right: CGFloat = 17
@@ -140,7 +161,7 @@ struct PageSheets: View {
                 /* the band down from the window's top, else the page under it takes a press there */
                 Color.clear.cardHeader(height: top + Frame.header)
                 HeaderRow(spacing: 8, end: 8) {
-                    if model.reveal < 0.5 {
+                    if !model.panes && model.reveal < 0.5 {
                         CardButton(symbol: "sidebar.left", help: "Show Sidebar (⌥⌘1)") { model.toggle() }
                     }
                     /* the window's tabs from a second PDF, in the title's place; else the PDF's name and folder, as
@@ -150,7 +171,11 @@ struct PageSheets: View {
                     } else if let url = model.pdf, !model.diffOn {
                         ProofTitle(url: url, model: model).offset(y: -model.pageUp)
                     }
-                    PageSearch(model: model).headerEnd()
+                    HStack(spacing: 8) {
+                        PageSearch(model: model)
+                        if model.panes { ProofPaneButtons(model: model) }
+                    }
+                    .headerEnd()
                 }
                 /* a toolbar's line, as Finder's: the window's buttons where macOS puts them and these on their line,
                    their middles 26 below the window's top. The last 17 from the window's edge, clear of the page's
@@ -158,14 +183,15 @@ struct PageSheets: View {
                 /* before the row the window's buttons' room as the pages reach them and the row's 8 after it, both
                    nothing with the column out, so the title stands the row's 8 after the column card, as after the
                    sidebar button with the column in */
-                .padding(.leading, edge + (model.column + 2 * Frame.inset - edge) * model.reveal + (Frame.lightsSpacer + Frame.buttonGap) * room).padding(.trailing, right)
+                .padding(.leading, edge + (model.column + 2 * Frame.inset - edge) * reveal + (Frame.lightsSpacer + Frame.buttonGap) * room).padding(.trailing, right)
                 .frame(height: top + Frame.header)
             }
         }
         /* the right column under the header's last button, one width with it, each group 6 apart as Maps' are: the zoom
            group, fixed, then the tools' rail, growing downward, then a sideways page's turn */
         .overlay(alignment: .topTrailing) {
-            VStack(spacing: 6) {
+            VStack(alignment: model.headerless ? .trailing : .center, spacing: 6) {
+                if model.headerless { PageSearch(model: model) }
                 if model.buttons.zoom { ZoomGroup(model: model) }
                 if model.canMark { ToolRail(model: model) } else { BuildTools(model: model) }
                 GlassGroup(spacing: 0) {
@@ -173,7 +199,8 @@ struct PageSheets: View {
                 }
             }
             /* hosted in Papers, beside its Show Panel: the column a group of its own, the page's inset below the header */
-            .padding(.top, model.hosted ? top + Frame.header + Frame.inset : (top + Frame.header + buttonSize.size) / 2 + 6).padding(.trailing, right)
+            .padding(.top, model.headerless ? model.roomTop + Frame.inset : model.hosted || model.panes ? top + Frame.header : (top + Frame.header + buttonSize.size) / 2 + 6)
+            .padding(.trailing, model.headerless || model.panes ? model.roomRight + right : right)
         }
         /* the page's header and its right column at the window's own level, so the Mac's size (ButtonSize.window); the
            column's card keeps the card's, and so does all of it in a tab of Papers', a card there */
@@ -255,7 +282,7 @@ struct ZoomGroup: View {
 struct ColumnCard: View {
     @ObservedObject var model: SidebarModel
     let lists: NSView
-    @State private var lightsLine: CGFloat = 0   // how far the window's buttons' middle lies from the row's (Update.swift)
+    @State private var lightsLine: CGFloat = 0   // how far the window's buttons' middle lies from the row's (Updates.swift)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -350,10 +377,22 @@ struct RoomProbe: NSViewRepresentable {
     func updateNSView(_ p: Probe, context: Context) { p.report = report }
 }
 
+/// An AppKit view in SwiftUI, in a holder of its own: another view handed in its place replaces it there as a cut.
+/// Given a SwiftUI identity of its own instead, each view made SwiftUI build its host anew at every tab switch: 55 ms a
+/// switch against 45 with the holder.
 struct Hosted: NSViewRepresentable {
     let view: NSView
-    func makeNSView(context: Context) -> NSView { view }
-    func updateNSView(_ v: NSView, context: Context) {}
+    func makeNSView(context: Context) -> Holder { let h = Holder(); h.hold(view); return h }
+    func updateNSView(_ h: Holder, context: Context) { h.hold(view) }
+    final class Holder: NSView {
+        func hold(_ v: NSView) {
+            guard subviews.first !== v else { return }
+            subviews.first?.removeFromSuperview()
+            v.frame = bounds
+            v.autoresizingMask = [.width, .height]
+            addSubview(v)
+        }
+    }
 }
 
 /// An ordinary PDF's click opens the system's popover (Name, Tags, Where), as Text's title; a LaTeX build's and a paper
@@ -372,5 +411,113 @@ struct ProofTitle: View {
         }
         .help(model.document != nil ? String(localized: "Rename, tag or move the file") : url.path)
         .tabsTarget(count: 0) { ids, _ in model.takeTabs(ids.compactMap { $0 as? URL }, nil) }
+    }
+}
+
+
+/* ---------- the reader's lists as views of a right area (panes): Proof's window and a tab of Papers' alike ---------- */
+
+enum ReaderPanes {
+    static var pages: PaneItem {
+        PaneItem(id: "pages", symbol: "rectangle.portrait.on.rectangle.portrait",
+                 name: String(localized: "panes.pages", defaultValue: "Pages", comment: "a view of a PDF's thumbnails or its table of contents"))
+    }
+    static var marks: PaneItem { PaneItem(id: "highlights", symbol: "highlighter", name: String(localized: "Highlights", comment: "a PDF's highlights and notes")) }
+    /// Pages' list when no search is on: Thumbnails or Contents
+    static let pagesKey = "panePagesShows"
+}
+
+/// Pages' switch, in its card's header: Thumbnails or Contents, and the results while a search is on
+struct PagesSwitch: View {
+    @ObservedObject var model: SidebarModel
+    @AppStorage(ReaderPanes.pagesKey) private var shows = Pane.pages.rawValue
+    var body: some View {
+        GlassSwitch(chosen: Binding(get: { model.pagesPane(shows) }, set: { if model.searching { model.pagesInSearch = $0 } else { shows = $0.rawValue } }), choices: [
+            (Pane.pages, "rectangle.portrait.on.rectangle.portrait", String(localized: "Thumbnails")),
+            (Pane.contents, "list.bullet.indent", String(localized: "Table of Contents"))]
+            + (model.searching ? [(Pane.results, "magnifyingglass", String(localized: "Search Results"))] : []), symbols: true).fixedSize()
+    }
+}
+
+/// a list of the reader's as a view: Pages' chosen one, or the highlights
+struct ListPane: View {
+    @ObservedObject var model: SidebarModel
+    let contents: Contents
+    let marks: Bool
+    @AppStorage(ReaderPanes.pagesKey) private var shows = Pane.pages.rawValue
+    var body: some View { Hosted(view: contents.apart(marks ? .marks : model.pagesPane(shows))) }
+}
+
+/// Proof's right area with panes: the lists' cards, slid in from the right as the column was from the left, the pages
+/// told the room it takes at each step
+struct ProofPanes: View {
+    static let key = "paneLayout"
+    static let viewsKey = "paneViews", sharesKey = "paneShares", defaults = "pages"
+    @ObservedObject var model: SidebarModel
+    let contents: Contents
+    let room: (CGFloat, CGFloat) -> Void
+    @AppStorage(ProofPanes.viewsKey) private var views = ProofPanes.defaults
+    @AppStorage(ProofPanes.sharesKey) private var shares = ""
+    @State private var choosing = false
+    static var chatItem: PaneItem { PaneItem(id: "chat", symbol: Frame.chatSymbol, name: String(localized: "Chat")) }
+    /// the views offered: the Chat in a private build, while it is on and the PDF takes marks
+    static func store(_ model: SidebarModel) -> PaneStore {
+        let items = [ReaderPanes.pages, ReaderPanes.marks], chatShown = false
+        return PaneStore(columnsKey: viewsKey, sharesKey: sharesKey, defaults: defaults, items: items, hidden: chatShown ? [] : ["chat"])
+    }
+    var body: some View {
+        let store = ProofPanes.store(model)
+        let n = CGFloat(PaneDrag.shared.preview.map { max(1, $0.count) } ?? store.columnCount(views)), gaps = Frame.inset * (n - 1)
+        let most = max(Frame.paneLeast, model.windowWidth - 2 * Frame.inset - 400)
+        let shared = model.windowWidth - 2 * Frame.inset, count = Int(n)
+        let c = max(PaneShare.column(max(model.paneWidth, Frame.paneLeast), n: count, room: shared), Frame.paneLeast)
+        let w = min(c * n + gaps, most), full = w + 2 * Frame.inset
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            /* the area's room, its inset and the gap before it, measured as it moves */
+            Color.clear.frame(width: full * model.reveal)
+                .background(RoomProbe { [model] x in room(model.windowWidth - x, full) })
+        }
+        .overlay(alignment: .topTrailing) {
+            PaneStack(store: store, arrangement: views, shares: shares, togglePanel: { model.toggle() }) { v in
+                switch v.id {
+                case ReaderPanes.pages.id: ListPane(model: model, contents: contents, marks: false)
+                case ReaderPanes.marks.id: ListPane(model: model, contents: contents, marks: true)
+                default:
+                    EmptyView()
+                }
+            } buttons: { v, top in
+                if v.id == ReaderPanes.pages.id { PagesSwitch(model: model) }
+                if top {
+                    PaneViewsButton(open: $choosing) {
+                        PaneMenu(store: store, items: store.items.filter { !store.hidden.contains($0.id) }, lit: Set(store.columns(views).joined()),
+                                 choose: { v in store.choose(v, panel: true) { model.toggle() } }, done: { choosing = false })
+                    }
+                }
+            }
+            .frame(width: w)
+            .animation(Frame.slide, value: n)
+            .overlay(alignment: .leading) {
+                ColumnEdge(side: .leading, width: w, least: Frame.paneLeast * n + gaps, most: most,
+                           standard: max(PaneShare.column(Frame.paneStandard, n: count, room: shared), Frame.paneLeast) * n + gaps,
+                           set: { model.paneWidth = PaneShare.one(for: ($0 - gaps) / n, n: count, room: shared) })
+            }
+            .padding(.top, Frame.inset + Frame.header).padding([.trailing, .bottom], Frame.inset)
+            .offset(x: (1 - model.reveal) * full)
+            .opacity(model.reveal)
+            .allowsHitTesting(model.reveal > 0.5)
+        }
+        .onChange(of: model.searching) { _, on in
+            if on { store.add(ReaderPanes.pages); if model.reveal < 0.5 { model.toggle() } }
+        }
+    }
+}
+
+/// the panel's button and the views button, one capsule at the header's end; the views button grows into their card
+struct ProofPaneButtons: View {
+    @ObservedObject var model: SidebarModel
+    var body: some View {
+        let shown = model.reveal > 0.5
+        CardButton(symbol: "sidebar.right", help: shown ? "Hide Sidebar (⌥⌘1)" : "Show Sidebar (⌥⌘1)") { model.toggle() }
     }
 }

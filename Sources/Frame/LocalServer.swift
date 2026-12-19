@@ -9,7 +9,7 @@ package final class LocalServer: @unchecked Sendable {   /* its state is touched
   }
   package typealias Reply = (_ code: Int, _ type: String?, _ body: Data) -> Void
 
-  package let port: UInt16
+  let port: UInt16
   private let queue: DispatchQueue
   private let headers: (Request) -> String   /* sent with each answer: a button's page its leave to read the answer */
   package var onState: (State) -> Void = { _ in }

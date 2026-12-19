@@ -2,21 +2,22 @@
    no app's install changing another's), its socket, records and log in the app's own folder (AgentsSocket.folder). The
    app connects while it shows a Chat, a line of JSON each way: hello {app} → hello open {doc, folder, setup} setup:
    agent, defaults ({agent: {option: value}}), tools, mode, denied, standing, readable, servers, and conversation (the
-   id the app keeps, used when the service has none) ask {doc, words, told?, chips?, images?} told: what the words are
-   about, put before them as "[told]"; chips: as the app showed them ([{text, number?, picked?, picture?}]); images:
-   pictures' files going with it new {doc, conversation?} the old one kept among the document's earlier ones choose
-   {doc, conversation} an earlier conversation made its conversation again close {doc} seen {doc} the last reply seen:
-   its unread mark taken off answer {doc, id, allow, input?} input: the tool's input as changed, a question's answers
-   set {doc, option, value} option "agent", or a model or mode of its agent's agents → agents {list} signin {agent} →
-   signedIn {agent, ok, why?} and is sent, for each document it shows: history {doc, lines, conversation}, line {doc,
-   line}, piece {doc, text} (never recorded), state {doc, working}, failed {doc, why} (the agent could not start),
-   options {doc, agent, list} ([{id, name, category, current, values: [{value, name, description?}]}]), past {doc, list}
-   (newest first), permission {doc, id, tool, input, description, seconds}, answered {doc, id}. A card opening with
-   servers the agent was started without ends it between turns, as Claude Code never retries a server down at its start.
-   The unread mark is posted a moment later, so a reply seen as it ends never shows as unseen. The conversations are not
-   kept in a paper's folder: that syncs through iCloud, and a conversation stays on this Mac. capsule-agents list the
-   agents running, from the running copy capsule-agents stop <doc> one agent ended capsule-agents mcp-bridge <url> an
-   app's tools (its MCP server over HTTP) on standard input and output */
+   id the app keeps, used when the service has none) ask {doc, words, looking?, told?, chips?, images?} looking: what
+   the person is looking at as they ask, the app's window; told: what the words are about; both put before them as
+   "[looking\ntold]"; chips: as the app showed them ([{text, number?, picked?, picture?}]); images: pictures' files
+   going with it new {doc, conversation?} the old one kept among the document's earlier ones choose {doc, conversation}
+   an earlier conversation made its conversation again close {doc} seen {doc} the last reply seen: its unread mark taken
+   off answer {doc, id, allow, input?} input: the tool's input as changed, a question's answers set {doc, option, value}
+   option "agent", or a model or mode of its agent's agents → agents {list} signin {agent} → signedIn {agent, ok, why?}
+   and is sent, for each document it shows: history {doc, lines, conversation}, line {doc, line}, piece {doc, text}
+   (never recorded), state {doc, working}, failed {doc, why} (the agent could not start), options {doc, agent, list}
+   ([{id, name, category, current, values: [{value, name, description?}]}]), past {doc, list} (newest first), permission
+   {doc, id, tool, input, description, seconds}, answered {doc, id}. A card opening with servers the agent was started
+   without ends it between turns, as Claude Code never retries a server down at its start. The unread mark is posted a
+   moment later, so a reply seen as it ends never shows as unseen. The conversations are not kept in a paper's folder:
+   that syncs through iCloud, and a conversation stays on this Mac. capsule-agents list the agents running, from the
+   running copy capsule-agents stop <doc> one agent ended capsule-agents mcp-bridge <url> an app's tools (its MCP server
+   over HTTP) on standard input and output */
 import Foundation
 
 let capsule = AgentsSocket.folder, socketPath = AgentsSocket.path
@@ -82,10 +83,11 @@ func unread(_ doc: String, _ on: Bool) {
 
 /* Capsule's own record of a conversation, whichever agent answers: conversations/<id>.jsonl beside the socket, one JSON
    object a line, each with its type and when (at): session {agent, session} an agent's own session of the conversation,
-   from here on question {words, agent, told?, chips?, pictures?} pictures: the files given said {text} whole step {id,
-   tool, kind, input} kind: ACP's (read, edit, search, execute, fetch, other) done {id, failed, lines?} lines: an edit's
-   lines in the file after it, first to last end {reason, why?, seconds?} reason: done, stopped, denied, failed or limit
-   What tools gave back is never kept (a PDF's pages as pictures: a record of 14 MB held the service at 5 GB). */
+   from here on question {words, agent, looking?, told?, chips?, pictures?} pictures: the files given said {text} whole
+   step {id, tool, kind, input} kind: ACP's (read, edit, search, execute, fetch, other) done {id, failed, lines?} lines:
+   an edit's lines in the file after it, first to last end {reason, why?, seconds?} reason: done, stopped, denied,
+   failed or limit What tools gave back is never kept (a PDF's pages as pictures: a record of 14 MB held the service at
+   5 GB). */
 
 /* Claude Code's own record (~/.claude/projects) is never read: its format is private */
 let conversations = capsule.appendingPathComponent("conversations")
@@ -148,6 +150,10 @@ func session(_ conversation: String, of agent: String) -> String? {
 func agentName(_ id: String) -> String {
   id == "claude" ? "Claude Code" : id == "codex" ? "Codex" : acpAgents.first { $0.id == id }?.name ?? id
 }
+/* a question's looking and told, as the agent reads them before its words */
+func leading(_ line: [String: Any]) -> String {
+  ["looking", "told"].compactMap { line[$0] as? String }.filter { !$0.isEmpty }.joined(separator: "\n")
+}
 /* since: the turns after the agent's own last one; all: every turn, for a session of its begun anew */
 struct Missed {
   var since = "", all = ""
@@ -160,8 +166,8 @@ func missed(_ conversation: String, by agent: String) -> Missed {
   for l in lines(own(conversation)) {
     switch l["type"] as? String {
     case "question":
-      let words = l["words"] as? String ?? "", told = l["told"] as? String ?? ""
-      turns.append(Turn(agent: l["agent"] as? String ?? "", question: told.isEmpty ? words : "[\(told)] " + words))
+      let words = l["words"] as? String ?? "", lead = leading(l)
+      turns.append(Turn(agent: l["agent"] as? String ?? "", question: lead.isEmpty ? words : "[\(lead)] " + words))
     case "said":
       if let t = l["text"] as? String, !turns.isEmpty { turns[turns.count - 1].said.append(t) }
     case "step":
@@ -190,9 +196,9 @@ func missed(_ conversation: String, by agent: String) -> Missed {
 
 // ---------- the agents' programs ----------
 
-/* CAPSULE_AGENTS_<ID>: a check's stand-in; empty, none */
-func program(_ id: String, _ name: String, also: [String] = []) -> String? {
-  if let p = ProcessInfo.processInfo.environment["CAPSULE_AGENTS_" + id.uppercased()] { return p.isEmpty ? nil : p }
+/* the terminal's install; CAPSULE_AGENTS_APPS_ONLY, for a trial, passes over it */
+func program(_ name: String, also: [String] = []) -> String? {
+  guard ProcessInfo.processInfo.environment["CAPSULE_AGENTS_APPS_ONLY"] == nil else { return nil }
   for p in also where FileManager.default.isExecutableFile(atPath: p) { return p }
   for dir in (agentEnvironment["PATH"] ?? "").split(separator: ":") {
     let p = "\(dir)/\(name)"
@@ -455,15 +461,16 @@ final class Service {
       }
       a.working = true; a.asked = Date()
       let unseen = records[doc].map { missed($0.conversation, by: a.chosen) } ?? Missed()   /* before the question is written */
-      let told = m["told"] as? String ?? "", chips = m["chips"] as? [[String: Any]] ?? []
+      let chips = m["chips"] as? [[String: Any]] ?? []
       var line: [String: Any] = ["type": "question", "words": words, "agent": a.chosen]
-      if !told.isEmpty { line["told"] = told }
+      for k in ["looking", "told"] { if let v = m[k] as? String, !v.isEmpty { line[k] = v } }
       if !chips.isEmpty { line["chips"] = chips }
       let images = (m["images"] as? [String] ?? []).filter { FileManager.default.fileExists(atPath: $0) }
       if !images.isEmpty { line["pictures"] = images }
       write(doc, line)
       tell(doc, ["op": "state", "doc": doc, "working": true])
-      a.ask(told.isEmpty ? words : "[\(told)]\n" + words, missed: unseen, images: images)   /* what the agent reads; the cards show the words and chips */
+      let lead = leading(line)
+      a.ask(lead.isEmpty ? words : "[\(lead)]\n" + words, missed: unseen, images: images)   /* what the agent reads; the cards show the words and chips */
     case "new":
       guard let a = agents[doc], !a.working else { return }
       unread(doc, false)

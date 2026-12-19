@@ -5,10 +5,10 @@ import AppKit
 import SwiftUI
 
 package struct ShimmerText: View {
-  package let text: String
-  package var lines = 1
-  package var truncation: Text.TruncationMode = .tail
-  package var digits = false
+  let text: String
+  var lines = 1
+  var truncation: Text.TruncationMode = .tail
+  var digits = false
   @Environment(\.font) private var font
   @Environment(\.colorScheme) private var scheme
   @Environment(\.displayScale) private var scale
@@ -45,22 +45,22 @@ package struct ShimmerText: View {
   }
 }
 
-package struct ShimmerBand: NSViewRepresentable {
-  package let key: String
-  package let make: () -> CGImage?
-  package func makeNSView(context: Context) -> ShimmerView { ShimmerView() }
-  package func updateNSView(_ v: ShimmerView, context: Context) { v.show(key: key, make: make) }
+struct ShimmerBand: NSViewRepresentable {
+  let key: String
+  let make: () -> CGImage?
+  func makeNSView(context: Context) -> ShimmerView { ShimmerView() }
+  func updateNSView(_ v: ShimmerView, context: Context) { v.show(key: key, make: make) }
 }
 
-package final class ShimmerView: NSView {
-  package static let every = 2.2
-  package static let rate = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
+final class ShimmerView: NSView {
+  static let every = 2.2
+  static let rate = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
   private let words = CALayer(), band = CAGradientLayer()
   private var key: String?
   private var laid: (size: CGSize, moving: Bool)?
   private var watching: [NSObjectProtocol] = []
 
-  package init() {
+  init() {
     super.init(frame: .zero)
     wantsLayer = true
     words.contentsGravity = .resize
@@ -70,16 +70,16 @@ package final class ShimmerView: NSView {
     words.mask = band
     layer?.addSublayer(words)
   }
-  package required init?(coder: NSCoder) { fatalError() }
-  package override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  required init?(coder: NSCoder) { fatalError() }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-  package func show(key: String, make: () -> CGImage?) {
+  func show(key: String, make: () -> CGImage?) {
     if key != self.key { self.key = key; words.contents = make() }
     refresh()
   }
-  package override func layout() { super.layout(); refresh() }
-  package override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); refresh() }
-  package override func viewDidMoveToWindow() {
+  override func layout() { super.layout(); refresh() }
+  override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); refresh() }
+  override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     watching.forEach(NotificationCenter.default.removeObserver)
     watching = []

@@ -4,7 +4,8 @@
 # lib<module>.a and <module>.swiftmodule, for the Mac apps' swiftc builds and the checks. Each package's build.sh calls it
 # with its module, its C targets (Sources/<C target>, its headers in include/) and the packages it sits on, which are
 # built first into the same folder by their own build.sh.
-# Built again only when a file of the package, this script or a library it sits on is newer than its library; always
+# Built again only when a file or folder of the package (a folder is newer once a file in it is added, removed or
+# renamed), this script or a library it sits on is newer than its library; always
 # optimised. CORE_STRINGS=<folder> also writes the words to translate there, as swiftc's .stringsdata; a package it sits
 # on writes its own beside it, in a folder named for that package's module.
 # Any path may hold a space: the sources are named from inside the package, and every list is built with set --.
@@ -29,7 +30,7 @@ while [ $# -gt 0 ]; do
 done
 cd "$PKG"
 if [ -z "$STALE" ] && { [ -z "$CORE_STRINGS" ] || [ -d "$CORE_STRINGS" ]; } &&
-   [ -z "$(find Sources build.sh "$SELF" -newer "$LIB" -type f | head -1)" ]; then exit 0; fi
+   [ -z "$(find Sources build.sh "$SELF" -newer "$LIB" | head -1)" ]; then exit 0; fi
 command -v swiftc >/dev/null || { echo "swiftc is missing: xcode-select --install" >&2; exit 1; }
 # made apart and moved in, so a build reading the folder meanwhile never finds half a library
 T=$(mktemp -d "$OUT/.making.XXXXXX"); trap 'rm -rf "$T"' EXIT

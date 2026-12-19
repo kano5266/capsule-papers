@@ -17,18 +17,24 @@ public struct NoticeBoard: Equatable, Sendable {
     public init(_ text: String, ok: Bool) { self.text = text; self.ok = ok }
   }
   public struct Failure: Equatable, Sendable {
-    public enum Kind: Equatable, Sendable { case notFound, notSaved, nothingOnPage }
+    /// `said`: a statement of the library's work that went wrong, its words given.
+    public enum Kind: Equatable, Sendable { case notFound, notSaved, nothingOnPage, noPDF, said(String) }
     public var kind: Kind
     public var missed: Int
     /// How many the work was given, while the failure is one work's alone.
     public var of: Int?
     /// Failures of more than one kind added together.
     public var mixed = false
+    /// Every failure added was one of adding's.
+    public var adding: Bool
+    /// Its fix is in Settings.
+    public var settings: Bool
     public var lines: [Line]
     /// What was given and not found, to be corrected and given again.
     public var retry: [String]
-    public init(_ kind: Kind, missed: Int = 1, of: Int? = 1, lines: [Line] = [], retry: [String] = []) {
-      self.kind = kind; self.missed = missed; self.of = of; self.lines = lines; self.retry = retry
+    public init(_ kind: Kind, missed: Int = 1, of: Int? = 1, lines: [Line] = [], retry: [String] = [], settings: Bool = false) {
+      self.kind = kind; self.missed = missed; self.of = of; self.lines = lines; self.retry = retry; self.settings = settings
+      adding = [.notFound, .notSaved, .nothingOnPage].contains(kind)
     }
     /// A work's lines as a failure when any failed, every line kept; nil when none did.
     public static func from(_ lines: [Line], retry: [String]) -> Failure? {
@@ -37,6 +43,8 @@ public struct NoticeBoard: Equatable, Sendable {
     }
     mutating func add(_ f: Failure) {
       mixed = mixed || f.mixed || f.kind != kind
+      adding = adding && f.adding
+      settings = settings || f.settings
       missed += f.missed; of = nil
       lines += f.lines; retry += f.retry.filter { !retry.contains($0) }
     }

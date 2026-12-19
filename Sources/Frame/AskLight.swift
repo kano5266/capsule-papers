@@ -5,9 +5,9 @@ import SwiftUI
 
 /* a glow comes and goes as light does, as Apple's, not cut */
 package struct GlowEntrance: ViewModifier {
-  package let active: Bool
-  package var grow: CGFloat = 0
-  package var kind = 0
+  let active: Bool
+  var grow: CGFloat = 0
+  var kind = 0
   @Environment(\.accessibilityReduceMotion) private var reduce
   package struct Look { package var opacity = 0.0; package var blur: CGFloat = 0; package var bright = 0.0; package var scale: CGFloat = 1 }
   package func body(content: Content) -> some View {
@@ -36,29 +36,29 @@ package enum Glow: Int { case none, keys, picked, waiting, working }
    to the eye): the app 0.1 % and WindowServer 2 % over no glow, where a TimelineView drawing it every frame at 120 Hz
    cost each app 35-55 % of a core idle and WindowServer 37 % more */
 package struct AskLight: View {
-  package let glow: Glow
-  package var radius: CGFloat?   /* nil: a capsule */
+  let glow: Glow
+  var radius: CGFloat?   /* nil: a capsule */
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var reduce
   @State private var last = Glow.none   /* so a glow going out fades in its own colour */
-  package static let violet = Color(nsColor: NSColor(name: nil) { a in
+  static let violet = Color(nsColor: NSColor(name: nil) { a in
     let h = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0xc79bff : 0xb06cff
     return NSColor(srgbRed: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1)
   })
   /* the system's orange */
-  package static let waiting = Color(nsColor: NSColor(name: nil) { a in
+  static let waiting = Color(nsColor: NSColor(name: nil) { a in
     a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 1, green: 0.624, blue: 0.039, alpha: 1) : NSColor(srgbRed: 1, green: 0.584, blue: 0, alpha: 1)
   })
-  package static func hex(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
+  static func hex(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
   /* beginning and ending on the colour, for a band without a seam */
-  package static func tones(_ c: Color, _ toward: Color) -> [Color] { [c, c.mix(with: .white, by: 0.35), c, c.mix(with: toward, by: 0.2), c] }
+  static func tones(_ c: Color, _ toward: Color) -> [Color] { [c, c.mix(with: .white, by: 0.35), c, c.mix(with: toward, by: 0.2), c] }
   package var body: some View {
     AskRing(look: .init(glow: glow == .none ? last : glow, on: glow != .none, radius: radius, scheme: scheme, still: reduce))
       .modifier(GlowEntrance(active: glow != .none, grow: 0.35, kind: glow.rawValue))
       .onChange(of: glow, initial: true) { _, g in if g != .none { last = g } }
       .allowsHitTesting(false)
   }
-  package static func colours(_ g: Glow, _ scheme: ColorScheme) -> [CGColor] {
+  static func colours(_ g: Glow, _ scheme: ColorScheme) -> [CGColor] {
     var env = EnvironmentValues()
     env.colorScheme = scheme
     let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!, p3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
@@ -85,16 +85,16 @@ package struct AskLight: View {
 }
 
 package struct AskRing: NSViewRepresentable {
-  package let look: AskRingView.Look
+  let look: AskRingView.Look
   package func makeNSView(context: Context) -> AskRingView { AskRingView() }
   package func updateNSView(_ v: AskRingView, context: Context) { v.show(look) }
 }
 
 package final class AskRingView: NSView {
   package struct Look: Equatable { package var glow: Glow; package var on: Bool; package var radius: CGFloat?; package var scheme: ColorScheme; package var still: Bool }
-  package static let margin: CGFloat = 14   /* the soft band's reach outside the field */
-  package static let drift = 6.0, turn = 4.0
-  package static let rate = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
+  static let margin: CGFloat = 14   /* the soft band's reach outside the field */
+  static let drift = 6.0, turn = 4.0
+  static let rate = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
   private let holder = CALayer(), shape = CALayer(), paint = CAGradientLayer()
   private var look: Look?
   private var drawn: (size: CGSize, scale: CGFloat, radius: CGFloat?)?
@@ -104,7 +104,7 @@ package final class AskRingView: NSView {
   private var watching: [NSObjectProtocol] = []
 
   package override var isFlipped: Bool { true }
-  package init() {
+  init() {
     super.init(frame: .zero)
     wantsLayer = true
     layer?.masksToBounds = false
@@ -112,10 +112,10 @@ package final class AskRingView: NSView {
     holder.addSublayer(paint)
     layer?.addSublayer(holder)
   }
-  package required init?(coder: NSCoder) { fatalError() }
+  required init?(coder: NSCoder) { fatalError() }
   package override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-  package func show(_ l: Look) { look = l; refresh() }
+  func show(_ l: Look) { look = l; refresh() }
   package override func layout() { super.layout(); refresh() }
   package override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); refresh() }
   package override func viewDidMoveToWindow() {

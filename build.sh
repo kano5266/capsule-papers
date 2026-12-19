@@ -13,7 +13,11 @@
 #                         unless PAPERS_SIGN names one; the notary profile is "proof" unless PAPERS_NOTARY_PROFILE names
 #                         another: one profile serves every app of the account, stored once with
 #                         `xcrun notarytool store-credentials proof`. PAPERS_SKIP_NOTARY=1
-#                         makes the image without notarizing (a try of it; Gatekeeper refuses that image elsewhere)
+#                         makes the image without notarizing (a try of it; Gatekeeper refuses that image elsewhere).
+#                         Beside the image .build/appcast.xml, the feed Capsule Papers' updates read from the latest
+#                         release, signed with the Sparkle key in this Mac's login keychain (made once with
+#                         .build/sparkle/bin/generate_keys; Sources/Sparkle/public-key is its public half), the release's
+#                         notes taken from the file RELEASE_NOTES names
 # The languages need xcstringstool and the icon actool (both the full Xcode's); without them Capsule Papers is built in
 # English alone and with the system's plain icon, and a release refuses to be built.
 #   Sources/Papers     the app: the library's window, the Safari button's inbox, the browser retrieval uses
@@ -23,12 +27,15 @@
 #                      SyncTeX parser in C)
 #   Sources/Frame, Sources/Editor, Sources/Vim   the window's frame, the note's text view and its vim
 #   Sources/CommonRules  the rules the core and the frame share (tags, a failed write's words), a Swift package
+#   Sources/CommonPDF  a PDF handed to PDFKit so that it reads the words apart, a Swift package under the cores and the chat
 #   Sources/Agents     capsule-agents, the chat's service, run by the app as its child
 #   Sources/Command    papers, the library from the terminal, in the app as Contents/MacOS/papers-cli (the file system
 #                      takes papers for the app's Papers); Homebrew links it as papers, and Settings can
 #                      link it in /usr/local/bin
 #   Sources/Extension  the Safari button
 #   Sources/SwaTex     a note's math (SwaTex, MIT, its README), built as two static libraries
+#   Sources/Sparkle    the updater, Sparkle (github.com/sparkle-project/Sparkle, MIT): its framework downloaded at the
+#                      build by sparkle.sh from the release it names, checked against its published SHA-256
 #   Resources          the icon, the strings, what the app reads at run time (vim's engine, a note's live rules and Prism
 #                      in live/, the sites' rules, SwaTex's KaTeX fonts) and the app's entitlements
 set -e
@@ -46,13 +53,15 @@ swiftc -O -parse-as-library -swift-version 6 -target $TARGET -module-name SwaTex
 swiftc -O -parse-as-library -swift-version 6 -target $TARGET -module-name SwaTexRender -I "$O" -emit-module -emit-module-path "$O/SwaTexRender.swiftmodule" \
   -emit-library -static -o "$O/libSwaTexRender.a" $(find Sources/SwaTex/SwaTexRender -name '*.swift') Sources/SwaTex/SwaTexBundle.swift
 sh Sources/ProofCore/build.sh "$O" $TARGET
+sh Sources/Sparkle/sparkle.sh fetch .build/sparkle
 sh Sources/PapersCore/build.sh "$O" $TARGET
 echo "building Capsule Papers"
 swiftc -O -parse-as-library -package-name Papers -target $TARGET -I "$O" -L "$O" -lSwaTex -lSwaTexRender -lz \
-  -I Sources/ProofCore/Sources/SyncTeXParser/include -lProofCore -lPapersCore -lCommonRules \
+  -I Sources/ProofCore/Sources/SyncTeXParser/include -lProofCore -lPapersCore -lCommonRules -lCommonPDF \
+  -F .build/sparkle -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   -o "$APP/Contents/MacOS/Papers" $(find Sources/Papers Sources/Proof Sources/Frame Sources/Editor Sources/Vim -name '*.swift')
 swiftc -O -package-name Papers -target $TARGET -o "$APP/Contents/MacOS/capsule-agents" Sources/Agents/*.swift Sources/Frame/AgentsSocket.swift
-swiftc -O -parse-as-library -target $TARGET -I "$O" -L "$O" -lPapersCore -lCommonRules -o "$APP/Contents/MacOS/papers-cli" \
+swiftc -O -parse-as-library -target $TARGET -I "$O" -L "$O" -lPapersCore -lCommonRules -lCommonPDF -o "$APP/Contents/MacOS/papers-cli" \
   Sources/Papers/LibraryPlaces.swift Sources/Papers/PaperMarks.swift Sources/Command/*.swift
 R="$APP/Contents/Resources"
 cp Resources/sites.json Resources/vim.js Resources/adapter.js Resources/vim.LICENSE "$R/"
@@ -87,7 +96,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
-  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHighResolutionCapable</key><true/>$(sh Sources/Sparkle/sparkle.sh plist kano5266/capsule-papers)
+  <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>$ID</string><key>CFBundleURLSchemes</key><array><string>capsule-papers</string></array></dict></array>
 </dict></plist>
 PLIST
 
@@ -127,6 +137,8 @@ if [ "$1" = release ]; then
   extension
   # inside out, each with the hardened runtime and a secure timestamp: the extension in its sandbox, the chat's
   # service and the command, then the app with JavaScriptCore's JIT
+  [ -s Sources/Sparkle/public-key ] || { echo "a release needs Sparkle's public key in Sources/Sparkle/public-key (.build/sparkle/bin/generate_keys -p)" >&2; exit 1; }
+  sh Sources/Sparkle/sparkle.sh embed .build/sparkle "$APP" "$SIGN"
   codesign --force --options runtime --timestamp --sign "$SIGN" --entitlements Sources/Extension/extension.entitlements "$EXT"
   codesign --force --options runtime --timestamp --sign "$SIGN" "$APP/Contents/MacOS/capsule-agents"
   codesign --force --options runtime --timestamp --sign "$SIGN" "$APP/Contents/MacOS/papers-cli"
@@ -158,15 +170,19 @@ if [ "$1" = release ]; then
   diskutil eject "$MNT" >/dev/null; rmdir "$MNT"
   diskutil image create from --format ULFO "$RW" "$DMG" >/dev/null 2>&1; rm -f "$RW"
   codesign --force --timestamp --sign "$SIGN" "$DMG"
-  [ "$PAPERS_SKIP_NOTARY" = 1 ] && { echo "signed $APP and $DMG with $SIGN: not notarized, not for release"; exit 0; }
+  # the feed signed over the image as it is published, so after its ticket is stapled
+  feed() { sh Sources/Sparkle/sparkle.sh appcast .build/sparkle "$APP" "$DMG" kano5266/capsule-papers ${RELEASE_NOTES:+"$RELEASE_NOTES"}; }
+  [ "$PAPERS_SKIP_NOTARY" = 1 ] && { feed; echo "signed $APP and $DMG with $SIGN: not notarized, not for release"; exit 0; }
   notarize "$DMG"
   xcrun stapler staple "$DMG"; xcrun stapler validate "$DMG"
   spctl --assess --type open --context context:primary-signature --verbose "$DMG"
+  feed
   echo "built and notarized $DMG, Capsule Papers $VERSION ($BUILD)"
   echo "sha256 $(shasum -a 256 "$DMG" | awk '{print $1}')"
   exit 0
 fi
 DEV=${PAPERS_DEV_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development/ {print $2; exit}')}
+sh Sources/Sparkle/sparkle.sh embed .build/sparkle "$APP" "${DEV:--}"
 if [ -n "$DEV" ]; then
   extension
   codesign --force --sign "$DEV" --entitlements Sources/Extension/extension.entitlements "$EXT"

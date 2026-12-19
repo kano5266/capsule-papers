@@ -1,21 +1,124 @@
-/* the agents capsule-agents knows, the person's own as the login shell finds them; each one's own sign-in started in
-   the browser, never in a terminal where the agent offers another way */
+/* the agents capsule-agents knows, the person's own as the login shell finds them or a desktop app carries them; each
+   one's own sign-in started in the browser, never in a terminal where the agent offers another way */
 import Foundation
+import CoreServices
 
 let agentIDs = ["claude", "codex"] + acpAgents.map(\.id)
+/* each agent's maker's page on installing it, for an agent not installed */
+let agentInstallPages = [
+  "claude": "https://code.claude.com/docs/en/quickstart", "codex": "https://developers.openai.com/codex/cli",
+  "gemini": "https://geminicli.com/docs/get-started/installation/", "antigravity": "https://antigravity.google/docs/cli/install",
+  "opencode": "https://opencode.ai/docs/", "qwen": "https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/",
+]
 
-/* whether the app lets its agent change files, from the tools it gives Claude Code ("default" is all of them) */
-func mayWrite(_ setup: [String: Any]) -> Bool {
-  let tools = (setup["tools"] as? String ?? "Read,Grep,Glob").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-  return tools.contains { ["default", "Edit", "Write", "MultiEdit", "Bash"].contains($0) }
+/* what the app lets its agent do, from the tools it gives Claude Code ("default" is all of them) */
+private func tools(_ setup: [String: Any]) -> [String] {
+  (setup["tools"] as? String ?? "Read,Grep,Glob").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
 }
-func agentProgram(_ id: String) -> String? {
-  let home = FileManager.default.homeDirectoryForCurrentUser.path
-  switch id {
-  case "claude": return program(id, "claude", also: [home + "/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude", home + "/.claude/local/claude"])
-  case "codex": return program(id, "codex")
-  default: return acpAgents.first { $0.id == id }.flatMap { program($0.id, $0.program) }
+func mayWrite(_ setup: [String: Any]) -> Bool { tools(setup).contains { ["default", "Edit", "Write", "MultiEdit", "Bash"].contains($0) } }
+func mayShell(_ setup: [String: Any]) -> Bool { tools(setup).contains { ["default", "Bash"].contains($0) } }
+
+/* links resolved, as the kernel sees the path: Foundation's resolvingSymlinksInPath drops /private from /private/var */
+func real(_ path: String) -> String {
+  guard let r = realpath(path, nil) else { return path }
+  defer { free(r) }
+  return String(cString: r)
+}
+
+/* a path pattern of Claude Code's permission rules, Read(...) and Edit(...): "//" an absolute path, "**" any folders, a
+   pattern with no "/" any file so named, else relative to the folder */
+struct Rule {
+  let tool: String
+  let pattern: String
+  init?(_ rule: String) {
+    guard let open = rule.firstIndex(of: "("), rule.hasSuffix(")") else { return nil }
+    tool = String(rule[..<open])
+    pattern = String(rule[rule.index(after: open)..<rule.index(before: rule.endIndex)])
   }
+  /* the pattern as a path under folder, "**" kept */
+  func path(in folder: String) -> String {
+    if pattern.hasPrefix("//") { return String(pattern.dropFirst()) }
+    return pattern.contains("/") ? folder + "/" + pattern : folder + "/**/" + pattern
+  }
+  func matches(_ path: String, in folder: String) -> Bool {
+    let full = self.path(in: folder)
+    guard let deep = full.range(of: "/**/") else { return fnmatch(full, path, FNM_PATHNAME) == 0 }
+    let base = String(full[..<deep.lowerBound]), name = String(full[deep.upperBound...])
+    return path.hasPrefix(base + "/") && fnmatch(name, (path as NSString).lastPathComponent, 0) == 0
+  }
+}
+func agentProgram(_ id: String) -> String? { agentFound(id)?.path }
+/* the terminal's install first, then a desktop app's copy; app: that app's name. CAPSULE_AGENTS_<ID>: a check's
+   stand-in, empty for none */
+func agentFound(_ id: String) -> (path: String, app: String?)? {
+  let env = ProcessInfo.processInfo.environment
+  if let p = env["CAPSULE_AGENTS_" + id.uppercased()] { return p.isEmpty ? nil : (p, nil) }
+  let home = FileManager.default.homeDirectoryForCurrentUser.path
+  let terminal: String?
+  switch id {
+  case "claude": terminal = program("claude", also: [home + "/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude", home + "/.claude/local/claude"])
+  case "codex": terminal = program("codex")
+  default: terminal = acpAgents.first { $0.id == id }.flatMap { program($0.program) }
+  }
+  if let terminal { return (terminal, nil) }
+  switch id {
+  case "claude": return claudeAppCopy().map { ($0, "Claude") }
+  case "codex": return appCopy("com.openai.codex", codexEntry)
+  case "antigravity": return appCopy("com.google.GeminiMacOS") { app in app.appendingPathComponent("Contents/Helpers/agy").path }
+  default: return nil
+  }
+}
+
+// ---------- the copies the desktop apps carry, each private to its app and changed by its updates ----------
+
+/* CAPSULE_AGENTS_APPS, for a check: a folder standing in for the Mac, its Library and its Applications */
+private let appsRoot = ProcessInfo.processInfo.environment["CAPSULE_AGENTS_APPS"].map { URL(fileURLWithPath: $0) }
+
+/* Claude.app downloads Claude Code into claude-code/<version>/<id>/, marking one whole with.verified beside it; a
+   download under way is a.partial file in the version's folder */
+private func claudeAppCopy() -> String? {
+  let fm = FileManager.default
+  let root = (appsRoot ?? fm.homeDirectoryForCurrentUser).appendingPathComponent("Library/Application Support/Claude/claude-code")
+  let versions = (try? fm.contentsOfDirectory(atPath: root.path)) ?? []
+  for v in versions.sorted(by: { $0.compare($1, options: .numeric) == .orderedDescending }) {
+    let folder = root.appendingPathComponent(v)
+    for id in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {
+      let copy = folder.appendingPathComponent(id), path = copy.appendingPathComponent("claude.app/Contents/MacOS/claude").path
+      if fm.fileExists(atPath: copy.appendingPathComponent(".verified").path), fm.isExecutableFile(atPath: path) { return path }
+    }
+  }
+  return nil
+}
+/* the ChatGPT app, once the Codex app and still its bundle id, carries Codex in codex-cli/, its program the entrypoint
+   its codex-package.json names */
+private func codexEntry(_ app: URL) -> String? {
+  let cli = app.appendingPathComponent("Contents/Resources/codex-cli")
+  guard let d = FileManager.default.contents(atPath: cli.appendingPathComponent("codex-package.json").path),
+        let manifest = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+        let entry = manifest["entrypoint"] as? String else { return nil }
+  return cli.appendingPathComponent(entry).standardizedFileURL.path
+}
+/* the first app with this bundle id whose program is there, with the app's name; the Gemini app runs its agy from
+   Contents/Helpers, as its own log says ("Found bundled agy helper") */
+private func appCopy(_ bundleID: String, _ program: (URL) -> String?) -> (path: String, app: String?)? {
+  let apps: [URL]
+  if let appsRoot {
+    let folder = appsRoot.appendingPathComponent("Applications")
+    apps = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+      .filter { info($0)?["CFBundleIdentifier"] as? String == bundleID }
+  } else {
+    let found = LSCopyApplicationURLsForBundleIdentifier(bundleID as CFString, nil)?.takeRetainedValue() as? [URL] ?? []
+    apps = found.filter { $0.path.hasPrefix("/Applications/") } + found.filter { !$0.path.hasPrefix("/Applications/") }
+  }
+  for app in apps {
+    guard let path = program(app), FileManager.default.isExecutableFile(atPath: path) else { continue }
+    let i = info(app)
+    return (path, i?["CFBundleDisplayName"] as? String ?? i?["CFBundleName"] as? String ?? app.deletingPathExtension().lastPathComponent)
+  }
+  return nil
+}
+private func info(_ app: URL) -> [String: Any]? {
+  NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) as? [String: Any]
 }
 
 /* the environment the person's terminal gives an agent, from an interactive login shell: an app opened from the Dock
@@ -93,8 +196,9 @@ private func knownSignedIn(_ agent: String) -> Bool? {
 func agentList() -> [[String: Any]] {
   agentIDs.map { id in
     var e: [String: Any] = ["id": id, "name": agentName(id), "options": knownOptions(id)]
-    guard agentProgram(id) != nil else { e["installed"] = false; return e }
+    guard let found = agentFound(id) else { e["installed"] = false; e["install"] = agentInstallPages[id]; return e }
     e["installed"] = true
+    if let app = found.app { e["app"] = app }
     if let signed = knownSignedIn(id) { e["signedIn"] = signed }
     return e
   }

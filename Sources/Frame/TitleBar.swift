@@ -22,9 +22,9 @@ package struct FrameTitleBar: ViewModifier {
 }
 /* below macOS 26 an empty AppKit toolbar, only for the title bar's height, as Notes' and Text's windows have: SwiftUI's
    item, hidden, took every click over the headers there (macOS 15.7) */
-package struct EmptyToolbar: NSViewRepresentable {
-  package func makeNSView(context: Context) -> Holder { Holder() }
-  package func updateNSView(_ v: Holder, context: Context) {}
+struct EmptyToolbar: NSViewRepresentable {
+  func makeNSView(context: Context) -> Holder { Holder() }
+  func updateNSView(_ v: Holder, context: Context) {}
   package final class Holder: NSView {
     package override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
@@ -77,11 +77,11 @@ package struct EmptyToolbar: NSViewRepresentable {
    SwiftUI's update the window grew by the accessory's height at each layout pass until the screen stopped it (macOS
    27.2, 14 passes); changed after the update, the window keeps its frame. */
 package struct TitleStrip: NSViewRepresentable {
-  package var height: CGFloat
+  var height: CGFloat
   package func makeNSView(context: Context) -> Holder { Holder() }
   package func updateNSView(_ v: Holder, context: Context) { v.height = height }
   package final class Holder: NSView {
-    package var height: CGFloat = 0 { didSet { if height != oldValue { placeLater() } } }
+    var height: CGFloat = 0 { didSet { if height != oldValue { placeLater() } } }
     private var accessory: NSTitlebarAccessoryViewController?
     private var placing = false
     package override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); placeLater() }

@@ -39,7 +39,7 @@ final class ACPLink: RPCLink {
     guard let agent else { return nil }
     guard let path = agentProgram(spec.id) else { return "Chat needs \(spec.name). Install it, then ask again." }
     guard run(path, spec.args, in: agent.folder, errors: true) else { return "\(spec.name) could not start." }
-    say("\(agent.doc): started \(spec.name)")
+    say("\(agent.doc): started \(spec.name) at \(path)")
     request("initialize", ["protocolVersion": 1,
                            "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false], "terminal": false],
                            "clientInfo": ["name": "capsule", "title": "Capsule", "version": "1"]]) { [weak self] result, error in
@@ -297,7 +297,21 @@ final class ACPLink: RPCLink {
       guard !list.isEmpty else { return }
       configs = list; legacy = Set(list.compactMap { $0["id"] as? String })
     }
+    configs = configs.map(main)
     reported(configs)
+  }
+  /* the models the agent names free left out, but the one in use: ACP gives a model its id and name alone, and OpenCode
+     names its free tier so ("opencode/flint-v1.1-free", "Flint 40B Free"), a list that changes with its service */
+  private func main(_ option: [String: Any]) -> [String: Any] {
+    guard option["category"] as? String == "model", let values = option["values"] as? [[String: Any]] else { return option }
+    let current = option["current"] as? String
+    let kept = values.filter { v in
+      let id = (v["value"] as? String ?? "").lowercased(), name = (v["name"] as? String ?? "").lowercased()
+      return v["value"] as? String == current || !(id.hasSuffix("-free") || id.hasSuffix(":free") || name.hasSuffix(" free"))
+    }
+    var o = option
+    o["values"] = kept
+    return o
   }
   private func current(_ option: String, _ value: String) {
     configs = configs.map { o in var o = o; if o["id"] as? String == option { o["current"] = value }; return o }

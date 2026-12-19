@@ -1,8 +1,8 @@
 import SwiftUI
 
 package struct Flow: Layout {
-  package var spacing: CGFloat = 6
-  package var centered = false   /* as a paper's first page sets its authors */
+  var spacing: CGFloat = 6
+  var centered = false   /* as a paper's first page sets its authors */
   package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? .infinity
     var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0

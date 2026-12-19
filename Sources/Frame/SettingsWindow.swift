@@ -15,7 +15,7 @@ package struct SettingsForm<Content: View>: View {
 }
 
 @MainActor package enum SettingsWindow {
-  package static let width: CGFloat = 460
+  static let width: CGFloat = 460
   package struct Tab {
     package let id: String, title: LocalizedStringResource, symbol: String, pane: AnyView
     package init<V: View>(_ id: String, _ title: LocalizedStringResource, symbol: String, _ pane: V) {
@@ -29,6 +29,8 @@ package struct SettingsForm<Content: View>: View {
 
   /// Set by a trial that must leave the screen alone: called in place of showing Settings.
   package static var held: ((String?) -> Void)?
+
+  static func holds(_ w: NSWindow) -> Bool { w === window }
 
   /// Settings in front, on the page of that id if one is given; the app is not made active.
   package static func show(_ id: String? = nil) {

@@ -2,13 +2,13 @@
    joins. A value is kept as BibTeX source, its braces and escapes as written; `plain` makes it text to show */
 import Foundation
 
-public struct BibField: Equatable {
+public struct BibField: Equatable, Sendable {
   public var name: String    /* lowercased */
   public var value: String   /* BibTeX source, without the outer braces */
   public init(name: String, value: String) { self.name = name; self.value = value }
 }
 
-public struct BibEntry: Equatable {
+public struct BibEntry: Equatable, Sendable {
   public var type: String    /* lowercased: article, inproceedings, misc, … */
   public var key: String
   public var fields: [BibField]

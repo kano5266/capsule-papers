@@ -49,13 +49,25 @@ public enum Place: Hashable, RawRepresentable {
     case .all, .people, .strays, .trash: true
     case .recent: Day.since(p.added) <= 30
     case .starred: p.starred
-    case .noPDF: !p.hasPDF
+    case .noPDF: !p.hasPaperPDF
     case .retracted: p.entry["retraction"] != nil   /* as Crossref records it */
     case .untagged: p.tags.isEmpty
     case .tag(let t): p.carries(t)
     }
   }
   public var tag: String? { if case .tag(let t) = self { t } else { nil } }
+}
+
+/* the retraction field as the weekly check writes it, the notice's DOI and its day ("<DOI>, yyyy-MM-dd"), either
+   missing */
+public struct Retraction: Equatable {
+  public let notice: String?, day: String?
+  public init?(_ p: Paper) {
+    guard let v = p.entry["retraction"] else { return nil }
+    let parts = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+    notice = parts.first { $0.hasPrefix("10.") }
+    day = parts.first { $0.count == 10 && $0.first?.isNumber == true }
+  }
 }
 
 public enum Day {

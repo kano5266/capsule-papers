@@ -186,7 +186,7 @@ public enum ZoteroImport {
 
   /* the papers of the libraries chosen (in those listed in `onlyMine`, only the ones this account added) brought in,
      the top collections pinned, Zotero's folders */
-  public static func run(_ z: ZoteroLibrary, from libraries: Set<Int>, onlyMine: Set<Int> = [], into library: Library,
+  public static func run(_ z: ZoteroLibrary, from libraries: Set<Int>, onlyMine: Set<Int> = [], into library: Library, keepOriginals: Bool = true,
                   progress: (Int, Int) -> Void = { _, _ in }) -> Result {
     var result = Result()
     let chosen = z.items.filter { libraries.contains($0.library) && (!onlyMine.contains($0.library) || $0.mine) }
@@ -208,7 +208,7 @@ public enum ZoteroImport {
         result.pdfs += 1
         /* Zotero's marks written into the document, its original kept first (Documents.swift) */
         if !a.annotations.isEmpty, let marked = annotate(data, a.annotations) {
-          library.keepOriginal(p.key, name)
+          if keepOriginals { library.keepOriginal(p.key, name) }
           if (try? marked.write(to: library.folder(p.key).appendingPathComponent(name), options: .atomic)) != nil { result.annotated += 1; result.annotations += a.annotations.count }
         }
       }

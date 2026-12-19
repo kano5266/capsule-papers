@@ -4,41 +4,41 @@ import SwiftUI
 
 package struct ChatCard<Foot: View>: View {
   @AppSetting(\.cardGlass, "ChatCard") private var glass
-  @ObservedObject package var chat: Chat
+  @ObservedObject var chat: Chat
   @ObservedObject private var checks = CiteChecks.shared   /* a turn's count of quotes found, as checks come */
-  package var prompt: LocalizedStringResource = "Ask"
+  var prompt: LocalizedStringResource = "Ask"
   /* a reply's citations checked against the PDF and shown when clicked; nil, plain links */
-  package var cites: ChatCites? = nil
-  package var place: ((ChatStep) -> (() -> Void)?)? = nil
-  package var context: ChatContext? = nil
+  var cites: ChatCites? = nil
+  var place: ((ChatStep) -> (() -> Void)?)? = nil
+  var context: ChatContext? = nil
   /* a pick's chip under the pointer: its number; nil when the pointer leaves */
-  package var light: (Int?) -> Void = { _ in }
+  var light: (Int?) -> Void = { _ in }
   /* words sent or queued: the app lets go of its picks */
-  package var sent: () -> Void = {}
+  var sent: () -> Void = {}
   /* offered while there is a context and nothing is typed, sent with it */
-  package var contextPrompts: [ChatPrompts.Prompt] = []
+  var contextPrompts: [ChatPrompts.Prompt] = []
   /* the context let go from the field (Proof: the words selected, an area), by its chip's × */
-  package var letGoContext: (() -> Void)? = nil
+  var letGoContext: (() -> Void)? = nil
   /* one chip of the context let go by its ×, by its place among them */
-  package var letGoChip: ((Int) -> Void)? = nil
+  var letGoChip: ((Int) -> Void)? = nil
   /* nil, the card's own words and symbol */
-  package var say: ((ChatStep) -> (words: String, symbol: String)?)? = nil
+  var say: ((ChatStep) -> (words: String, symbol: String)?)? = nil
   /* the words being written, when the app keeps them */
-  package var text: Binding<String>? = nil
+  var text: Binding<String>? = nil
   /* the app's own sending, which asks the chat itself; the context nil, what goes with the words now */
-  package var ask: ((String, ChatContext?) -> Void)? = nil
+  var ask: ((String, ChatContext?) -> Void)? = nil
   /* false: a card kept in the window while put away, which counts no reply as seen */
-  package var shown = true
-  package var takesKeys = true
-  package var focus = 0   /* changed: the field given the keys */
-  package var hasKeys: (Bool) -> Void = { _ in }
+  var shown = true
+  var takesKeys = true
+  var focus = 0   /* changed: the field given the keys */
+  var hasKeys: (Bool) -> Void = { _ in }
   /* Escape in the field with no request waiting */
-  package var escape: (() -> Void)? = nil
+  var escape: (() -> Void)? = nil
   /* New Chat at the card's top left, for an app with no header of its own */
-  package var newChat = false
+  var newChat = false
   /* the conversation's top inset: clear of New Chat and History where they are shown, else ChatGPT's 12 points */
   private var top: CGFloat { newChat ? 44 : 12 }
-  @ViewBuilder package var foot: (ChatTurn) -> Foot
+  @ViewBuilder var foot: (ChatTurn) -> Foot
   @AppSetting(\.appColour, "ChatCard") private var colour
   @Environment(\.colorScheme) private var scheme
   @Environment(\.controlActiveState) private var active   /* .key: the window in use, the app in front */
@@ -392,7 +392,7 @@ package struct ChatCard<Foot: View>: View {
     .onHover { over in if over { overStep = s.id } else if overStep == s.id { overStep = nil } }
     .onTapGesture { go?() }
   }
-  package static func symbol(_ tool: String, kind: String = "") -> String {
+  static func symbol(_ tool: String, kind: String = "") -> String {
     switch tool {
     case "Read": return "doc.text"
     case "Edit", "MultiEdit", "Write": return "pencil"
@@ -408,6 +408,7 @@ package struct ChatCard<Foot: View>: View {
     case "remove_mark": return "eraser"
     case "get_view": return "eye"
     case "list_marks", "get_outline": return "list.bullet"
+    case "add_paper": return "plus"
     default: break
     }
     switch kind {
@@ -517,7 +518,7 @@ package struct ChatCard<Foot: View>: View {
     return ChatContext(chips: (base?.chips ?? []) + files, told: [base?.told ?? "", told].filter { !$0.isEmpty }.joined(separator: "\n"))
   }
   /* a PDF or a picture: what an agent takes with a question */
-  package static func attachable(_ u: URL) -> Bool { u.isFileURL && ["pdf", "png", "jpg", "jpeg"].contains(u.pathExtension.lowercased()) }
+  static func attachable(_ u: URL) -> Bool { u.isFileURL && ["pdf", "png", "jpg", "jpeg"].contains(u.pathExtension.lowercased()) }
 
    // ---------- words waiting for the turn to end ----------
 
@@ -816,14 +817,14 @@ package struct ChatCard<Foot: View>: View {
       if !small, let n = c.number { light(h ? n : nil) }
     }
   }
-  package static func isDocument(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "pdf" }
-  package static func image(_ path: String) -> NSImage? { isDocument(path) ? NSWorkspace.shared.icon(forFile: path) : NSImage(contentsOfFile: path) }
+  static func isDocument(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "pdf" }
+  static func image(_ path: String) -> NSImage? { isDocument(path) ? NSWorkspace.shared.icon(forFile: path) : NSImage(contentsOfFile: path) }
   /* Slides' Ink.ai and Ink.aiOn */
-  package static var violet: Color { Color(nsColor: NSColor(name: nil) { a in
+  static var violet: Color { Color(nsColor: NSColor(name: nil) { a in
     a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0xb4 / 255, green: 0x95 / 255, blue: 0xea / 255, alpha: 1)
                                                        : NSColor(srgbRed: 0x99 / 255, green: 0x73 / 255, blue: 0xcf / 255, alpha: 1)
   }) }
-  package static var violetOn: Color { Color(nsColor: NSColor(name: nil) { a in
+  static var violetOn: Color { Color(nsColor: NSColor(name: nil) { a in
     a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0x1b / 255, green: 0x14 / 255, blue: 0x26 / 255, alpha: 1) : .white
   }) }
   private func copy(_ text: String) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
@@ -853,7 +854,7 @@ package struct ChatCard<Foot: View>: View {
 
 /* the old conversation stays in Claude Code's records */
 package struct NewChatButton: View {
-  @ObservedObject package var chat: Chat
+  @ObservedObject var chat: Chat
   package var body: some View {
     CardButton(symbol: "square.and.pencil", help: "New Chat") { chat.newChat() }
       .disabled(chat.state == .working || chat.turns.isEmpty)
@@ -863,7 +864,7 @@ package struct NewChatButton: View {
 
 /* after Zed's Thread History and Cursor's history button: it grows into a card of the conversations (HeaderDrop) */
 package struct HistoryButton: View {
-  @ObservedObject package var chat: Chat
+  @ObservedObject var chat: Chat
   @State private var open = ProcessInfo.processInfo.environment["CAPSULE_CHAT_HISTORY"] != nil   /* a look: the list open as it appears */
   package var body: some View {
     if !chat.past.isEmpty {
@@ -914,14 +915,14 @@ private struct PastRow: ButtonStyle {
 
 /* GitHub's Markdown, as an agent writes it, read by Foundation */
 package struct MarkdownText: View {
-  package let text: String
-  package let size: CGFloat
-  package var cites: ChatCites? = nil
+  let text: String
+  let size: CGFloat
+  var cites: ChatCites? = nil
   /* spaced as Slides' card reads; false, close (the agent's words folded in its work) */
-  package var reading = true
+  var reading = true
   /* the card's face, and its size to the 13 it was drawn at, which the room between lines and blocks follows */
-  package var design: Font.Design = .default
-  package var scale: CGFloat = 1
+  var design: Font.Design = .default
+  var scale: CGFloat = 1
   @ObservedObject private var checks = CiteChecks.shared   /* a quote's mark drawn once its check is known */
   /* a table's rows, the first its head */
   private enum Block: Hashable { case para(AttributedString), heading(AttributedString), item(AttributedString, String, Int), code(String), table([[AttributedString]]) }
@@ -951,6 +952,7 @@ package struct MarkdownText: View {
     .textSelection(.enabled)
     .fixedSize(horizontal: false, vertical: true)
     .environment(\.openURL, OpenURLAction { url in
+      if url.isFileURL { return cites?.file?(url) == true ? .handled : .systemAction }
       guard url.scheme == "capsule-cite", let i = Int(url.absoluteString.dropFirst("capsule-cite:".count)), table.indices.contains(i) else { return .systemAction }
       cites?.open(table[i]); return .handled
     })
@@ -1009,9 +1011,26 @@ package struct MarkdownText: View {
     return (table, checking)
   }
 
+  /* a link to a path made a file's link; inline code that is only a path shown as its file's name, a link to it */
+  private static func files(_ a: inout AttributedString) {
+    var named: [(Range<AttributedString.Index>, URL)] = []
+    for r in a.runs {
+      if let l = r.link { if let u = ChatFiles.file(l), u != l { a[r.range].link = u }; continue }
+      guard r.inlinePresentationIntent?.contains(.code) == true, let u = ChatFiles.file(String(a[r.range].characters)) else { continue }
+      named.append((r.range, u))
+    }
+    for (range, u) in named.reversed() {
+      var shown = AttributedString(ChatFiles.name(u))
+      if let first = a[range].runs.first { shown.mergeAttributes(first.attributes) }
+      shown.link = u
+      a.replaceSubrange(range, with: shown)
+    }
+  }
+
   private static func blocks(_ text: String, size: CGFloat, design: Font.Design, cites: ChatCites?) -> ([Block], [ChatCite], Bool) {
-    guard var a = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible))
+    guard var a = try? AttributedString(markdown: ChatFiles.directives(text), options: .init(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible))
     else { return ([.para(AttributedString(text))], [], false) }
+    files(&a)
     let (table, checking) = cites.map { marked(&a, size: size, design: design, cites: $0) } ?? ([], false)
     var out: [Block] = [], current: (id: Int, block: Block)?
     var grid: (id: Int, rows: [[AttributedString]], row: Int)?
@@ -1058,22 +1077,22 @@ package struct MarkdownText: View {
     flush()
     return (out, table, checking)
   }
-  package static func plain(_ text: String) -> String {
+  static func plain(_ text: String) -> String {
     guard let a = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else { return text }
     return String(a.characters)
   }
 }
 
 /* CAPSULE_CHAT_LOG=1: what the card does with its scrolling, said in the app's log, for a trial */
-package enum ChatLook {
-  package static let on = ProcessInfo.processInfo.environment["CAPSULE_CHAT_LOG"] != nil
-  package static func say(_ s: String) { if on { NSLog("chat look: %@", s) } }
+enum ChatLook {
+  static let on = ProcessInfo.processInfo.environment["CAPSULE_CHAT_LOG"] != nil
+  static func say(_ s: String) { if on { NSLog("chat look: %@", s) } }
 }
 
 /* a turn's foot: what the turn changed, in words, and its buttons at the end, small and bordered as the system's */
 package struct ChatTurnFoot<Buttons: View>: View {
-  package let note: Text
-  @ViewBuilder package let buttons: () -> Buttons
+  let note: Text
+  @ViewBuilder let buttons: () -> Buttons
   package var body: some View {
     HStack(spacing: 8) {
       note.font(.callout).foregroundStyle(.secondary)

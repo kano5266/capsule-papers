@@ -66,9 +66,9 @@ window.NOTES_LIVE = function (CM, opts) {
     ignoreEvent() { return false; }
   }
   class CiteWidget extends WidgetType {   /* drawn by the host (opts.cites) */
-    constructor(keys) { super(); this.keys = keys; }
-    eq(w) { return w.keys.join(";") === this.keys.join(";"); }
-    toDOM() { const s = document.createElement("span"); s.className = "lv-a"; s.textContent = this.keys.join("; "); return s; }
+    constructor(keys, locators) { super(); this.keys = keys; this.locators = locators; }
+    eq(w) { return w.keys.join(";") === this.keys.join(";") && w.locators.join(";") === this.locators.join(";"); }
+    toDOM() { const s = document.createElement("span"); s.className = "lv-a"; s.textContent = this.keys.map((k, i) => this.locators[i] ? k + ", " + this.locators[i] : k).join("; "); return s; }
     ignoreEvent() { return false; }
   }
   class GapWidget extends WidgetType {   /* the room the note gives between two things written with no blank line between them */
@@ -318,7 +318,7 @@ window.NOTES_LIVE = function (CM, opts) {
         if (n.kind === "cite") {
           if (!opts.cites) return;
           if (near || doc.lineAt(a).number !== doc.lineAt(b).number) { markupOf(true, n.open[0], n.open[1]); n.keys.forEach(k => markupOf(true, k.at, k.at + 1)); markupOf(true, n.close[0], n.close[1]); }
-          else out.push(Decoration.replace({ widget: new CiteWidget(n.keys.map(k => k.key)) }).range(a, b));
+          else out.push(Decoration.replace({ widget: new CiteWidget(n.keys.map(k => k.key), n.keys.map(k => k.locator || "")) }).range(a, b));
           return;
         }
         markupOf(near, n.open[0], n.open[1]);

@@ -16,7 +16,7 @@ extension NSWindow {
   private static var backs: [ObjectIdentifier: NSView] = [:]   /* under each pill */
   /// Every full screen of `window` followed, its bar cleared of the system's white and kept whole. Once a window.
   /// `pill`: the window's buttons on a pill of the app colour's glass in the bar, as Rex's.
-  package static func watch(_ window: NSWindow, pill: Bool = false) {
+  static func watch(_ window: NSWindow, pill: Bool = false) {
     let id = ObjectIdentifier(window)
     if pill { pilled[id] = GlassBox(); backs[id] = NSView() }
     ScrollThrough.start()
@@ -99,7 +99,7 @@ extension NSWindow {
     back.effectiveAppearance.performAsCurrentDrawingAppearance {
       back.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.7).cgColor
     }
-    let tint = AppColour.chosen().toneNS.withAlphaComponent(0.1)   /* the cards' glass, TintedGlass.strength */
+    let c = AppColour.chosen(), tint = c == .clear ? nil : TintedGlass.tint(c)
     if g.tintColor != tint { g.tintColor = tint }
   }
 }
@@ -109,9 +109,9 @@ extension NSWindow {
    running up under it, and in full screen the bar that comes down is a window of its own over the top of the window it
    came down for (it carries that window's buttons): a scroll on either reached nothing. A scroll on a view inside a
    scroll view goes as AppKit sends it. */
-@MainActor package enum ScrollThrough {
+@MainActor enum ScrollThrough {
   private static var monitor: Any?
-  package static func start() {
+  static func start() {
     guard monitor == nil else { return }
     monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in MainActor.assumeIsolated { pass(e) }; return e }
   }
@@ -147,10 +147,10 @@ package struct WindowGround: NSViewRepresentable {
     /// the app's headers in the title bar (FrameTitleBar): in full screen the buttons on a pill (FullScreenForm)
     case pill
   }
-  package var bar: Bar = .plain
-  package var lowersButtons: CGFloat = 0   /* LowerButtons; negative raises */
+  var bar: Bar = .plain
+  var lowersButtons: CGFloat = 0   /* LowerButtons; negative raises */
   /// with.pill: the header's form, set as FullScreenForm tells it (true in full screen)
-  package var fullScreen: Binding<Bool>? = nil
+  var fullScreen: Binding<Bool>? = nil
   package func makeNSView(context: Context) -> NSVisualEffectView {
     let g = Ground(bar: bar, lowersButtons: lowersButtons)
     g.fullScreen = fullScreen
@@ -164,17 +164,17 @@ package struct WindowGround: NSViewRepresentable {
 
   package final class Ground: NSVisualEffectView {
     private var watching = false
-    package let bar: Bar
-    package var fullScreen: Binding<Bool>?
+    let bar: Bar
+    var fullScreen: Binding<Bool>?
     private var lowersButtons: CGFloat
     private var form: FullScreenForm?
     private var lower: LowerButtons?
-    package init(bar: Bar, lowersButtons: CGFloat) {
+    init(bar: Bar, lowersButtons: CGFloat) {
       self.bar = bar; self.lowersButtons = lowersButtons
       super.init(frame: .zero)
     }
     private var titled: Bool { bar == .titled }
-    package required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { fatalError() }
     package override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       guard let w = window else { return }
@@ -205,7 +205,7 @@ package struct WindowGround: NSViewRepresentable {
       }
       if lowersButtons != 0 { lower = LowerButtons(w, drop: lowersButtons) }
     }
-    package func lowers(_ by: CGFloat, animated: Bool) {
+    func lowers(_ by: CGFloat, animated: Bool) {
       guard by != lowersButtons else { return }
       lowersButtons = by
       if let l = lower { l.set(drop: by, animated: animated) } else if by != 0, watching, let w = window { lower = LowerButtons(w, drop: by) }
@@ -218,7 +218,7 @@ package struct WindowGround: NSViewRepresentable {
     }
   }
   /// At once, for a change of toolbar that lays nothing out: a turn later, the header showed a frame low.
-  @MainActor package static func giveBack(_ w: NSWindow?) {
+  @MainActor static func giveBack(_ w: NSWindow?) {
     guard let c = w?.contentView else { return }
     let top = -(c.safeAreaInsets.top - c.additionalSafeAreaInsets.top)
     if c.additionalSafeAreaInsets.top != top { c.additionalSafeAreaInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
@@ -321,7 +321,7 @@ package struct WindowGround: NSViewRepresentable {
   /* lowered by another amount: each button where we put it moved by the difference, in step with SwiftUI's change that
      asked for it when that is animated (the frame's slide, 0.32 s); one at AppKit's own place is lowered the new amount
      at its next placing */
-  package func set(drop new: CGFloat, animated: Bool = false) {
+  func set(drop new: CGFloat, animated: Bool = false) {
     let by = new - drop
     drop = new
     guard by != 0, let w = window, !w.styleMask.contains(.fullScreen) else { return }

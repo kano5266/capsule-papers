@@ -4,16 +4,17 @@ import SwiftUI
 import CommonRules
 
 package struct TagSection<Dress: View>: View {
-  package let tags: [String]                 /* every tag, a nested one after its parent */
-  package let open: (tag: String, title: String)?   /* the sidebar's list open, when it is a tag's */
-  package let rows: Set<String>              /* the tags the sidebar lists as places: each pinned one and those directly inside it */
-  package let away: (String) -> Bool         /* a tag pinned, or inside one pinned: reached by its row, not by a chip */
-  package let color: (String) -> String?
-  @Binding package var filter: Set<String>
-  package let inView: Set<String>            /* the tags the things shown carry, with their parents */
-  package var none: LocalizedStringResource = "No papers shown"   /* a tag that would show nothing, for VoiceOver */
-  package var add: (help: String, enabled: Bool, run: () -> Void)? = nil   /* nil: no + */
-  @ViewBuilder package let dress: (String, TagChip) -> Dress
+  let tags: [String]                 /* every tag, a nested one after its parent */
+  let open: (tag: String, title: String)?   /* the sidebar's list open, when it is a tag's */
+  let rows: Set<String>              /* the tags the sidebar lists as places: each pinned one and those directly inside it */
+  let away: (String) -> Bool         /* a tag pinned, or inside one pinned: reached by its row, not by a chip */
+  let color: (String) -> String?
+  @Binding var filter: Set<String>
+  let inView: Set<String>            /* the tags the things shown carry, with their parents */
+  var none: LocalizedStringResource = "No papers shown"   /* a tag that would show nothing, for VoiceOver */
+  /* New Tag: its chip open after the last, and the name typed in it; nil: no + */
+  var naming: (open: Binding<Bool>, give: (String) -> Void)? = nil
+  @ViewBuilder let dress: (String, TagChip) -> Dress
 
   package var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -21,9 +22,10 @@ package struct TagSection<Dress: View>: View {
         Text("Tags").sidebarHeading()
         Spacer()
         if !filter.isEmpty { Button("Clear") { filter = [] }.buttonStyle(.link).font(.caption) }
-        if let add {
-          Button(action: add.run) { Image(systemName: "plus") }.buttonStyle(.borderless)
-            .help(add.help).accessibilityLabel(add.help).disabled(!add.enabled)
+        if let naming {
+          Button { naming.open.wrappedValue = true } label: { Image(systemName: "plus") }.buttonStyle(.borderless)
+            .help(String(localized: "New Tag") + "\n" + String(localized: "Use / to nest a tag, as in DRL paper/related work."))
+            .accessibilityLabel(String(localized: "New Tag"))
         }
       }
       .padding(.top, 14).padding(.trailing, 10)
@@ -35,7 +37,8 @@ package struct TagSection<Dress: View>: View {
     let top = tags.filter { !$0.contains("/") && shows($0) }
     let here = open.map { children(of: $0.tag) } ?? []
     let opened = tags.filter { filter.contains($0) && !children(of: $0).isEmpty }
-    if top.isEmpty && here.isEmpty { Text("No Tags").font(.caption).foregroundStyle(.secondary) }
+    let typing = naming?.open.wrappedValue == true
+    if top.isEmpty && here.isEmpty && !typing { Text("No Tags").font(.caption).foregroundStyle(.secondary) }
     VStack(alignment: .leading, spacing: 8) {
       if let open, !here.isEmpty {
         VStack(alignment: .leading, spacing: 4) {
@@ -45,7 +48,10 @@ package struct TagSection<Dress: View>: View {
         }
         .padding(.vertical, 4)
       }
-      Flow(spacing: 6) { ForEach(top, id: \.self) { chip($0) } }
+      Flow(spacing: 6) {
+        ForEach(top, id: \.self) { chip($0) }
+        if typing, let naming { NamingChip(open: naming.open, give: naming.give) }
+      }
       ForEach(opened, id: \.self) { t in
         VStack(alignment: .leading, spacing: 4) {
           Label(t.replacingOccurrences(of: "/", with: " › "), systemImage: "arrow.turn.down.right")
@@ -70,7 +76,7 @@ package struct TagSection<Dress: View>: View {
       if on { filter = filter.filter { !TagName.within($0, t) } } else if usable { filter.insert(t) }
     })
   }
-  package init(tags: [String], open: (tag: String, title: String)?, rows: Set<String>, away: @escaping (String) -> Bool, color: @escaping (String) -> String?, filter: Binding<Set<String>>, inView: Set<String>, none: LocalizedStringResource = "No papers shown", add: (help: String, enabled: Bool, run: () -> Void)? = nil, @ViewBuilder dress: @escaping (String, TagChip) -> Dress) {
+  init(tags: [String], open: (tag: String, title: String)?, rows: Set<String>, away: @escaping (String) -> Bool, color: @escaping (String) -> String?, filter: Binding<Set<String>>, inView: Set<String>, none: LocalizedStringResource = "No papers shown", naming: (open: Binding<Bool>, give: (String) -> Void)? = nil, @ViewBuilder dress: @escaping (String, TagChip) -> Dress) {
     self.tags = tags
     self.open = open
     self.rows = rows
@@ -79,19 +85,30 @@ package struct TagSection<Dress: View>: View {
     self._filter = filter
     self.inView = inView
     self.none = none
-    self.add = add
+    self.naming = naming
     self.dress = dress
   }
 }
 
+/* its own view, so that what is typed draws the chip again and not the section */
+private struct NamingChip: View {
+  @Binding var open: Bool
+  let give: (String) -> Void
+  @State private var text: String? = ""
+  var body: some View {
+    NewTagChip(text: $text) { give($0) }
+      .onChange(of: text == nil) { if text == nil { open = false } }
+  }
+}
+
 package struct PinnedTagRows<Dress: View>: View {
-  package let rows: [(tag: String, inside: [String])]   /* TagName.pinnedRows */
-  package let open: String?                             /* the sidebar's list open, when it is a tag's */
-  package let choose: (String) -> Void
-  package let count: (String) -> Int
-  package let color: (String) -> String?
-  @Binding package var folded: Set<String>
-  @ViewBuilder package let dress: (_ tag: String, _ depth: Int, _ row: PinnedTagRow) -> Dress
+  let rows: [(tag: String, inside: [String])]   /* TagName.pinnedRows */
+  let open: String?                             /* the sidebar's list open, when it is a tag's */
+  let choose: (String) -> Void
+  let count: (String) -> Int
+  let color: (String) -> String?
+  @Binding var folded: Set<String>
+  @ViewBuilder let dress: (_ tag: String, _ depth: Int, _ row: PinnedTagRow) -> Dress
 
   package var body: some View {
     ForEach(rows, id: \.tag) { r in
@@ -113,7 +130,7 @@ package struct PinnedTagRows<Dress: View>: View {
                    })
                  })
   }
-  package init(rows: [(tag: String, inside: [String])], open: String?, choose: @escaping (String) -> Void, count: @escaping (String) -> Int, color: @escaping (String) -> String?, folded: Binding<Set<String>>, @ViewBuilder dress: @escaping (_ tag: String, _ depth: Int, _ row: PinnedTagRow) -> Dress) {
+  init(rows: [(tag: String, inside: [String])], open: String?, choose: @escaping (String) -> Void, count: @escaping (String) -> Int, color: @escaping (String) -> String?, folded: Binding<Set<String>>, @ViewBuilder dress: @escaping (_ tag: String, _ depth: Int, _ row: PinnedTagRow) -> Dress) {
     self.rows = rows
     self.open = open
     self.choose = choose
@@ -125,14 +142,14 @@ package struct PinnedTagRows<Dress: View>: View {
 }
 
 package struct PinnedTagRow: View {
-  package let title: String
-  package let count: Int
-  package let chosen: Bool
-  package let depth: Int
-  package let mark: Color?
-  package let choose: () -> Void
-  package let fold: (open: Bool, toggle: () -> Void)?
-  package var struck = false
+  let title: String
+  let count: Int
+  let chosen: Bool
+  let depth: Int
+  let mark: Color?
+  let choose: () -> Void
+  let fold: (open: Bool, toggle: () -> Void)?
+  var struck = false
   package var body: some View {
     SidebarRow(symbol: "tag", title: title, count: count, chosen: chosen, depth: depth, mark: mark, struck: struck, choose: choose)
       .overlay(alignment: .leading) { if let fold { SidebarFold(open: fold.open, toggle: fold.toggle) } }

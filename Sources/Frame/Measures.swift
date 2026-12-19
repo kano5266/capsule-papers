@@ -12,8 +12,8 @@ package enum Frame {
   /* a button set in a line of words: macOS's regular control height, the system's own Show in Finder's */
   package static let smallButton: CGFloat = 24
   #else
-  package static let button: CGFloat = 38
-  package static let smallButton: CGFloat = 38
+  static let button: CGFloat = 38
+  static let smallButton: CGFloat = 38
   #endif
   package static let header: CGFloat = 44
   /* a disabled button's label; its face stays whole: dimmed, a face lets what lies under the button through, and macOS
@@ -23,6 +23,8 @@ package enum Frame {
   package static let buttonInset: CGFloat = inset, buttonGap: CGFloat = inset
   /* a header's title this far in from the card's edge when no button comes before it: where the corner's curve ends */
   package static let titleInset: CGFloat = radius
+  /* a list's rows this far in from the edge of the card or group holding them, as the sidebar's */
+  package static let rowInset: CGFloat = 10
   /* the window's buttons on the first card's header line, their middles 30 below the window's top (the card's 8 and
      half the header's 44): macOS puts them 26 below in a window with a toolbar (FrameTitleBar), and they are lowered
      the rest (LowerButtons, WindowGround's lowersButtons); `lights` the room they take in that header from the card's
@@ -75,7 +77,8 @@ package enum Frame {
   /* with Separate tabs the window's buttons on the strip's line, raised from where macOS puts them */
   package static let stripLightsLine: CGFloat = stripGap + stripRim + button / 2
   package static let stripLightsRaise: CGFloat = systemLights - stripLightsLine
-  package static let slide = Animation.smooth(duration: 0.32)
+  package static let slideSeconds = 0.32
+  package static let slide = Animation.smooth(duration: slideSeconds)
   /* a sidebar settling after a swipe's lift, quicker than the system's spring */
   package static let settleSeconds = 0.26, settle = Animation.smooth(duration: settleSeconds)
   /* glass coming and going, with.glassEffectTransition(.materialize): in on the glass's curve, out easing; a trial

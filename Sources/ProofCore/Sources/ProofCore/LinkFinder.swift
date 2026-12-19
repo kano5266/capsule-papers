@@ -4,13 +4,13 @@
 import PDFKit
 
 public enum LinkFinder {
-    public enum Kind: String { case equation, float, footnote, statement, section, reference, window }
+    public enum Kind: String { case equation, float, footnote, statement, section, window }
 
-    /// `point` nil for a link to a whole page (/Fit), which has none.
+    /// `point` nil for a link to a whole page (/Fit), which has none; a destination naming a top and no left stands at
+    /// the page's left edge.
     public static func target(of a: PDFAnnotation) -> (page: PDFPage, point: CGPoint?)? {
-        if let d = CiteFinder.destination(a), let p = d.page { return (p, d.point) }
-        guard let d = a.destination ?? (a.action as? PDFActionGoTo)?.destination, let p = d.page else { return nil }
-        return (p, nil)
+        guard let d = destination(of: a) else { return nil }
+        return (d.page, d.top.map { CGPoint(x: d.left ?? d.page.bounds(for: .mediaBox).minX, y: $0) })
     }
 
     public static func cut(for a: PDFAnnotation, on linkPage: PDFPage, text: (PDFPage) -> CiteFinder.PageText,
@@ -82,16 +82,6 @@ public enum LinkFinder {
                     r = r.union(l.rect)
                 }
                 return entry(.statement, CGRect(x: colX, y: r.minY, width: colR - colX, height: r.height))
-            }
-
-            // Nature's entries, "12. Name, I., …": a comma soon after, which a heading "2. Related Work" has not
-            if label.allSatisfy(\.isNumber) {
-                let dotted = first.hasPrefix(label + ".") && first.dropFirst(label.count + 1).first?.isLetter == true
-                    && !(body > 0 && fontSize(page, col[i].rect) > body * 1.02) && col[i].text.prefix(40).contains(",")
-                if first.hasPrefix("[\(label)]") || dotted {
-                    var e = window.entry; e.text = CiteFinder.alone(e.text)
-                    return (.reference, e)
-                }
             }
 
             if !small, isHeading(col[i].text, label) {
@@ -430,10 +420,32 @@ public enum LinkFinder {
         public var lines: [CGRect] = []
         /// Where it starts in its page's text (-1 when not known).
         var place = -1
+        /// A numeric citation's text between its brackets ("1–5, 9"), read by `CiteIndex.numbers(of:)`.
+        public var written = ""
+        /// The range of `written` the pointer is on ("8–9" of "6, 8–9"; any place on a citation that is one range), its
+        /// card every reference in it; empty otherwise.
+        public var pointed = ""
         public var isCited: Bool { if case .cited = kind { return true } else { return false } }
-        public init(kind: Kind, label: String, rect: CGRect, lines: [CGRect] = [], place: Int = -1) {
-            self.kind = kind; self.label = label; self.rect = rect; self.lines = lines; self.place = place
+        public init(kind: Kind, label: String, rect: CGRect, lines: [CGRect] = [], place: Int = -1, written: String = "", pointed: String = "") {
+            self.kind = kind; self.label = label; self.rect = rect; self.lines = lines; self.place = place; self.written = written; self.pointed = pointed
         }
+        /// The same citation as one of the numbers it stands for.
+        func citing(_ n: Int) -> Mention { Mention(kind: kind, label: String(n), rect: rect, lines: lines, place: place, written: written) }
+    }
+
+    /// The numbers a numeric citation's text stands for: each number written, and every number in a range ("1–5"). Nil
+    /// when a range runs backwards or spans more numbers than the reference list's last, `last` (0 when no list is
+    /// found).
+    public static func numbers(cited text: String, last: Int) -> [Int]? {
+        var out: [Int] = []
+        for piece in text.split(separator: ",") {
+            let ends = piece.split(whereSeparator: { $0 == "–" || $0 == "-" }).map { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            guard let first = ends.first, let lo = first, ends.count <= 2 else { return nil }
+            guard ends.count == 2 else { if !out.contains(lo) { out.append(lo) }; continue }
+            guard let hi = ends[1], lo < hi, hi - lo < last else { return nil }
+            out += (lo...hi).filter { !out.contains($0) }
+        }
+        return out.isEmpty ? nil : out
     }
     // the word in any case ("see figure 3"), the label a number or a capital, standing alone ("algorithms that" names
     // nothing); a citation's numbers from 1 ("[0, 1]" is an interval)
@@ -490,16 +502,15 @@ public enum LinkFinder {
     /// and label.
     public static func marks(on page: PDFPage, known: inout [String: Bool], index: CiteIndex) -> [Mention] {
         let links = page.annotations.filter { $0.type == "Link" && target(of: $0) != nil }.map(\.bounds)
-        // a citation in the bibliography is an entry's own label or year ("[Aho et al., 1972]"), not a mention of one
-        let i = index.doc.index(for: page), bib = index.references
-        func inBibliography(_ m: Mention) -> Bool {
-            guard let bib, m.isCited || m.kind == .citation else { return false }
-            return i > bib.page || i == bib.page && m.place >= bib.at
-        }
+        // a citation in the reference list is an entry's own label or year ("[Aho et al., 1972]"), not a mention of one
+        let i = index.doc.index(for: page)
+        func inBibliography(_ m: Mention) -> Bool { (m.isCited || m.kind == .citation) && index.list?.holds(page: i, m.rect) == true }
         var out: [Mention] = []
         for m in index.mentions(on: i) where !links.contains(where: { $0.intersects(m.rect) }) && !inBibliography(m) {
+            // refused for its text, whatever its first number finds
+            if m.kind == .citation, index.numbers(of: m) == nil { continue }
             let key = "\(m.kind)|\(m.label)"
-            let found = known[key] ?? (m.isCited ? reference(for: m, index: index) != nil : resolve(m, from: page, index: index) != nil)
+            let found = known[key] ?? (resolve(m, from: page, index: index) != nil)
             known[key] = found
             if found { out.append(m) }
         }
@@ -553,7 +564,19 @@ public enum LinkFinder {
             if m.range(at: 4).location != NSNotFound {
                 let inner = j.substring(with: m.range(at: 4)), pointed = at.map { s.substring(with: $0.word).filter(\.isNumber) } ?? ""
                 let numbers = inner.split(whereSeparator: { !$0.isNumber }).map(String.init)
-                out.append(Mention(kind: .citation, label: numbers.contains(pointed) ? pointed : (numbers.first ?? ""), rect: rect, lines: lines, place: r.location)); continue
+                var range = ""
+                if let point = at?.point {
+                    // the comma-separated pieces, each where it stands on the page
+                    let whole = m.range(at: 4)
+                    var pieces: [NSRange] = [], from = whole.location
+                    for k in whole.location..<NSMaxRange(whole) where j.character(at: k) == 44 { pieces.append(NSRange(location: from, length: k - from)); from = k + 1 }
+                    pieces.append(NSRange(location: from, length: NSMaxRange(whole) - from))
+                    let on = pieces.count == 1 ? pieces[0] : pieces.first { page.selection(for: onPage($0))?.bounds(for: page).insetBy(dx: -1, dy: -1).contains(point) == true }
+                    if let on { let t = j.substring(with: on).trimmingCharacters(in: .whitespacesAndNewlines); if t.contains(where: { $0 == "–" || $0 == "-" }) { range = t } }
+                }
+                let first = range.split(whereSeparator: { !$0.isNumber }).first.map(String.init)
+                out.append(Mention(kind: .citation, label: first ?? (numbers.contains(pointed) ? pointed : (numbers.first ?? "")), rect: rect, lines: lines, place: r.location,
+                                   written: inner, pointed: range)); continue
             }
             if m.range(at: 3).location != NSNotFound { out.append(Mention(kind: .section, label: j.substring(with: m.range(at: 3)), rect: rect, lines: lines, place: r.location)); continue }
             let w = j.substring(with: m.range(at: 1)).lowercased(), label = j.substring(with: m.range(at: 2))
@@ -607,19 +630,6 @@ public enum LinkFinder {
         return try! NSRegularExpression(pattern: "(\(name))((?:\\s*,\\s*\(name))*(?:\\s*,?\\s+(?:and|&)\\s+\(name))?)?(\\s+et\\s+al\\.?)?\\s*,?\\s*\\(?((?:19|20)\\d{2})([a-z]?)((?:\\s*,\\s*(?:(?:19|20)\\d{2}[a-z]?|[a-z](?![\\p{L}.])))*)\\)?")
     }()
 
-    static func bibliography(in doc: PDFDocument) -> (page: Int, at: Int)? {
-        let heading = try! NSRegularExpression(pattern: "^\\s*(?:\\d+\\.?\\s*)?(References|REFERENCES|Bibliography|BIBLIOGRAPHY|Literature Cited|Works Cited)\\s*$")
-        for i in stride(from: doc.pageCount - 1, through: 0, by: -1) {
-            guard let p = doc.page(at: i), let s = p.string as NSString? else { continue }
-            var found: Int?
-            s.enumerateSubstrings(in: NSRange(location: 0, length: s.length), options: .byLines) { sub, r, _, _ in
-                if let sub, heading.firstMatch(in: sub, range: NSRange(location: 0, length: (sub as NSString).length)) != nil { found = NSMaxRange(r) }
-            }
-            if let found { return (i, found) }
-        }
-        return nil
-    }
-
     /// Letters alone, so a PDF's loose accents ("¨" "´"), hyphens and apostrophes go too.
     static func fold(_ s: some StringProtocol) -> String {
         String(s).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter(\.isLetter)
@@ -629,107 +639,10 @@ public enum LinkFinder {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && $0 != "and" && $0 != "&" }
     }
 
-    /// Running heads and feet left out.
-    final class Bibliography {
-        enum Form { case surname, initials, label }
-        let lines: [(page: PDFPage, range: NSRange, text: String)]
-        let starts: [(k: Int, form: Form)]
-        init(_ doc: PDFDocument, from start: (page: Int, at: Int)) {
-            var lines: [(page: PDFPage, range: NSRange, text: String)] = []
-            // a running head or foot ("Published as a conference paper at ICLR 2020") left out, or the entry after it
-            // joins the one before; Zotero's pdf-worker strips this "page furniture" first
-            func key(_ t: String) -> String { fold(t.filter { !$0.isNumber }) }
-            // (a page's first or last line only, on half the pages read: a reference's own line can stand at the top of
-            // two pages, "In Proceedings of the AAAI Conference on Artificial Intelligence,")
-            var seen: [String: Set<Int>] = [:]
-            let read = max(0, start.page - 3)..<doc.pageCount
-            for i in read {
-                guard let t = doc.page(at: i)?.string else { continue }
-                let ls = t.split(separator: "\n").map(String.init).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                for l in ls.prefix(1) + ls.suffix(1) where key(l).count > 3 { seen[key(l), default: []].insert(i) }
-            }
-            let heads = Set(seen.filter { $0.value.count >= max(2, (read.count + 1) / 2) }.keys)
-            for i in start.page..<doc.pageCount {
-                guard let p = doc.page(at: i), let s = p.string as NSString? else { continue }
-                let from = i == start.page ? start.at : 0
-                s.enumerateSubstrings(in: NSRange(location: from, length: s.length - from), options: .byLines) { sub, r, _, _ in
-                    guard let sub, !sub.trimmingCharacters(in: .whitespaces).isEmpty, !heads.contains(key(sub)) else { return }
-                    lines.append((p, r, sub))
-                }
-            }
-            // entries open after a line ending a sentence: surname first ("Aho, A. V.;", ICML's "Bengio, Yoshua,"),
-            // initials first ("G. Aglin,"), or IJCAI's label ("[Alvarez Melis and Jaakkola, 2018]")
-            let particle = "(?:(?:van|von|de|der|den|di|du|da|del|la|le)\\s+)*"
-            let forms: [(Form, NSRegularExpression)] = [
-                (.label, try! NSRegularExpression(pattern: "^\\s*\\[[^\\]]{2,80}?(?:19|20)\\d{2}[a-z]?\\]")),
-                (.surname, try! NSRegularExpression(pattern: "^\\s*" + particle + "\\p{Lu}[\\p{L}\\u00A8\\u00B4'’ -]{0,40}?,\\s|^\\s*\\p{Lu}[\\p{L}&' -]{0,40}?\\.\\s+(?:19|20)\\d{2}")),
-                (.initials, try! NSRegularExpression(pattern: "^\\s*(?:\\p{Lu}\\.[\\s-]*)+" + particle + "\\p{Lu}[\\p{L}\\u00A8\\u00B4'’-]+(?:,|\\.|\\s+and\\s)")),
-            ]
-            var starts: [(k: Int, form: Form)] = []
-            var before = ""
-            for (k, l) in lines.enumerated() {
-                let t = l.text.trimmingCharacters(in: .whitespaces)
-                if k == 0 || before.hasSuffix(".") || before.hasSuffix(".)") || before.hasSuffix("]"),
-                   let f = forms.first(where: { $0.1.firstMatch(in: t, range: NSRange(location: 0, length: (t as NSString).length)) != nil }) { starts.append((k, f.0)) }
-                if t.count > 3, !t.allSatisfy(\.isNumber) { before = t }
-            }
-            self.lines = lines; self.starts = starts
-        }
-        /// A page's number between entries (the last in a column runs on to it) is no entry's.
-        static func isFolio(_ t: String) -> Bool { let t = t.trimmingCharacters(in: .whitespaces); return !t.isEmpty && t.allSatisfy(\.isNumber) }
-        func end(_ n: Int) -> Int { n + 1 < starts.count ? starts[n + 1].k : min(lines.count, starts[n].k + 8) }
-        func text(_ n: Int) -> String { CiteFinder.joined(lines[starts[n].k..<end(n)].map(\.text).filter { !Self.isFolio($0) }) }
-    }
-
-    /// AAAI's style forbids hyperref, so the entry is matched in the text: its first author the surname, its text
-    /// holding the year, as many authors as the citation names.
+    /// An author-year citation's entry in the reference list (ReferenceList.entry(cited:)), and where a jump lands.
     public static func reference(for m: Mention, index: CiteIndex) -> (entry: CiteFinder.Entry, page: PDFPage, point: CGPoint)? {
-        guard case let .cited(surname, last, named, year) = m.kind, let bib = index.bibliography else { return nil }
-        let lines = bib.lines, starts = bib.starts
-        func end(_ n: Int) -> Int { bib.end(n) }
-        func text(_ n: Int) -> String { bib.text(n) }
-        func isFolio(_ t: String) -> Bool { Bibliography.isFolio(t) }
-        let yearRe = try! NSRegularExpression(pattern: "\\b" + NSRegularExpression.escapedPattern(for: year) + (year.last!.isLetter ? "" : "(?![a-z])"))
-        var candidates: [(n: Int, fits: Bool)] = []
-        for n in starts.indices {
-            let t = text(n)
-            guard yearRe.firstMatch(in: t, range: NSRange(location: 0, length: (t as NSString).length)) != nil else { continue }
-            let first: String, count: Int
-            // a list of authors ends at its year (AAAI's) or at a word ending a sentence ("Courville, Aaron.")
-            let listEnd = t.range(of: "\\p{L}{2,}\\.(?:\\s|$)", options: .regularExpression)?.upperBound ?? t.endIndex
-            switch starts[n].form {
-            case .surname:
-                first = String(t.prefix(while: { $0 != "," && $0 != "." }))
-                let list = String(t[..<min(t.range(of: year)?.lowerBound ?? t.endIndex, listEnd)])
-                // AAAI's "Aho, A. V.; Garey, M. R.; and Ullman, J. D."; ICML's names in pairs, "Bengio, Yoshua, Goodfellow, Ian J, and Courville, Aaron"
-                count = list.contains(";") ? list.split(separator: ";").count : max(1, Self.names(list).count / 2)
-            case .initials:
-                let rest = t.replacingOccurrences(of: "^\\s*(?:\\p{Lu}\\.[\\s-]*)+", with: "", options: .regularExpression)
-                first = rest.components(separatedBy: " and ")[0].prefix(while: { $0 != "," && $0 != "." }).description
-                count = Self.names(String(t[..<listEnd])).count
-            case .label:
-                let label = String(t.drop(while: { $0 != "[" }).dropFirst().prefix(while: { $0 != "]" }))
-                first = label.components(separatedBy: " et al")[0].components(separatedBy: " and ")[0].components(separatedBy: " & ")[0].prefix(while: { $0 != "," }).description
-                count = label.contains("et al") ? 3 : label.contains(" and ") || label.contains("&") ? 2 : 1
-            }
-            // compared folded (case, accents, hyphens: a small-caps list, "R´enyi", "Santos-Rodriguez" broken at a line's end)
-            guard fold(first) == fold(surname) || fold(first).hasSuffix(fold(surname)) else { continue }
-            let fits = named == 0 ? count >= 3 : count == named && (last.map { fold(t[..<listEnd]).contains(fold($0)) } ?? true)
-            candidates.append((n, fits))
-        }
-        // a tie, or none of several fitting, finds nothing: Zotero refuses a tie rather than guess
-        let fitting = candidates.filter(\.fits)
-        guard let pick = candidates.count == 1 ? candidates.first : fitting.count == 1 ? fitting.first : nil else { return nil }
-        var pieces: [(page: PDFPage, rect: CGRect)] = []
-        for l in lines[starts[pick.n].k..<end(pick.n)] where !isFolio(l.text) {
-            guard let b = l.page.selection(for: l.range)?.bounds(for: l.page), !b.isEmpty else { continue }
-            if let last = pieces.last, last.page === l.page, abs(last.rect.minX - b.minX) < 40 || (b.minX > last.rect.minX && b.minX < last.rect.maxX) {
-                pieces[pieces.count - 1].rect = last.rect.union(b)
-            } else { pieces.append((l.page, b)) }
-        }
-        guard let top = pieces.first else { return nil }
-        let entry = CiteFinder.Entry(pieces: pieces.map { ($0.page, $0.rect.insetBy(dx: -6, dy: -2)) }, text: CiteFinder.alone(text(pick.n)))
-        return (entry, top.page, CGPoint(x: top.rect.minX, y: top.rect.maxY + 1))
+        guard let list = index.list, let k = list.entry(cited: m), let p = index.doc.page(at: list.entries[k].top.page) else { return nil }
+        return (list.entries[k].card, p, list.entries[k].top.point)
     }
 
     public static func resolve(_ m: Mention, from page: PDFPage, index: CiteIndex) -> (page: PDFPage, point: CGPoint)? {
@@ -743,7 +656,10 @@ public enum LinkFinder {
         case .equation: pattern = "(?m)\\(\(esc)\\)[ \\t]*$"
         case .statement(let w): pattern = "(?mi)^[ \\t]*\(w)[ \\t]+\(esc)[ \\t]*[.(:]"
         case .cited: return reference(for: m, index: index).map { ($0.page, $0.point) }
-        case .citation: pattern = "(?m)^[ \\t]*\\[\(esc)\\]"
+        case .citation:
+            guard index.numbers(of: m) != nil, let list = index.list, let n = Int(m.label), let k = list.entry(number: n),
+                  let p = index.doc.page(at: list.entries[k].top.page) else { return nil }
+            return (p, list.entries[k].top.point)
         }
         guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
         // the mention is the thing itself (a caption's "Figure 1:", a theorem's "Theorem 1 (", a heading): it names
@@ -759,7 +675,6 @@ public enum LinkFinder {
             if m.kind == .equation, b.maxX < p.bounds(for: .mediaBox).midX { return nil }   // a number at the column's right, not in the text
             let at = (page: p, point: CGPoint(x: b.minX, y: b.maxY + 1))
             switch m.kind {
-            case .citation: found = (at.page, at.point, 0)   // the last: the references come after the text
             case .section:
                 let size = fontSize(p, b)
                 if body > 0, size < body * 0.98 { return nil }

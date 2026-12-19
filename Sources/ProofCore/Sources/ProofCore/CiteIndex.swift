@@ -1,14 +1,18 @@
 // what the citation work reads from a document once rather than once a question, as Zotero's reader reads a paper's
-// structure in one pass (zotero/pdf-worker): the bibliography, the lines a target can stand on, each page's mentions
+// structure in one pass (zotero/pdf-worker): the reference list, the lines a target can stand on, each page's mentions
 import PDFKit
 
 public final class CiteIndex {
     let doc: PDFDocument
     public init(_ doc: PDFDocument) { self.doc = doc }
 
-    /// Where the bibliography starts, and its entries.
-    private(set) lazy var references = LinkFinder.bibliography(in: doc)
-    private(set) lazy var bibliography = references.map { LinkFinder.Bibliography(doc, from: $0) }
+    /// The reference list (docs/CITATIONS.md), read once.
+    public private(set) lazy var list: ReferenceList? = ReferenceList(doc, text: text)
+    private var texts: [ObjectIdentifier: CiteFinder.PageText] = [:]
+    func text(_ p: PDFPage) -> CiteFinder.PageText {
+        if let t = texts[ObjectIdentifier(p)] { return t }
+        let t = CiteFinder.PageText(p); texts[ObjectIdentifier(p)] = t; return t
+    }
 
     typealias Line = (page: Int, range: NSRange, text: String)
     private lazy var lines: [Line] = {
@@ -34,8 +38,7 @@ public final class CiteIndex {
         case .section: key = "section"; filter = "^[ \\t]*(?:Appendix[ \\t]+)?\\S+[ \\t]+\\p{Lu}"
         case .equation: key = "equation"; filter = "\\)[ \\t]*$"
         case .statement: key = "statement"; filter = "(?i)^[ \\t]*(?:theorem|assumption|example|lemma|proposition|corollary|definition|remark)[ \\t]+"
-        case .citation: key = "citation"; filter = "^[ \\t]*\\["
-        case .cited: return []
+        case .citation, .cited: return []
         }
         if let known = candidates[key] { return known }
         let re = try! NSRegularExpression(pattern: filter)
@@ -43,6 +46,9 @@ public final class CiteIndex {
         candidates[key] = found
         return found
     }
+
+    /// The numbers a numeric citation stands for, by LinkFinder.numbers(cited:last:).
+    func numbers(of m: LinkFinder.Mention) -> [Int]? { LinkFinder.numbers(cited: m.written, last: list?.lastLabel ?? 0) }
 
     private var mentions: [Int: [LinkFinder.Mention]] = [:]
     func mentions(on i: Int) -> [LinkFinder.Mention] {

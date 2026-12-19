@@ -2,13 +2,16 @@ import AppKit
 import SwiftUI
 
 package struct TabChip: View {
-  package let title: String, on: Bool, over: Bool, ruled: Bool
-  package var height: CGFloat = Frame.button
-  package var quietInset: CGFloat = Frame.tabQuietInset
-  package var closes = true
-  package let close: () -> Void
+  let title: String, on: Bool, over: Bool, ruled: Bool
+  var height: CGFloat = Frame.button
+  var quietInset: CGFloat = Frame.tabQuietInset
+  var closes = true
+  /// a colour of its own: its ground while shown, lighter under the pointer, none quiet
+  var tint: TagTint? = nil
+  let close: () -> Void
   /* a tab chosen, by a click or a key, in every app: lit in place, never sliding across the tabs between */
-  package static let choose = Animation.easeOut(duration: 0.15)
+  package static let chooseSeconds = 0.15
+  package static let choose = Animation.easeOut(duration: chooseSeconds)
   package var body: some View {
     ZStack {
       Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
@@ -24,12 +27,13 @@ package struct TabChip: View {
       .padding(.leading, Frame.tabCloseInset(height))
     }
     .frame(maxWidth: .infinity).frame(height: height)
-    .tabGround(on: on, over: over)
+    .tabGround(on: on, over: over, tint: tint)
     .overlay(alignment: .leading) { if ruled { Rectangle().fill(.separator).frame(width: 1, height: Frame.tabRule) } }
     .contentShape(Capsule())
     .zIndex(on ? 1 : 0)
   }
-  package init(title: String, on: Bool, over: Bool, ruled: Bool, height: CGFloat = Frame.button, quietInset: CGFloat = Frame.tabQuietInset, closes: Bool = true, close: @escaping () -> Void) {
+  package init(title: String, on: Bool, over: Bool, ruled: Bool, height: CGFloat = Frame.button, quietInset: CGFloat = Frame.tabQuietInset, closes: Bool = true, tint: TagTint? = nil, close: @escaping () -> Void) {
+    self.tint = tint
     self.title = title
     self.on = on
     self.over = over
@@ -95,24 +99,24 @@ package protocol TabScrolling: AnyObject {
 
 package final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
   @Published package private(set) var id: ID?
-  @Published package private(set) var slot = 0
+  @Published private(set) var slot = 0
   /// pulled up or down out of the strip: the others close up and a faded card shows in the tab's slot
   @Published package private(set) var out = false
-  @Published package private(set) var card = false
+  @Published private(set) var card = false
   /// the tab taken from its slot, a frame after its copy is up over it
-  @Published package private(set) var gap = false
+  @Published private(set) var gap = false
   private var from = 0, count = 0, pitch: CGFloat = 1, height: CGFloat = 0, grab = CGPoint.zero, home = NSPoint.zero
   /// the pointer in the global space, and how far a scrolling strip has moved under it since the press
   package var pointer: CGPoint?
   private var shift: CGFloat = 0, last = CGSize.zero
   /// the others' slide, measured within a frame of the reorderable containers'
-  package static var spring: Animation { .smooth(duration: 0.5) }
+  static var spring: Animation { .smooth(duration: 0.5) }
   /// the copy's opacity, measured from the containers' drag image: a title of 235 over a ground of 111 drawn at 224
-  package static var lifted: Double { 0.91 }
+  static var lifted: Double { 0.91 }
   package var dragging: Bool { id != nil }
 
   /// `on`, `over`: the tab's look at the press, which its copy keeps
-  package func begin(_ id: ID, at i: Int, of n: Int, frame: CGRect, start: CGPoint, moved t: CGSize, title: String, on: Bool, over: Bool) {
+  func begin(_ id: ID, at i: Int, of n: Int, frame: CGRect, start: CGPoint, moved t: CGSize, title: String, on: Bool, over: Bool) {
     self.id = id; from = i; slot = i; count = n; pitch = max(frame.width, 1); height = frame.height
     shift = 0; last = t
     grab = CGPoint(x: start.x - frame.minX, y: start.y - frame.minY)
@@ -127,7 +131,7 @@ package final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
     }
   }
   package func scroll(by d: CGFloat) { shift += d; moved(last) }
-  package func moved(_ t: CGSize) {
+  func moved(_ t: CGSize) {
     last = t
     TabFloat.shared.follow()
     let y = grab.y + t.height, nowOut = y < -10 || y > height + 10
@@ -146,13 +150,13 @@ package final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
     if nearest != slot { withAnimation(Self.spring) { slot = nearest } }
   }
   /// the others one place aside for the dragged tab; the dragged one stays in its slot, a gap or a card
-  package func offset(_ tab: ID, at i: Int) -> CGSize {
+  func offset(_ tab: ID, at i: Int) -> CGSize {
     guard id != nil, tab != id else { return .zero }
     if from < slot, i > from, i <= slot { return CGSize(width: -pitch, height: 0) }
     if slot < from, i >= slot, i < from { return CGSize(width: pitch, height: 0) }
     return .zero
   }
-  package func opacity(_ tab: ID) -> Double {
+  func opacity(_ tab: ID) -> Double {
     guard tab == id, gap else { return 1 }
     return card ? 0.53 : 0
   }
@@ -176,7 +180,7 @@ package final class TabDrag<ID: Hashable>: ObservableObject, TabScrolling {
     if out { TabFloat.shared.flyAndFade(to: to, then: finish) } else { TabFloat.shared.glide(to: to, then: finish) }
   }
   /// let go away from the strip where something takes the tab (another window, or a window of its own): no way home
-  package func dropped() {
+  func dropped() {
     var cut = Transaction(); cut.disablesAnimations = true
     withTransaction(cut) { reset() }
     TabFloat.shared.close()
@@ -228,10 +232,10 @@ extension View {
 
 /* the dragged tab's one copy, a panel of its own above the window so it can go beyond it, the grab point under the pointer */
 package final class TabFloat {
-  package static let shared = TabFloat()
+  static let shared = TabFloat()
   private var panel: NSPanel?
   private var grab = CGPoint.zero, size = CGSize.zero
-  package func prepare(_ title: String, on: Bool, over: Bool, size: CGSize, grab: CGPoint) {
+  func prepare(_ title: String, on: Bool, over: Bool, size: CGSize, grab: CGPoint) {
     close()
     self.grab = grab; self.size = size
     let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -243,7 +247,7 @@ package final class TabFloat {
     follow()
     p.orderFront(nil)
   }
-  package func follow() {
+  func follow() {
     guard let p = panel else { return }
     let m = NSEvent.mouseLocation
     p.setFrameOrigin(NSPoint(x: m.x - grab.x, y: m.y - (size.height - grab.y)))
@@ -259,7 +263,7 @@ package final class TabFloat {
     }, forMode: .common)   /* AppKit may still be tracking the mouse in its own mode when the tab is let go */
   }
   /// AppKit's drag image going home, measured: 0.22 s easing out, then faded away on the slot over 0.25 s
-  package func flyAndFade(to origin: NSPoint, then done: @escaping () -> Void) {
+  func flyAndFade(to origin: NSPoint, then done: @escaping () -> Void) {
     move(to: origin, seconds: 0.22, curve: { s in let f = min(1, s / 0.22); return 1 - (1 - f) * (1 - f) }) { [weak self] in
       guard let p = self?.panel else { done(); return }
       let fade = Date()
@@ -271,28 +275,28 @@ package final class TabFloat {
     }
   }
   /// into the new place on the others' spring: no bounce, response 0.5 s, as SwiftUI's.smooth(duration: 0.5)
-  package func glide(to origin: NSPoint, then done: @escaping () -> Void) {
+  func glide(to origin: NSPoint, then done: @escaping () -> Void) {
     let w = 2 * Double.pi / 0.5
     move(to: origin, seconds: 0.55, curve: { s in 1 - (1 + w * s) * exp(-w * s) }, then: done)
   }
-  package func close() { panel?.orderOut(nil); panel = nil }
+  func close() { panel?.orderOut(nil); panel = nil }
 }
 
 package final class TabTargetView: NSView {
   package static let all = NSHashTable<TabTargetView>.weakObjects()
   package var count = 0
-  package var take: ([AnyHashable], Int?) -> Void = { _, _ in }
+  var take: ([AnyHashable], Int?) -> Void = { _, _ in }
   package override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { Self.all.add(self) } else { Self.all.remove(self) } }
   package override func hitTest(_ point: NSPoint) -> NSView? { nil }
   package var screenFrame: NSRect? { window.map { $0.convertToScreen(convert(bounds, to: nil)) } }
   /// the place a point on the screen falls at among its tabs
-  package func place(_ p: NSPoint) -> Int? {
+  func place(_ p: NSPoint) -> Int? {
     guard let f = screenFrame, count > 0, f.width > 0 else { return nil }
     let i = Int(((p.x - f.minX) / f.width * CGFloat(count)).rounded())
     return i < count ? max(0, i) : nil
   }
   /// the target under a point on the screen, in the frontmost window there; a strip's height grown so a near miss lands
-  package static func at(_ p: NSPoint) -> TabTargetView? {
+  static func at(_ p: NSPoint) -> TabTargetView? {
     let order = NSApp.orderedWindows
     return all.allObjects
       .filter { v in v.window?.isVisible == true && v.screenFrame.map { $0.insetBy(dx: 0, dy: -12).contains(p) } == true }
@@ -320,11 +324,11 @@ extension Array {
 
 /* the room shared alike and every tab narrowed alike down to `narrowest`, as Chrome's and Firefox's tab strips do */
 package struct TabTrack: Layout {
-  package static let narrowest: CGFloat = Frame.tabLeast
-  package var height: CGFloat = Frame.button
-  package var widest: CGFloat = Frame.tabMost
+  static let narrowest: CGFloat = Frame.tabLeast
+  var height: CGFloat = Frame.button
+  var widest: CGFloat = Frame.tabMost
   /// while set, every tab this wide (TabHold)
-  package var held: CGFloat? = nil
+  var held: CGFloat? = nil
   private func width(_ n: Int, _ room: CGFloat?) -> CGFloat {
     guard n > 0 else { return 0 }
     if let held { return held }
@@ -350,12 +354,12 @@ package struct TabTrack: Layout {
 /// TabTrack in `room`, scrolling once its tabs are at `narrowest`, as Bonsplit's tab bar (MIT): an edge with more
 /// beyond it faded, with an arrow that scrolls a strip's width, the tab shown scrolled clear of the fades
 package struct TabScroll<Content: View>: View {
-  package let count: Int, room: CGFloat, shown: Int?
-  package var height: CGFloat = Frame.button, widest: CGFloat = Frame.tabMost, held: CGFloat? = nil
-  package var drag: (any TabScrolling)? = nil
-  package var dragging = false
-  @ViewBuilder package let content: Content
-  package static var fade: CGFloat { 48 }
+  let count: Int, room: CGFloat, shown: Int?
+  var height: CGFloat = Frame.button, widest: CGFloat = Frame.tabMost, held: CGFloat? = nil
+  var drag: (any TabScrolling)? = nil
+  var dragging = false
+  @ViewBuilder let content: Content
+  static var fade: CGFloat { 48 }
   @State private var position = ScrollPosition()
   @State private var x: CGFloat = 0
   @State private var over = false
@@ -366,7 +370,7 @@ package struct TabScroll<Content: View>: View {
   @State private var edgeTimer: Timer?
   private var each: CGFloat { held ?? TabTrack.narrowest }
   private var total: CGFloat { each * CGFloat(count) }
-  package var scrolls: Bool { room > 0 && CGFloat(count) * TabTrack.narrowest > room }
+  var scrolls: Bool { room > 0 && CGFloat(count) * TabTrack.narrowest > room }
 
   package var body: some View {
     if !scrolls {
@@ -495,16 +499,16 @@ package struct TabScroll<Content: View>: View {
 /// glass as the header's buttons are; dragged into another order, out into a window of their own, or onto another
 /// window's tabs (TabDrag, tabsTarget).
 package struct FileTabs<ID: Hashable>: View {
-  package let ids: [ID]
-  package let shown: ID?
-  package var height: CGFloat = 32
-  package let title: (ID) -> String
-  package let help: (ID) -> String
-  package let show: (ID) -> Void
-  package let close: (ID) -> Void
-  package let order: ([ID]) -> Void
-  package let tearOff: ([ID], NSPoint) -> Void
-  package let take: ([ID], ID?) -> Void
+  let ids: [ID]
+  let shown: ID?
+  var height: CGFloat = 32
+  let title: (ID) -> String
+  let help: (ID) -> String
+  let show: (ID) -> Void
+  let close: (ID) -> Void
+  let order: ([ID]) -> Void
+  let tearOff: ([ID], NSPoint) -> Void
+  let take: ([ID], ID?) -> Void
   @State private var hovered: ID?
   @StateObject private var drag = TabDrag<ID>()
 
@@ -565,7 +569,7 @@ package struct FileTabs<ID: Hashable>: View {
 
 extension View {
   /// A tab's own ground: raised while it is shown, the pointer's fill while it is under it
-  package func tabGround(on: Bool, over: Bool) -> some View { modifier(TabGround(on: on, over: over)) }
+  package func tabGround(on: Bool, over: Bool, tint: TagTint? = nil) -> some View { modifier(TabGround(on: on, over: over, tint: tint)) }
   /// The capsule behind a window's tabs, every strip's: the app's glass
   package func tabTrackGround() -> some View { modifier(TabTrackGround()) }
 }
@@ -575,14 +579,27 @@ private struct TabTrackGround: ViewModifier {
   }
 }
 private struct TabGround: ViewModifier {
+  static let vivid = 0.3   /* the tag's mark over the shown tab's shade */
   let on: Bool, over: Bool
+  var tint: TagTint? = nil
   @Environment(\.colorScheme) private var scheme
   func body(content: Content) -> some View {
     content.background {
-      if on {
-        Capsule().fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
+      if let tint, on {
+        Capsule().fill(tint.chosen).overlay(Capsule().fill(tint.mark.opacity(Self.vivid)))
           .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
           .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
+      } else if let tint, over {
+        Capsule().fill(tint.plain.opacity(0.5))
+      } else if on {
+        /* the card's own ground, edge and top light, on a blur so what it covers never reads through */
+        let day = scheme == .light
+        Capsule().fill(.ultraThinMaterial)
+          .overlay(Capsule().fill(day ? Color.white.opacity(Card.amount.normal) : Color(white: Card.nightGround).opacity(Card.amount.normal)))
+          .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
+          .overlay(Capsule().strokeBorder(Color.white.opacity(day ? Card.edge.day : Card.edge.night), lineWidth: Card.edge.width))
+          .overlay(LinearGradient(colors: [.white.opacity(day ? Card.topLight.day : Card.topLight.night), .clear], startPoint: .top, endPoint: .center)
+            .mask(Capsule().strokeBorder(lineWidth: 1)))
       } else if over {
         Capsule().fill(Color.primary.opacity(scheme == .dark ? 0.08 : 0.06))
       }

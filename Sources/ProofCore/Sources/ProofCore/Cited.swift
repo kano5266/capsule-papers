@@ -18,12 +18,11 @@ extension CiteSearch {
     public func readCitations(onPage i: Int) {
         guard !citedRead.contains(i), let page = doc.page(at: i) else { return }
         citedRead.insert(i)
-        guard let refs = index.references?.page else { return }
+        guard let list = index.list else { return }
         func add(_ f: Found?, _ lines: [CGRect]) {
             // a reference has no page label; a figure's or a section's has
             guard let f, f.page == nil, let first = f.entry.pieces.first, !lines.isEmpty else { return }
             let p = doc.index(for: first.page)
-            guard p >= refs else { return }
             let key = "\(p) \(Int(first.rect.minX)) \(Int(first.rect.minY))"
             let k: Int
             if let known = citedKeys[key] { k = known } else { cited.append(Cited(entry: f.entry, citations: [])); k = cited.count - 1; citedKeys[key] = k }
@@ -48,10 +47,13 @@ extension CiteSearch {
             seen.append(link.bounds)
             add(find(.link(page: i, bounds: link.bounds)), around.map { LinkFinder.span(of: $0.mention, on: page) } ?? [a.bounds])
         }
-        for m in index.mentions(on: i) where m.isCited || m.kind == .citation {
+        // a list's own labels and names are no citations
+        for m in index.mentions(on: i) where (m.isCited || m.kind == .citation) && !list.holds(page: i, m.rect) {
             // one on a link is that link's, read above, though the link be another's too (a table's rows set close)
-            guard !links.contains(where: { a in (m.lines.isEmpty ? [m.rect] : m.lines).contains { $0.intersects(a.bounds) } }) else { continue }
-            add(find(.mention(page: i, m)), m.lines.isEmpty ? [m.rect] : m.lines)
+            let lines = m.lines.isEmpty ? [m.rect] : m.lines
+            guard !links.contains(where: { a in lines.contains { $0.intersects(a.bounds) } }) else { continue }
+            if m.isCited { add(find(.mention(page: i, m)), lines); continue }
+            for n in index.numbers(of: m) ?? [] { add(find(.mention(page: i, m.citing(n))), lines) }
         }
     }
 

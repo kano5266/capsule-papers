@@ -9,9 +9,9 @@ package enum Appearance {
   }
 }
 
-package struct AppearancePicker: View {
+struct AppearancePicker: View {
   @AppStorage("appearance") private var appearance = "system"
-  package var body: some View {
+  var body: some View {
     Picker("Appearance", selection: $appearance) {
       Text("System").tag("system")
       Text("Light").tag("light")
@@ -20,7 +20,7 @@ package struct AppearancePicker: View {
     .pickerStyle(.segmented)
     .onChange(of: appearance) { _, v in Appearance.apply(v) }
   }
-  package init() {}
+  init() {}
 }
 
 /* AppleLanguages in the app's own defaults, the preference System Settings writes for one app, so the two agree; a
@@ -49,7 +49,7 @@ package enum AppLanguage {
     return Bundle.preferredLocalizations(from: choices, forPreferences: mac ?? ["en"]).first ?? "en"
   }
   /* the language just chosen speaks for itself */
-  package static func said(_ r: LocalizedStringResource, in code: String) -> String {
+  static func said(_ r: LocalizedStringResource, in code: String) -> String {
     var r = r; r.locale = Locale(identifier: code); return String(localized: r)
   }
   /* a document is asked about first, as any quit asks */
@@ -63,11 +63,11 @@ package enum AppLanguage {
   }
 }
 
-package struct LanguagePicker: View {
+struct LanguagePicker: View {
   @State private var chosen = AppLanguage.chosen
   @State private var asking = false
   private var app: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "" }
-  package var body: some View {
+  var body: some View {
     let next = AppLanguage.next(for: chosen)
     Picker("Language", selection: $chosen) {
       Text("System Language").tag("")
@@ -90,5 +90,5 @@ package struct LanguagePicker: View {
       }
     }
   }
-  package init() {}
+  init() {}
 }

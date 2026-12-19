@@ -21,7 +21,7 @@ open class AnchoredTextView: VimTextView {
 
   /// The find's place gone to (Find.swift), inked over the marks.
   private var markedNow: NSRange?
-  package var markedPlace: NSRange? { markedNow }
+  var markedPlace: NSRange? { markedNow }
   package override func mark(_ ranges: [NSRange]) {
     if let was = markedNow { unink(was) }
     markedNow = nil
@@ -32,7 +32,7 @@ open class AnchoredTextView: VimTextView {
     if again, let now = markedNow { paintCurrent(now) }
     return again
   }
-  package func markCurrent(_ range: NSRange?) {
+  func markCurrent(_ range: NSRange?) {
     let length = (string as NSString).length
     let was = markedNow.flatMap { NSMaxRange($0) <= length ? $0 : nil }, now = range.flatMap { NSMaxRange($0) <= length ? $0 : nil }
     markedNow = now
@@ -80,13 +80,13 @@ open class AnchoredTextView: VimTextView {
   private var scrolled = false                      /* since the last frame */
   private var editedAfter = false                   /* the text after the line edited since */
   private var ended = false                         /* a window's live resize just ended */
-  package var resizing = 0                                  /* the view's own size changing: the clip view's scroll then is AppKit's */
-  package var dragging = 0                                  /* a selection being dragged: AppKit's scrolls toward the pointer are the reader's */
+  var resizing = 0                                  /* the view's own size changing: the clip view's scroll then is AppKit's */
+  var dragging = 0                                  /* a selection being dragged: AppKit's scrolls toward the pointer are the reader's */
   package private(set) var corrections = 0, corrected: CGFloat = 0   /* read by trials */
 
-  package init(_ view: NSTextView) { self.view = view }
+  init(_ view: NSTextView) { self.view = view }
 
-  package func watch() {
+  func watch() {
     guard let sv = view?.enclosingScrollView, sv !== watched else { return }
     observers.forEach { NotificationCenter.default.removeObserver($0) }
     watched = sv
@@ -128,7 +128,7 @@ open class AnchoredTextView: VimTextView {
     held = view.frame.size
   }
 
-  package func hold() {
+  func hold() {
     guard let view, view.textLayoutManager == nil, !view.isHiddenOrHasHiddenAncestor, let lm = view.layoutManager else { return }
     guard !scrolling, let a = line, let clip = view.enclosingScrollView?.contentView else { return }
     /* the text before the line counts as well as the size: TextKit gives the view its new height only as it draws, so
@@ -160,18 +160,18 @@ open class AnchoredTextView: VimTextView {
   }
 
   /// As a live resize ends AppKit lays the views out once more and scrolls the text by itself, drawing no frame between.
-  package func liveResizeEnded() {
+  func liveResizeEnded() {
     ended = true; hold()
     DispatchQueue.main.async { [weak self] in self?.ended = true; self?.hold() }
   }
 
-  package func changed(_ range: NSRange) {
+  func changed(_ range: NSRange) {
     guard let a = line else { return }
     if range.location <= a.char { moved = true } else { editedAfter = true }
   }
 
   /// `range` is in the text after the edit, as the text storage reports it.
-  package func edited(_ range: NSRange, changeInLength delta: Int) {
+  func edited(_ range: NSRange, changeInLength delta: Int) {
     guard let a = line, range.location < a.char else { return }
     line = (max(range.location, a.char + delta), a.offset)
   }

@@ -7,7 +7,7 @@
    language.js, notes/document.js) and live.js.
 
      __live.decorate(text, from, to) → JSON: [{ from, to, kind, cls, block, style, tone, widget }] in UTF-16 offsets (tone: a
-       highlight's, as written, ==words=={tone=pink}); a citation's widget its keys; an object's
+       highlight's, as written, ==words=={tone=pink}); a citation's widget its keys and each one's locator ("" for none); an object's
        widget carries its kind and what it is drawn from (a listing's text and language, a picture's path, a table's or
        any object's own lines, raw)
      The text is handed over whole only to decorate; this side keeps it, and an edit is applied to it here, so that a
@@ -102,7 +102,7 @@ function data(r) {
   var s = r.value.spec, w = s.widget, o = w && w.o;
   return { from: r.from, to: r.to, kind: r.value.kind, cls: s.class || s.tagName || null, block: !!s.block,
            style: (s.attributes && s.attributes.style) || null, tone: (s.attributes && s.attributes["data-tone"]) || null,
-           widget: w ? { type: w.constructor.name, tex: w.tex || (o && o.latex) || null, keys: w.keys || null, mark: w.kind || null, depth: w.depth, n: w.n, done: w.done,
+           widget: w ? { type: w.constructor.name, tex: w.tex || (o && o.latex) || null, keys: w.keys || null, locators: w.locators || null, mark: w.kind || null, depth: w.depth, n: w.n, done: w.done,
                          obj: (o && o.kind) || null, src: (o && o.src) || w.src || null, text: (o && typeof o.text === "string") ? o.text : null,
                          lang: (o && o.lang) || null, alt: (o && o.alt) || w.alt || null, height: (o && o.height != null) ? String(o.height) : null,
                          raw: (w.key && o) ? w.key.split("\n").slice(1).join("\n") : null } : null };

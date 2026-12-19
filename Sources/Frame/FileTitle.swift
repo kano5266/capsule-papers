@@ -15,8 +15,8 @@ package enum FolderName {
    right-click shows the path menu: AppKit's pop-up path control, the cell the window's title uses
    (NSThemeDocumentButton's pathCellClicked:), without the control's own Choose…. */
 package struct FileTitleLabel: View {
-  package let name: String, folder: String
-  package var arrow = false   // under the pointer, or while what it opened is open
+  let name: String, folder: String
+  var arrow = false   // under the pointer, or while what it opened is open
   package var body: some View {
     HStack(spacing: 6) {
       HStack(spacing: 4) {
@@ -39,10 +39,10 @@ package struct FileTitleLabel: View {
 }
 
 package struct FileTitle: View {
-  package let name: String, folder: String, url: URL?
-  package var opens = false   // a plain click opens something (Text's: the system's popover): the arrow under the pointer
-  package var open = false   // what it opened still open: the arrow stays
-  package var click: (NSView) -> Void = { _ in }   // a plain click, with the view to hang a popover from
+  let name: String, folder: String, url: URL?
+  var opens = false   // a plain click opens something (Text's: the system's popover): the arrow under the pointer
+  var open = false   // what it opened still open: the arrow stays
+  var click: (NSView) -> Void = { _ in }   // a plain click, with the view to hang a popover from
   @State private var over = false
   package var body: some View {
     /* never wider than the line gives it: with a long folder the header grew past the window */
@@ -61,19 +61,19 @@ package struct FileTitle: View {
 }
 
 /* the title's presses, AppKit's: a plain click told, ⌘- or Control-click and right-click the path menu */
-package struct TitleClicks: NSViewRepresentable {
-  package let url: URL?
-  package let hover: (Bool) -> Void
-  package let click: (NSView) -> Void
-  package func makeNSView(context: Context) -> ClickView { ClickView() }
-  package func updateNSView(_ v: ClickView, context: Context) { v.url = url; v.hover = hover; v.click = click }
+struct TitleClicks: NSViewRepresentable {
+  let url: URL?
+  let hover: (Bool) -> Void
+  let click: (NSView) -> Void
+  func makeNSView(context: Context) -> ClickView { ClickView() }
+  func updateNSView(_ v: ClickView, context: Context) { v.url = url; v.hover = hover; v.click = click }
 
-  package final class ClickView: NSView, NSPathControlDelegate {
-    package var url: URL? { didSet { if url != oldValue { path.url = url } } }
-    package var hover: (Bool) -> Void = { _ in }
-    package var click: (NSView) -> Void = { _ in }
+  final class ClickView: NSView, NSPathControlDelegate {
+    var url: URL? { didSet { if url != oldValue { path.url = url } } }
+    var hover: (Bool) -> Void = { _ in }
+    var click: (NSView) -> Void = { _ in }
     private let path = NSPathControl()
-    package override init(frame: NSRect) {
+    override init(frame: NSRect) {
       super.init(frame: frame)
       /* one area for good, following the visible rect by itself: an area replaced with the pointer in it reports an
          exit at once, and the title's width changes at each frame of its arrow's coming */
@@ -85,17 +85,17 @@ package struct TitleClicks: NSViewRepresentable {
       path.frame = bounds; path.autoresizingMask = [.width, .height]
       addSubview(path)
     }
-    package required init?(coder: NSCoder) { fatalError() }
-    package override func hitTest(_ p: NSPoint) -> NSView? { frame.contains(p) ? self : nil }
-    package override func mouseEntered(with e: NSEvent) { hover(true) }
-    package override func mouseExited(with e: NSEvent) { hover(false) }
-    package override func mouseDown(with e: NSEvent) {
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ p: NSPoint) -> NSView? { frame.contains(p) ? self : nil }
+    override func mouseEntered(with e: NSEvent) { hover(true) }
+    override func mouseExited(with e: NSEvent) { hover(false) }
+    override func mouseDown(with e: NSEvent) {
       if !e.modifierFlags.intersection([.command, .control]).isEmpty { menu() } else { click(self) }
     }
-    package override func rightMouseDown(with e: NSEvent) { menu() }
+    override func rightMouseDown(with e: NSEvent) { menu() }
     private func menu() { if url != nil { path.performClick(nil) } }
     /* the control's own menu, as the window's title has it: no Choose… and the line after it */
-    package func pathControl(_ c: NSPathControl, willPopUp menu: NSMenu) {
+    func pathControl(_ c: NSPathControl, willPopUp menu: NSMenu) {
       while let first = menu.items.first, first.isSeparatorItem || first.representedObject == nil && first.title.hasSuffix("…") { menu.removeItem(first) }
     }
     /* a part chosen: shown in Finder, the file selected, or a folder with what lies in it on the way to the file */

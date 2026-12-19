@@ -23,12 +23,12 @@ import SwiftUI
   }
 
   package func has(_ doc: String) -> Bool { docs.contains(doc) }
-  package func read() {
+  func read() {
     let all = (try? Data(contentsOf: AgentsSocket.records)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String: Any]] } ?? [:]
     let now = !ChatSwitch.stored ? [] : Set(all.compactMap { $0.value["unread"] as? Bool == true ? $0.key : nil })
     if now != docs { docs = now }
   }
-  package func seen(_ doc: String) {
+  func seen(_ doc: String) {
     docs.remove(doc)
     AgentsClient.shared.seen(doc)
   }
@@ -58,7 +58,7 @@ import SwiftUI
 /* an app's Settings › Chat: the switch, then the app's rows while it is on */
 package struct ChatSwitchRows<Rows: View>: View {
   @AppStorage(ChatSwitch.key) private var on = true
-  @ViewBuilder package let rows: Rows
+  @ViewBuilder let rows: Rows
   package var body: some View {
     Section { Toggle("Chat", isOn: $on) }
     if on { rows }

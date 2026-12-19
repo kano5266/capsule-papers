@@ -14,10 +14,14 @@ import ProofCore
   nonisolated static let width: CGFloat = 262, top: CGFloat = 0.48
   nonisolated static var picture: CGSize { let w = width - 2 * Frame.floatingInset; return CGSize(width: w, height: (w * top).rounded()) }
 
+  struct Tag: Equatable { let name: String, color: String? }
+  /* the colour a paper's tab takes in Clear: its first tag with one */
+  static func colour(of tags: [Tag]) -> String? { tags.lazy.compactMap(\.color).first }
   final class Model: ObservableObject {
     @Published var on = false
     @Published var title = ""
     @Published var byline = ""
+    @Published var tags: [Tag] = []
     @Published var image: NSImage?
   }
   /* each tab's frame in its window's SwiftUI global space, kept as laid out */
@@ -35,9 +39,9 @@ import ProofCore
   }
 
   /* dark: the reader's pages turned dark, the picture with them; looked: Looks' PEEK, the card shown with no pointer */
-  func rest(on url: URL, title: String, byline: String, dark: Bool, looked: Bool = false) {
+  func rest(on url: URL, title: String, byline: String, tags: [Tag], dark: Bool, looked: Bool = false) {
     hide()
-    let w = DispatchWorkItem { [weak self] in self?.show(url, title: title, byline: byline, dark: dark, looked: looked) }
+    let w = DispatchWorkItem { [weak self] in self?.show(url, title: title, byline: byline, tags: tags, dark: dark, looked: looked) }
     pending = w
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.rest, execute: w)
   }
@@ -49,17 +53,17 @@ import ProofCore
     withTransaction(Transaction(animation: MarkBar.motion(false))) { popup.model.on = false }
   }
 
-  private func show(_ url: URL, title: String, byline: String, dark: Bool, looked: Bool) {
+  private func show(_ url: URL, title: String, byline: String, tags: [Tag], dark: Bool, looked: Bool) {
     pending = nil
     let m = NSEvent.mouseLocation
-    let under = looked ? NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.hasPrefix("papers") == true || $0.title == "Papers") }
+    let under = looked ? LibraryWindow.shown
       : NSApp.window(withWindowNumber: NSWindow.windowNumber(at: m, belowWindowWithWindowNumber: 0))
     guard let r = frames[url], let w = under, let v = w.contentView else { return }
     let tab = v.convert(r, to: nil)
     guard looked || w.convertToScreen(tab).contains(m) else { return }
     shownFor = url
     let key = "\(url.path)|\(dark)"
-    if let image = pages.object(forKey: key as NSString) { place(image, title: title, byline: byline, under: tab, in: v); return }
+    if let image = pages.object(forKey: key as NSString) { place(image, title: title, byline: byline, tags: tags, under: tab, in: v); return }
     let backing = w.backingScaleFactor
     DispatchQueue.global(qos: .userInitiated).async {
       let image = PDFDocument(url: url)?.page(at: 0).flatMap { Self.draw($0, backing: backing, dark: dark) }
@@ -68,7 +72,7 @@ import ProofCore
           guard let image else { return }
           let peek = TabPeek.shared
           peek.pages.setObject(image, forKey: key as NSString)
-          if peek.shownFor == url { peek.place(image, title: title, byline: byline, under: tab, in: v) }
+          if peek.shownFor == url { peek.place(image, title: title, byline: byline, tags: tags, under: tab, in: v) }
         }
       }
     }
@@ -82,8 +86,8 @@ import ProofCore
   }
 
   /* 6 points under the tab, 20 in from its left, kept inside the window */
-  private func place(_ image: NSImage, title: String, byline: String, under tab: NSRect, in v: NSView) {
-    let height = NSHostingView(rootView: TabPeekCard(title: title, byline: byline, image: nil)).fittingSize.height
+  private func place(_ image: NSImage, title: String, byline: String, tags: [Tag], under tab: NSRect, in v: NSView) {
+    let height = NSHostingView(rootView: TabPeekCard(title: title, byline: byline, tags: tags, image: nil).modifier(TintedGlassRoot())).fittingSize.height
     let room = v.convert(v.bounds, to: nil)
     let x = min(tab.minX + 20, room.maxX - 8 - Self.width), y = tab.minY - 6 - height
     if popup.superview !== v { popup.removeFromSuperview(); v.addSubview(popup) }
@@ -91,18 +95,27 @@ import ProofCore
                                    height: height + 2 * CitePopup.margin), from: nil)
     let model = popup.model
     var t = Transaction(animation: model.on ? nil : MarkBar.motion(true)); t.disablesAnimations = model.on
-    withTransaction(t) { model.title = title; model.byline = byline; model.image = image; model.on = true }
+    withTransaction(t) { model.title = title; model.byline = byline; model.tags = tags; model.image = image; model.on = true }
   }
 }
 
 /* the title and authors on the glass, the page under them inset as the citation card's picture */
 private struct TabPeekCard: View {
-  let title: String, byline: String, image: NSImage?
+  let title: String, byline: String, tags: [TabPeek.Tag], image: NSImage?
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
+      /* semibold, as the type scale has it: the user moved this title off Medium with the scale */
       Text(title).font(.body.weight(.semibold)).fontDesign(.serif).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 2)
       if !byline.isEmpty {
         Text(byline).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+      }
+      if !tags.isEmpty {
+        Flow(spacing: 6) {
+          ForEach(tags, id: \.name) { t in
+            Text(t.name).font(.callout).padding(.horizontal, 9).padding(.vertical, 4).modifier(TagFill(color: t.color, on: false))
+          }
+        }
+        .padding(.top, 4)
       }
       Group {
         if let image { Image(nsImage: image).resizable().interpolation(.high) } else { Color.clear }
@@ -117,8 +130,11 @@ private struct TabPeekCard: View {
 
 private struct TabPeekShown: View {
   @ObservedObject var model: TabPeek.Model
+  @Environment(\.appColour) private var colour
   var body: some View {
-    FloatingCard(shown: model.on) { TabPeekCard(title: model.title, byline: model.byline, image: model.image) }
+    let tagged = TintedGlass.tagGlass(colour, tag: TabPeek.colour(of: model.tags))
+    FloatingCard(shown: model.on) { TabPeekCard(title: model.title, byline: model.byline, tags: model.tags, image: model.image) }
+      .transformEnvironment(\.cardGlass) { g in if let tagged { g = tagged } }
   }
 }
 

@@ -4,11 +4,11 @@ import SwiftUI
    blue. No lens dragged along it as the toolbar's has: a header lies in the title bar's band, where a drag moves the
    window. */
 package struct GlassSwitch<Choice: Hashable>: View {
-  @Binding package var chosen: Choice
-  package let choices: [(Choice, String, String)]   /* the choice, its word, its help */
+  @Binding var chosen: Choice
+  let choices: [(Choice, String, String)]   /* the choice, its word, its help */
   /* each choice's word an SF Symbol's name, named for VoiceOver by its help without the shortcut */
-  package var symbols = false
-  package var dotted: Set<Choice> = []
+  var symbols = false
+  var dotted: Set<Choice> = []
   @State private var frames: [Choice: CGRect] = [:]
   @Environment(\.accessibilityReduceMotion) private var still
   @AppSetting(\.appColour, "GlassSwitch") private var colour
@@ -24,7 +24,7 @@ package struct GlassSwitch<Choice: Hashable>: View {
             .padding(.horizontal, Frame.switchInset).frame(height: Frame.switchSegment)
             .contentShape(Capsule())
           .overlay(alignment: .topTrailing) {
-            if dotted.contains(c.0) { Circle().fill(colour.pen).frame(width: 6, height: 6).offset(x: -6, y: 3).allowsHitTesting(false) }
+            if dotted.contains(c.0) { Circle().fill(colour == .clear ? .red : colour.pen).frame(width: 6, height: 6).offset(x: -6, y: 3).allowsHitTesting(false) }
           }
         }
         .buttonStyle(.plain).help(c.2)
@@ -36,7 +36,7 @@ package struct GlassSwitch<Choice: Hashable>: View {
       if let f = frames[chosen] {
         Capsule().fill(.clear)
           .frame(width: f.width, height: f.height)
-          .rimmedGlass(.regular.tint(colour.tone.opacity(0.4)), in: Capsule())
+          .rimmedGlass(TintedGlass.chosenGlass(colour), in: Capsule())
           .offset(x: f.minX, y: f.minY)
           .allowsHitTesting(false)
           .animation(.spring(duration: 0.3, bounce: still ? 0 : 0.2), value: chosen)

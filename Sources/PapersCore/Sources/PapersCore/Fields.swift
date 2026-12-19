@@ -31,7 +31,7 @@ public enum InfoFields {
   public static let links = [Field(label: "DOI", field: "doi"), Field(label: "arXiv", field: "eprint"), Field(label: String(localized: "Page", comment: "a paper's web page"), field: "url"), Field(label: String(localized: "Code"), field: "code")]
 
   /* shown elsewhere, or kept for the library */
-  public static let apart: Set<String> = ["title", "author", "abstract", "tags", "added", "starred", "readstatus", "archiveprefix", "eprinttype", "primaryclass"]
+  public static let apart: Set<String> = ["title", "author", "abstract", "tags", "added", "starred", "readstatus", "archiveprefix", "eprinttype", "primaryclass", "retraction"]
 
   /* Edit leaves these to others */
   public static let kept: Set<String> = ["tags", "added", "starred", "readstatus"]

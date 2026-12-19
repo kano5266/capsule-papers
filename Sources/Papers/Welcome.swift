@@ -40,13 +40,14 @@ struct Welcome: View {
               SFSafariApplication.showPreferencesForExtension(withIdentifier: Self.safariButton) { _ in }
             }, install: { command.installBoth() }, back: { before(.todo) }) { after(.todo) }
           case .chat:
-            ChatChoiceCard(agents: agents.installed.map { ($0.id, agents.title($0.id)) }, chosen: agents.defaultAgent, back: { before(.chat) }) { on in
+            ChatChoiceCard(agents: agents.installed.map { ($0.id, agents.title($0.id)) }, chosen: agents.defaultAgent, choose: { agents.setDefault(agent: $0) }, back: { before(.chat) }) { on in
               UserDefaults.standard.set(on, forKey: ChatSwitch.key)
               after(.chat)
             }
           case .zotero:
             let into = target ?? Library.papers(in: Library.homeFolder.appendingPathComponent("Capsule"))
-            ZoteroImportCard(root: into, name: into.deletingLastPathComponent().lastPathComponent, skip: "Start with an Empty Library", done: "Continue", back: { before(.zotero) }, skipFirst: true) { brought in
+            ZoteroImportCard(root: into, name: into.deletingLastPathComponent().lastPathComponent,
+                             skip: Self.holdsPapers(into) ? LocalizedStringResource("Not Now") : "Start with an Empty Library", done: "Continue", back: { before(.zotero) }, skipLit: true) { brought in
               if brought { step = .review } else { finish() }
             }
           case .review:
@@ -100,6 +101,13 @@ struct Welcome: View {
 
   private var found: URL? {
     return Libraries.sandboxed ? nil : Library.libraryFound   /* seen in a sandbox, not reachable until picked */
+  }
+
+  /* a paper is a folder of its own, so the first folder found says a library has papers, at any size */
+  private static func holdsPapers(_ root: URL) -> Bool {
+    let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])
+    while let u = e?.nextObject() as? URL { if (try? u.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { return true } }
+    return false
   }
 
   private func placed(_ library: URL) {
@@ -181,7 +189,7 @@ private struct PlaceCard: View {
   var body: some View {
     let quick = found ?? cloud ?? Library.homeFolder.appendingPathComponent("Capsule")
     VStack(spacing: 0) {
-      Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80)
+      Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
       Text(missing == nil ? "Where to Keep Your Library" : "Library Not Found").font(.title2.weight(.semibold)).multilineTextAlignment(.center).padding(.top, 8)
       Group {
         if let missing, Libraries.sandboxed { Text("Papers can’t open \(missing). Choose it again to keep using it.") }
@@ -197,7 +205,7 @@ private struct PlaceCard: View {
           }
           .frame(minWidth: 180)
         }
-        .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+        .cardButtonLook(.words, lit: true).keyboardShortcut(.defaultAction)
         Text(Library.shown(quick)).font(.callout).foregroundStyle(.secondary)
       }
       .padding(.top, 20)
@@ -208,22 +216,21 @@ private struct PlaceCard: View {
           if let u = Self.pick(prompt: String(localized: "Open")) { chosen(u) }
         }
       }
-      .padding(.horizontal, 14)
-      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+      .cardGroup()
       .padding(.top, 16)
     }
-    .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 24)
+    .padding(Frame.titleInset)
     .frame(width: 500)
   }
 
-  private func row(_ title: LocalizedStringKey, _ line: LocalizedStringKey, _ button: LocalizedStringKey, _ act: @escaping () -> Void) -> some View {
+  private func row(_ title: LocalizedStringKey, _ line: LocalizedStringKey, _ button: LocalizedStringResource, _ act: @escaping () -> Void) -> some View {
     HStack(spacing: 12) {
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.headline)
         Text(line).font(.callout).foregroundStyle(.secondary)
       }
       Spacer()
-      Button(button, action: act)
+      CardButton(title: button, help: button, action: act)
     }
     .padding(.vertical, 12)
   }
@@ -261,30 +268,29 @@ private struct NewLibraryCard: View {
           Text("Location").font(.headline)
           HStack {
             Text(Library.shown(place)).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-            Button("Browse…") { if let u = PlaceCard.pick(prompt: String(localized: "Choose")) { place = u } }
+            CardButton(title: "Browse…", help: "Browse…") { if let u = PlaceCard.pick(prompt: String(localized: "Choose")) { place = u } }
           }
         }
       }
-      .padding(14)
-      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+      .padding(.vertical, 12).cardGroup()
       .padding(.top, 18)
       Group {
         if taken { Text("A folder named “\(trimmed)” is already there.") }
         else if !bad { Text("\(trimmed) will be made in \(Library.shown(place)).") } else { Text(verbatim: " ") }
       }
       .font(.callout).foregroundStyle(.secondary).padding(.top, 12)
-      HStack {
+      HStack(spacing: Frame.buttonGap) {
         Spacer()
-        Button("Back", action: back).keyboardShortcut(.cancelAction)
-        Button("Create") {
+        CardButton(title: "Back", help: "Back", action: back).keyboardShortcut(.cancelAction)
+        CardButton(title: "Create", help: "Create", lit: true) {
           guard (try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)) != nil else { return }
           made(target)
         }
-        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(bad || taken)
+        .keyboardShortcut(.defaultAction).disabled(bad || taken)
       }
-      .controlSize(.large).padding(.top, 20)
+      .floatingButtons()
     }
-    .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 24)
+    .padding(Frame.titleInset)
     .frame(width: 500)
   }
 }
@@ -324,15 +330,15 @@ private struct LookCard: View {
       .padding(.top, 22)
       ColourDots(colour: $colour, size: 22, gap: 6).padding(.top, 20)
       Text(chosen.name).font(.callout).foregroundStyle(.secondary).padding(.top, 2)
-      HStack {
+      HStack(spacing: Frame.buttonGap) {
         Text("You can change these in Settings.").font(.callout).foregroundStyle(.secondary)
         Spacer()
-        Button("Back", action: back).keyboardShortcut(.cancelAction)
-        Button("Continue", action: next).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        CardButton(title: "Back", help: "Back", action: back).keyboardShortcut(.cancelAction)
+        CardButton(title: "Continue", help: "Continue", lit: true, action: next).keyboardShortcut(.defaultAction)
       }
-      .controlSize(.large).padding(.top, 18)
+      .floatingButtons()
     }
-    .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 24)
+    .padding(Frame.titleInset)
     .frame(width: 500)
   }
 }
@@ -412,7 +418,7 @@ private struct TodoCard: View {
           if safariOn {
             row("safari", "Save papers from Safari", "Papers’ button is on in Safari.") { finished("On") }
           } else {
-            row("safari", "Save papers from Safari", "Turn on Papers’ button in Safari’s Settings.") { Button("Open Safari Settings", action: open) }
+            row("safari", "Save papers from Safari", "Turn on Papers’ button in Safari’s Settings.") { CardButton(title: "Open Safari Settings", help: "Open Safari Settings", action: open) }
           }
         }
         if skillShown {
@@ -421,23 +427,22 @@ private struct TodoCard: View {
             row("terminal", "Your library for your agents", cliDone ? "The papers skill and CLI are installed." : "The papers skill is installed for \(agents). The CLI can be installed in Settings.") { finished("Installed") }
           } else {
             row("terminal", "Your library for your agents", "With the papers skill and CLI, \(agents) can find, cite and add papers in your library for you.") {
-              if busy { ProgressView().controlSize(.small) } else { Button("Install") { if password { asking = true } else { installedHere = true; install() } } }
+              if busy { ProgressView().controlSize(.small) } else { CardButton(title: "Install", help: "Install") { if password { asking = true } else { installedHere = true; install() } } }
             }
           }
         }
       }
-      .padding(.horizontal, 14)
-      .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .cardGroup()
       .padding(.top, 18)
-      HStack {
+      HStack(spacing: Frame.buttonGap) {
         Spacer()
-        Button("Back", action: back)
-        Button("Not Now", action: done).keyboardShortcut(.cancelAction)
-        Button("Continue", action: done).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!allDone)
+        CardButton(title: "Back", help: "Back", action: back)
+        CardButton(title: "Not Now", help: "Not Now", action: done).keyboardShortcut(.cancelAction)
+        CardButton(title: "Continue", help: "Continue", lit: true, action: done).keyboardShortcut(.defaultAction).disabled(!allDone)
       }
-      .controlSize(.large).padding(.top, 24)
+      .floatingButtons()
     }
-    .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 24)
+    .padding(Frame.titleInset)
     .frame(width: 500)
     /* what will happen said first, before macOS asks for the password, as Settings' Install… */
     .alert("Install the papers skill and CLI?", isPresented: $asking) {
@@ -473,12 +478,14 @@ private struct TodoCard: View {
 private struct ChatChoiceCard: View {
   let agents: [(id: String, title: String)]
   let chosen: String
+  let choose: (String) -> Void
   let back: () -> Void
   let turned: (Bool) -> Void
   @AppStorage("colour") private var colour = AppColour.blue.rawValue
+  @State private var over: String?
 
-  init(agents: [(String, String)], chosen: String, back: @escaping () -> Void, turned: @escaping (Bool) -> Void) {
-    self.agents = agents.map { (id: $0.0, title: $0.1) }; self.chosen = chosen; self.back = back; self.turned = turned
+  init(agents: [(String, String)], chosen: String, choose: @escaping (String) -> Void, back: @escaping () -> Void, turned: @escaping (Bool) -> Void) {
+    self.agents = agents.map { (id: $0.0, title: $0.1) }; self.chosen = chosen; self.choose = choose; self.back = back; self.turned = turned
   }
 
   var body: some View {
@@ -487,60 +494,72 @@ private struct ChatChoiceCard: View {
       Text("Chat about your papers").font(.title2.weight(.semibold)).multilineTextAlignment(.center).padding(.top, 10)
       Text("Ask an agent about a paper, and it answers from the PDF and your library. It signs in with its own account, so the papers you chat about go to its provider.")
         .foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
-      Text("Agents on this Mac").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 16).padding(.bottom, 6).padding(.leading, 2)
+      Text("Agents on this Mac").sectionHeading()
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 16).padding(.bottom, 6).padding(.leading, Frame.rowInset)
       VStack(spacing: 0) {
         ForEach(Array(agents.enumerated()), id: \.element.id) { i, a in
           if i > 0 { Divider() }
-          HStack {
-            Text(verbatim: a.title).fontWeight(.semibold)
-            Spacer()
-            if a.id == chosen { Text(String(localized: "welcome.chat.default", defaultValue: "Default", comment: "Welcome's Chat card: the agent new chats start with")).foregroundStyle(.secondary) }
+          /* every agent can be used; a click only moves where new chats start */
+          Button { choose(a.id) } label: {
+            HStack {
+              Text(verbatim: a.title).fontWeight(.semibold)
+              Spacer()
+              if a.id == chosen { Text(String(localized: "welcome.chat.default", defaultValue: "Default", comment: "Welcome's Chat card: the agent new chats start with")).foregroundStyle(.secondary) }
+              else if over == a.id { Text("Set as Default").foregroundStyle(.tertiary) }
+            }
+            .padding(.vertical, 9).contentShape(Rectangle())
           }
-          .padding(.vertical, 9)
+          .buttonStyle(.plain).allowsHitTesting(agents.count > 1)
+          .onHover { if $0 { over = a.id } else if over == a.id { over = nil } }
         }
       }
-      .padding(.horizontal, 14)
-      .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      HStack {
+      .cardGroup()
+      HStack(spacing: Frame.buttonGap) {
         Text("You can change this in Settings.").font(.callout).foregroundStyle(.secondary)
         Spacer()
-        Button("Back", action: back)
-        Button("Not Now") { turned(false) }.keyboardShortcut(.cancelAction)
-        Button("Turn On Chat") { turned(true) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        CardButton(title: "Back", help: "Back", action: back)
+        CardButton(title: "Not Now", help: "Not Now") { turned(false) }.keyboardShortcut(.cancelAction)
+        CardButton(title: "Turn On Chat", help: "Turn On Chat", lit: true) { turned(true) }.keyboardShortcut(.defaultAction)
       }
-      .controlSize(.large).padding(.top, 24)
+      .floatingButtons()
     }
-    .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 24)
-    .frame(width: 500)
+    .padding(Frame.titleInset)
+    .frame(width: 540)
   }
 }
 
-/* after Zotero's import, what came in as the sidebar shows it: the collections as pinned rows, the tags as capsules,
-   each with its papers; a click leaves one out, its papers staying */
+/* after Zotero's import, what came in as the sidebar will show it: the pinned rows and the tags, each with its papers;
+   a click moves one to Left out, its papers staying, and a drag across pins or unpins it */
 private struct TagReviewCard: View {
   let root: URL
   let done: () -> Void
   @State private var library: Library?
   @State private var out: Set<String> = []
   @State private var open: Set<String> = []   /* the collections unfolded; all folded at first */
+  @State private var pins: [String: Bool] = [:]   /* dragged across, until Continue */
+  @State private var over: Place?   /* the group a drag is over */
+  private enum Place { case pinned, tags, out }
   @AppStorage("colour") private var colour = AppColour.blue.rawValue
 
   var body: some View {
     VStack(spacing: 0) {
       Image(systemName: "tag").font(.system(size: 40)).foregroundStyle((AppColour(rawValue: colour) ?? .blue).pen).frame(height: 64)
       Text("Tags from Zotero").font(.title2.weight(.semibold)).padding(.top, 10)
-      Text("Click one to leave it out. Its papers stay.").foregroundStyle(.secondary).padding(.top, 6)
+      Text("Drag one across to pin or unpin it.").foregroundStyle(.secondary).padding(.top, 6)
       if let library {
-        let rows = library.info.pinnedRows
-        let places = Set(library.info.pinnedPlaces)
-        let tags = library.info.tags.keys.filter { t in !places.contains(t) && !rows.contains { TagName.within(t, $0.tag) } && count(t, library) > 0 }
+        let info = pinned(library.info)
+        let all = info.pinnedRows
+        let places = Set(info.pinnedPlaces)
+        let rows = all.filter { !out.contains($0.tag) }.map { (tag: $0.tag, inside: $0.inside.filter { !left($0) }) }
+        let tags = info.tags.keys.filter { t in !places.contains(t) && !all.contains { TagName.within(t, $0.tag) } && count(t, library) > 0 && !out.contains(t) }
           .sorted { (count($0, library), $1) > (count($1, library), $0) }
+        /* side by side, so every group shows however many collections there are */
         ScrollView {
-          VStack(alignment: .leading, spacing: 0) {
-            if !rows.isEmpty {
-              heading("Collections, pinned in the sidebar")
+          HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+              heading("Pinned in the sidebar")
               VStack(spacing: 0) {
+                if rows.isEmpty { empty("Drag a tag here to pin it.") }
                 ForEach(rows, id: \.tag) { r in
                   ForEach([r.tag] + (open.contains(r.tag) ? r.inside : []), id: \.self) { t in
                     /* the row's own action runs on the press and again on the release (SidebarRow), right for choosing
@@ -548,7 +567,7 @@ private struct TagReviewCard: View {
                        takes no clicks takes none either) */
                     PinnedTagRow(title: String(t.split(separator: "/").last ?? ""), count: count(t, library), chosen: false,
                                  depth: t == r.tag ? 0 : 1, mark: library.info.color(of: t).map { TagTint.of($0).mark }, choose: {},
-                                 fold: nil, struck: left(t))
+                                 fold: nil, struck: false)
                     .allowsHitTesting(false)
                     .overlay {
                       Button { flip(t) } label: { Color.clear.contentShape(Rectangle()) }
@@ -561,35 +580,48 @@ private struct TagReviewCard: View {
                         }
                       }
                     }
-                    .opacity(left(t) ? 0.38 : 1)
+                    .draggable(r.tag)
                     .transition(.opacity)
                   }
                 }
               }
               .sidebarFolds(rows)
-              .padding(.vertical, 6).padding(.horizontal, 10)
-              .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+              .padding(.vertical, 6)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .cardGroup(lit: over == .pinned)
+              .dropDestination(for: String.self) { ts, _ in move(ts, to: .pinned, info) } isTargeted: { target(.pinned, $0) }
             }
-            if !tags.isEmpty {
-              heading("Tags").padding(.top, rows.isEmpty ? 0 : 14)
-              Flow(spacing: 6) {
-                ForEach(tags, id: \.self) { t in
-                  Button { flip(t) } label: {
-                    HStack(spacing: 4) {
-                      Text(verbatim: t).strikethrough(out.contains(t)).lineLimit(1)
-                      Text(count(t, library), format: .number).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                    .font(.callout).padding(.horizontal, 9).padding(.vertical, 4)
-                    .modifier(TagFill(color: library.info.color(of: t), on: false))
-                    .contentShape(Capsule())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+              heading("Tags")
+              Group {
+                if tags.isEmpty { empty("Drag a row here to unpin it.") } else {
+                  Flow(spacing: 6) {
+                    ForEach(tags, id: \.self) { t in chip(t, library) { flip(t) }.draggable(t) }
                   }
-                  .buttonStyle(.plain).opacity(out.contains(t) ? 0.38 : 1)
                 }
               }
-              .padding(10)
+              .padding(.vertical, 10)
               .frame(maxWidth: .infinity, alignment: .leading)
-              .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+              .cardGroup(lit: over == .tags)
+              .dropDestination(for: String.self) { ts, _ in move(ts, to: .tags, info) } isTargeted: { target(.tags, $0) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+              heading("Left out")
+              Group {
+                if out.isEmpty { empty("Click a tag or row to leave it out. Its papers stay.") } else {
+                  Flow(spacing: 6) {
+                    ForEach(out.sorted(), id: \.self) { t in chip(t, library, struck: true) { flip(t) }.opacity(0.38).draggable(t) }
+                  }
+                }
+              }
+              .padding(.vertical, 10)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .cardGroup(lit: over == .out)
+              .dropDestination(for: String.self) { ts, _ in move(ts, to: .out, info) } isTargeted: { target(.out, $0) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
           }
           .padding(.top, 18)
         }
@@ -598,15 +630,15 @@ private struct TagReviewCard: View {
       } else {
         ProgressView().controlSize(.small).padding(.top, 18)
       }
-      HStack {
+      HStack(spacing: Frame.buttonGap) {
         Text("You can change these later in the sidebar.").font(.callout).foregroundStyle(.secondary)
         Spacer()
-        Button("Continue") { leave() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        CardButton(title: "Continue", help: "Continue", lit: true) { leave() }.keyboardShortcut(.defaultAction)
       }
-      .controlSize(.large).padding(.top, 22)
+      .floatingButtons()
     }
-    .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 24)
-    .frame(width: 500)
+    .padding(Frame.titleInset)
+    .frame(width: 820)
     .task {
       let root = root
       let lib = await Task.detached { let l = Library(root: root); l.load(); return l }.value
@@ -614,21 +646,66 @@ private struct TagReviewCard: View {
     }
   }
 
+  /* the info as it will be once Continue applies what was dragged across */
+  private func pinned(_ i: LibraryInfo) -> LibraryInfo {
+    var i = i
+    for (t, on) in pins where i.tags[t] != nil { i.tags[t]?.pinned = on ? true : nil }
+    return i
+  }
+  /* dropped on Left out: left out; on the pinned column: kept and pinned; on the tags: kept and unpinned */
+  private func move(_ ts: [String], to place: Place, _ info: LibraryInfo) -> Bool {
+    let ts = ts.filter { info.tags[$0] != nil }
+    guard !ts.isEmpty else { return false }
+    let rows = Set(info.pinned)
+    withAnimation(.smooth(duration: 0.2)) {
+      for t in ts {
+        if place == .out { out.insert(t); continue }
+        out.remove(t)
+        if place == .pinned, !rows.contains(t) { pins[t] = true }
+        if place == .tags, rows.contains(t) { pins[t] = false }
+      }
+    }
+    return true
+  }
+  private func target(_ p: Place, _ on: Bool) { if on { over = p } else if over == p { over = nil } }
+  private func chip(_ t: String, _ library: Library, struck: Bool = false, _ click: @escaping () -> Void) -> some View {
+    Button(action: click) {
+      HStack(spacing: 4) {
+        Text(verbatim: t).strikethrough(struck).lineLimit(1)
+        Text(count(t, library), format: .number).foregroundStyle(.secondary).monospacedDigit()
+      }
+      .font(.callout).padding(.horizontal, 9).padding(.vertical, 4)
+      .modifier(TagFill(color: library.info.color(of: t), on: false))
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+  }
+  private func empty(_ s: LocalizedStringKey) -> some View {
+    Text(s).font(.callout).foregroundStyle(.tertiary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity, minHeight: 44)
+  }
   private func heading(_ s: LocalizedStringKey) -> some View {
-    Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 6).padding(.leading, 2)
+    Text(s).sectionHeading().padding(.bottom, 6).padding(.leading, Frame.rowInset)
   }
   private func count(_ t: String, _ l: Library) -> Int { l.papers.filter { $0.carries(t) }.count }
   /* a row left out, or inside one left out */
   private func left(_ t: String) -> Bool { out.contains { TagName.within(t, $0) } }
   private func flip(_ t: String) {
-    if out.contains(t) { out.remove(t) } else { out.insert(t) }
+    withAnimation(.smooth(duration: 0.2)) { if out.contains(t) { out.remove(t) } else { out.insert(t) } }
   }
   /* the tags left out taken off their papers, a parent before its children (removeTag takes those with it) */
   private func leave() {
-    guard let library, !out.isEmpty else { return done() }
+    guard let library, !out.isEmpty || !pins.isEmpty else { return done() }
     let gone = out.sorted { $0.count < $1.count }.filter { t in !out.contains { $0 != t && TagName.within(t, $0) } }
+    let pins = pins
     Task.detached {
       for t in gone { _ = try? library.removeTag(t) }
+      if !pins.isEmpty {
+        library.load()
+        var i = library.info
+        for (t, on) in pins where i.tags[t] != nil { i.tags[t]?.pinned = on ? true : nil }
+        try? library.save(i)
+      }
       await MainActor.run { done() }
     }
   }

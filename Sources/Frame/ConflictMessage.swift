@@ -4,9 +4,9 @@ import SwiftUI
 /* Keep Mine is the default, as what was typed is what is at risk; `blink`: a save asked under it is not made, the card
    cut away and back */
 package struct ConflictMessage: View {
-  package let revert: () -> Void
-  package let keep: () -> Void
-  package var blink = false
+  let revert: () -> Void
+  let keep: () -> Void
+  var blink = false
   package var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 7) {

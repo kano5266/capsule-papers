@@ -2,11 +2,11 @@
 import SwiftUI
 
 package struct Opening: View {
-  package let what: String
-  package let done: Int, total: Int
-  package let tint: Color
+  let what: String
+  let done: Int, total: Int
+  let tint: Color
   /// In place of the count once everything is read and the rest is made.
-  package var note: String? = nil
+  var note: String? = nil
   package var body: some View {
     VStack(spacing: 6) {
       ProgressView(value: Double(min(done, total)), total: Double(max(total, 1)))
@@ -31,7 +31,7 @@ package struct Opening: View {
   package init() {}
 }
 package struct SearchingWord: View {
-  @ObservedObject package var said: SearchSaid
+  @ObservedObject var said: SearchSaid
   package var body: some View {
     Text("Searching…").font(.body).foregroundStyle(.secondary).opacity(said.on ? 1 : 0)   /* its room kept, so saying it lays nothing out again */
   }

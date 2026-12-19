@@ -3,6 +3,40 @@
   "strings" : {
     "" : {},
     " · " : {},
+    "%@" : {},
+    "%@ %@" : {
+      "comment" : "a month then its year, as the calendar's title shows them",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@ is available" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@ is available"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@ が利用可能です"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@ 现已推出"
+          }
+        }
+      }
+    },
     "%@ can’t be found." : {
       "localizations" : {
         "ja" : {
@@ -195,6 +229,50 @@
         }
       }
     },
+    "%@ in %@ could not be written. Choose Keep It Somewhere Else… on the tag." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ in %2$@ could not be written. Choose Keep It Somewhere Else… on the tag."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ の %1$@ に書き込めませんでした。タグの“別の場所に保存…”を選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法写入 %2$@ 中的 %1$@。请在标签上选取“存放到其他位置…”。"
+          }
+        }
+      }
+    },
+    "%@ in %@ was not written by Papers, so it was left alone. Keep the bibliography under another name." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ in %2$@ was not written by Papers, so it was left alone. Keep the bibliography under another name."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ の %1$@ はPapersが書いたファイルではないため、変更しませんでした。参考文献は別の名前で保存してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ 中的 %1$@ 不是 Papers 写入的，因此未作更改。请以其他名称存放参考文献。"
+          }
+        }
+      }
+    },
     "%@ is already in Library" : {
       "localizations" : {
         "ja" : {
@@ -244,6 +322,38 @@
         }
       }
     },
+    "%@ is the newest version." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ が最新バージョンです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 是最新版本。"
+          }
+        }
+      }
+    },
+    "%@ is up to date" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ は最新です"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 已是最新版本"
+          }
+        }
+      }
+    },
     "%@ needs you to sign in." : {
       "localizations" : {
         "ja" : {
@@ -256,6 +366,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 需要登录。"
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ / %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ / %2$@"
           }
         }
       }
@@ -295,6 +427,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 篇论文"
+          }
+        }
+      }
+    },
+    "%@ quits, updates and opens again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を終了してアップデートし、もう一度開きます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 将退出、更新并重新打开。"
           }
         }
       }
@@ -646,6 +794,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按 1–%lld 选择"
+          }
+        }
+      }
+    },
+    "A copy of each PDF as it came, before any marks." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マークを付ける前の、受け取ったままのPDFのコピー。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个 PDF 原样的副本，未加任何批注。"
           }
         }
       }
@@ -1219,6 +1383,54 @@
         }
       }
     },
+    "Added a paper" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "論文を追加しました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已添加论文"
+          }
+        }
+      }
+    },
+    "Added “%@”" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」を追加しました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已添加“%@”"
+          }
+        }
+      }
+    },
+    "Adding a paper" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "論文を追加中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在添加论文"
+          }
+        }
+      }
+    },
     "Adding papers" : {
       "localizations" : {
         "ja" : {
@@ -1231,6 +1443,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加论文"
+          }
+        }
+      }
+    },
+    "Adding “%@”" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」を追加中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在添加“%@”"
           }
         }
       }
@@ -2002,6 +2230,22 @@
         }
       }
     },
+    "Bibliography kept in %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考文献の保存先: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考文献存放于 %@"
+          }
+        }
+      }
+    },
     "Black" : {
       "comment" : "Pen colour",
       "localizations" : {
@@ -2327,18 +2571,18 @@
         }
       }
     },
-    "Chat needs one of these installed on this Mac. Install one, then open Settings again." : {
+    "Chat needs one of these installed on this Mac. Install one from its maker's site (%@), then open Settings again." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットには、このMacにこれらのいずれかがインストールされている必要があります。インストールしてから、設定をもう一度開いてください。"
+            "value" : "チャットには、このMacにこれらのいずれかがインストールされている必要があります。開発元のサイト（%@）からインストールしてから、設定をもう一度開いてください。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对话需要这台 Mac 上安装其中之一。安装后，请重新打开设置。"
+            "value" : "对话需要这台 Mac 上安装其中之一。请从开发者的网站（%@）安装，然后重新打开设置。"
           }
         }
       }
@@ -2356,6 +2600,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "对勾"
+          }
+        }
+      }
+    },
+    "Check for Updates…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートを確認…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查更新…"
+          }
+        }
+      }
+    },
+    "Check for updates automatically" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートを自動的に確認"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动检查更新"
           }
         }
       }
@@ -2456,6 +2732,22 @@
         }
       }
     },
+    "Cited in" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用しているノート"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用此文献的笔记"
+          }
+        }
+      }
+    },
     "Cited once" : {
       "localizations" : {
         "ja" : {
@@ -2536,18 +2828,18 @@
         }
       }
     },
-    "Click one to leave it out. Its papers stay." : {
+    "Click a tag or row to leave it out. Its papers stay." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "クリックすると外れます。論文はそのまま残ります。"
+            "value" : "タグや行をクリックすると外れます。論文はそのまま残ります。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按一个即可将其排除。它的论文会保留。"
+            "value" : "点按标签或行即可将其排除。它的论文会保留。"
           }
         }
       }
@@ -2744,34 +3036,18 @@
         }
       }
     },
-    "Collections become tags." : {
+    "Collections become pinned tags." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "コレクションはタグとして読み込まれます。"
+            "value" : "コレクションは固定されたタグとして読み込まれます。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分类将导入为标签。"
-          }
-        }
-      }
-    },
-    "Collections, pinned in the sidebar" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コレクション（サイドバーに固定）"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收藏夹（固定在边栏中）"
+            "value" : "分类将导入为固定的标签。"
           }
         }
       }
@@ -2852,22 +3128,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "命令行"
-          }
-        }
-      }
-    },
-    "Command line tool" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コマンドラインツール"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "命令行工具"
           }
         }
       }
@@ -3257,6 +3517,22 @@
         }
       }
     },
+    "Couldn’t add the file as a new paper" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを新しい論文として追加できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将文件添加为新论文"
+          }
+        }
+      }
+    },
     "Couldn’t find %lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -3307,6 +3583,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找不到这篇论文。"
+          }
+        }
+      }
+    },
+    "Couldn’t keep the bibliography" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考文献を保存できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存放参考文献"
+          }
+        }
+      }
+    },
+    "Couldn’t merge the papers" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "論文を統合できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法合并论文"
+          }
+        }
+      }
+    },
+    "Couldn’t move to the Trash" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゴミ箱に入れられませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法移到废纸篓"
+          }
+        }
+      }
+    },
+    "Couldn’t rename the tag" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグの名称を変更できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法重新命名标签"
+          }
+        }
+      }
+    },
+    "Couldn’t restore" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復元できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法恢复"
+          }
+        }
+      }
+    },
+    "Couldn’t save changes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更を保存できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存储更改"
+          }
+        }
+      }
+    },
+    "Couldn’t update %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ をアップデートできませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更新 %@"
           }
         }
       }
@@ -3452,6 +3840,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "深色页面"
+          }
+        }
+      }
+    },
+    "Decides its own permissions. It may run commands, use the web and read other folders without asking." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "権限を自分で決めます。確認せずにコマンドを実行し、Webを使い、ほかのフォルダを読むことがあります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自行决定权限。可能不询问即运行命令、使用网络和读取其他文件夹。"
           }
         }
       }
@@ -3862,6 +4266,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成 (Esc)"
+          }
+        }
+      }
+    },
+    "Downloading %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロード中 %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载 %@"
+          }
+        }
+      }
+    },
+    "Downloading…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロード中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载…"
+          }
+        }
+      }
+    },
+    "Drag a row here to unpin it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここに行をドラッグすると固定を解除します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将一行拖到这里以取消固定。"
+          }
+        }
+      }
+    },
+    "Drag a tag here to pin it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここにタグをドラッグすると固定します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将标签拖到这里以固定。"
+          }
+        }
+      }
+    },
+    "Drag one across to pin or unpin it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "反対側へドラッグすると固定または固定解除します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将其拖到另一侧以固定或取消固定。"
           }
         }
       }
@@ -4652,6 +5136,22 @@
         }
       }
     },
+    "Found a PDF for “%@”" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”のPDFが見つかりました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找到了“%@”的 PDF"
+          }
+        }
+      }
+    },
     "Found “%@”" : {
       "localizations" : {
         "ja" : {
@@ -4664,6 +5164,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已找到“%@”"
+          }
+        }
+      }
+    },
+    "From the %@ app" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@アプリに付属のもの"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自 %@ 应用"
           }
         }
       }
@@ -4713,6 +5229,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前往"
+          }
+        }
+      }
+    },
+    "Go to List" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストへ移動"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往列表"
           }
         }
       }
@@ -5024,6 +5556,23 @@
         }
       }
     },
+    "Highlights" : {
+      "comment" : "a PDF's highlights and notes",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハイライト"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高亮"
+          }
+        }
+      }
+    },
     "Highlights and Notes" : {
       "localizations" : {
         "ja" : {
@@ -5104,24 +5653,18 @@
         }
       }
     },
-    "Importing %lld of %lld…" : {
+    "Importing from Zotero…" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Importing %1$lld of %2$lld…"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%2$lld件中%1$lld件を読み込み中…"
+            "value" : "Zoteroから読み込み中…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在导入第 %1$lld 篇，共 %2$lld 篇…"
+            "value" : "正在从 Zotero 导入…"
           }
         }
       }
@@ -5206,6 +5749,38 @@
         }
       }
     },
+    "Install and Relaunch" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストールして再起動"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装并重新启动"
+          }
+        }
+      }
+    },
+    "Install on Quit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "終了時にインストール"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出时安装"
+          }
+        }
+      }
+    },
     "Install the papers command?" : {
       "localizations" : {
         "ja" : {
@@ -5282,6 +5857,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已安装在/usr/local/bin"
+          }
+        }
+      }
+    },
+    "Installing…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在安装…"
           }
         }
       }
@@ -5382,6 +5973,22 @@
         }
       }
     },
+    "Keep It Somewhere Else…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別の場所に保存…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存放到其他位置…"
+          }
+        }
+      }
+    },
     "Keep Mine" : {
       "localizations" : {
         "ja" : {
@@ -5394,6 +6001,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保留我的版本"
+          }
+        }
+      }
+    },
+    "Keep a Bibliography In…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考文献の保存先…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考文献的存放位置…"
+          }
+        }
+      }
+    },
+    "Keep a bibliography of every paper" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての論文の参考文献リストを保存"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存放所有论文的参考文献"
+          }
+        }
+      }
+    },
+    "Keep a bibliography of the papers tagged %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグ「%@」の論文の参考文献リストを保存"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存放标签为“%@”的论文的参考文献"
+          }
+        }
+      }
+    },
+    "Keep original PDFs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元のPDFを保持"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留原始 PDF"
           }
         }
       }
@@ -5509,6 +6180,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "薰衣草紫"
+          }
+        }
+      }
+    },
+    "Left out" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "除外"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已排除"
           }
         }
       }
@@ -6518,18 +7205,72 @@
         }
       }
     },
-    "No PDF was found." : {
+    "No PDF found for %lld of %lld" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No PDF found for %1$lld of %2$lld"
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PDFが見つかりませんでした。"
+            "value" : "%2$lld件中%1$lld件のPDFが見つかりませんでした"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未找到 PDF。"
+            "value" : "%2$lld 篇中有 %1$lld 篇未找到 PDF"
+          }
+        }
+      }
+    },
+    "No PDF found for ^[%lld paper](inflect: true)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件の論文のPDFが見つかりませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 篇论文未找到 PDF"
+          }
+        }
+      }
+    },
+    "No PDF found for “%@”" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”のPDFが見つかりませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到“%@”的 PDF"
+          }
+        }
+      }
+    },
+    "No PDF was found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDFが見つかりませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到 PDF"
           }
         }
       }
@@ -6744,6 +7485,54 @@
         }
       }
     },
+    "No names to complete" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "補完できる名前がありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可补全的姓名"
+          }
+        }
+      }
+    },
+    "No new PDF found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいPDFは見つかりませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到新的 PDF"
+          }
+        }
+      }
+    },
+    "No paper “%@” in this library" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このライブラリに論文“%@”はありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文献库中没有论文“%@”"
+          }
+        }
+      }
+    },
     "No papers shown" : {
       "localizations" : {
         "ja" : {
@@ -6869,6 +7658,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不属于此人"
+          }
+        }
+      }
+    },
+    "Not added" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能添加"
+          }
+        }
+      }
+    },
+    "Not added: “%@”" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加できませんでした: 「%@」"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能添加：“%@”"
           }
         }
       }
@@ -7296,6 +8117,22 @@
         }
       }
     },
+    "Open Release Page" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リリースページを開く"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开发布页面"
+          }
+        }
+      }
+    },
     "Open Safari Settings" : {
       "localizations" : {
         "ja" : {
@@ -7538,28 +8375,6 @@
         }
       }
     },
-    "PDFs were found for %lld of ^[%lld paper](inflect: true)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "PDFs were found for %1$lld of ^[%2$lld paper](inflect: true)."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%2$lld件の論文のうち%1$lld件のPDFが見つかりました。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已为 %2$lld 篇论文中的 %1$lld 篇找到 PDF。"
-          }
-        }
-      }
-    },
     "Page" : {
       "comment" : "a paper's web page",
       "localizations" : {
@@ -7735,6 +8550,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Papers 无法打开 %@。请再次选取以继续使用。"
+          }
+        }
+      }
+    },
+    "Papers keeps this file up to date." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papersがこのファイルを最新の状態に保ちます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers 会让此文件保持最新。"
           }
         }
       }
@@ -7993,6 +8824,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "固定于 %@"
+          }
+        }
+      }
+    },
+    "Pinned in the sidebar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイドバーに固定"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定在边栏中"
           }
         }
       }
@@ -8465,6 +9312,22 @@
         }
       }
     },
+    "Ready to install." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストールの準備ができました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已准备好安装。"
+          }
+        }
+      }
+    },
     "Recent" : {
       "localizations" : {
         "ja" : {
@@ -8547,6 +9410,7 @@
       }
     },
     "Relaunch" : {
+      "comment" : "the sidebar's capsule when a newer version is ready, short for Relaunch to Update",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -8580,6 +9444,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要重新启动 %1$@ 以切换到%2$@吗？"
+          }
+        }
+      }
+    },
+    "Relaunch to Update" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再起動してアップデート"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新启动以更新"
           }
         }
       }
@@ -8985,18 +9865,50 @@
         }
       }
     },
-    "Retracted (%@)" : {
+    "Retracted Papers" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "撤回済み（%@）"
+            "value" : "撤回済みの論文"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已撤稿（%@）"
+            "value" : "已撤稿的论文"
+          }
+        }
+      }
+    },
+    "Retracted on %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に撤回されました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已于 %@ 撤稿。"
+          }
+        }
+      }
+    },
+    "Retracted." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤回済みです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已撤稿。"
           }
         }
       }
@@ -9605,6 +10517,22 @@
         }
       }
     },
+    "Set as Default" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デフォルトに設定"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设为默认"
+          }
+        }
+      }
+    },
     "Set up by an older Papers" : {
       "localizations" : {
         "ja" : {
@@ -9795,6 +10723,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部显示"
+          }
+        }
+      }
+    },
+    "Show Bibliography in Finder" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考文献をFinderに表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在访达中显示参考文献"
           }
         }
       }
@@ -9991,6 +10935,22 @@
         }
       }
     },
+    "Show in Library" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリに表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在文献库中显示"
+          }
+        }
+      }
+    },
     "Show in People" : {
       "localizations" : {
         "ja" : {
@@ -10019,6 +10979,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示搜索"
+          }
+        }
+      }
+    },
+    "Show the panel (⌥⌘I)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パネルを表示 (⌥⌘I)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示面板 (⌥⌘I)"
           }
         }
       }
@@ -10199,6 +11175,22 @@
         }
       }
     },
+    "Skip This Version" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンをスキップ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过此版本"
+          }
+        }
+      }
+    },
     "Sky" : {
       "localizations" : {
         "ja" : {
@@ -10216,7 +11208,7 @@
       }
     },
     "Slides" : {
-      "comment" : "a document's role: a talk's slides",
+      "comment" : "a document's role: a talk's slides\nthe library of decks",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -10377,6 +11369,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止"
+          }
+        }
+      }
+    },
+    "Stop Keeping a Bibliography" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考文献の保存を停止"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止存放参考文献"
           }
         }
       }
@@ -10769,22 +11777,6 @@
         }
       }
     },
-    "The command line tool couldn’t be changed." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コマンドラインツールを変更できませんでした。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法更改命令行工具。"
-          }
-        }
-      }
-    },
     "The editor" : {
       "comment" : "Cmd+click: one's own command, in a sentence",
       "localizations" : {
@@ -10894,6 +11886,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这篇论文已不在文献库中。"
+          }
+        }
+      }
+    },
+    "The papers command couldn’t be changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "papersコマンドを変更できませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更改papers命令。"
           }
         }
       }
@@ -11253,6 +12261,22 @@
         }
       }
     },
+    "To add an agent, install it from its maker's site: %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントを追加するには、開発元のサイトからインストールしてください：%@。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要添加 Agent，请从其开发者的网站安装：%@。"
+          }
+        }
+      }
+    },
     "Today" : {
       "localizations" : {
         "ja" : {
@@ -11578,7 +12602,7 @@
       }
     },
     "Update" : {
-      "comment" : "the sidebar's capsule when a newer Proof is out, short for Update Available",
+      "comment" : "the sidebar's capsule when a newer version is out, short for Update Available",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -11590,6 +12614,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新"
+          }
+        }
+      }
+    },
+    "Update Available" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートあり"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有可用更新"
           }
         }
       }
@@ -11714,6 +12754,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已从磁盘更新"
+          }
+        }
+      }
+    },
+    "Updating" : {
+      "comment" : "the sidebar's capsule while a newer version downloads, short for Updating…",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデート中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在更新"
+          }
+        }
+      }
+    },
+    "Updating…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデート中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在更新…"
           }
         }
       }
@@ -11874,6 +12947,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "Views" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビュー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视图"
           }
         }
       }
@@ -12377,6 +13466,22 @@
         }
       }
     },
+    "You have %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お使いのバージョンは %@ です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的版本为 %@。"
+          }
+        }
+      }
+    },
     "Your edits are in the Trash" : {
       "localizations" : {
         "ja" : {
@@ -12585,6 +13690,44 @@
         }
       }
     },
+    "^[%lld paper](inflect: true); its bibliography is kept in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "^[%1$lld paper](inflect: true); its bibliography is kept in %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件の論文。参考文献は%@に保存"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 篇论文；参考文献存放于 %@"
+          }
+        }
+      }
+    },
+    "^[%lld problem](inflect: true)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件の問題"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个问题"
+          }
+        }
+      }
+    },
     "^[%lld word](inflect: true)" : {
       "localizations" : {
         "ja" : {
@@ -12613,6 +13756,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "署名为 %@"
+          }
+        }
+      }
+    },
+    "colour.clear" : {
+      "comment" : "the app's colour: none, the glass untinted (not the verb)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Clear"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリア"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透明"
           }
         }
       }
@@ -12833,6 +14000,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "第 %1$lld 页 · “%2$@”"
+          }
+        }
+      }
+    },
+    "panes.pages" : {
+      "comment" : "a view of a PDF's thumbnails or its table of contents",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pages"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ページ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页面"
           }
         }
       }
@@ -13450,6 +14641,22 @@
         }
       }
     },
+    "“%@” has this PDF already" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”にはこのPDFがすでにあります"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”已有此 PDF"
+          }
+        }
+      }
+    },
     "“%@” in its abstract" : {
       "localizations" : {
         "ja" : {
@@ -13479,6 +14686,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标题中有“%@”"
+          }
+        }
+      }
+    },
+    "“papers” command" : {
+      "comment" : "Settings: the Terminal command named papers",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「papers」コマンド"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“papers”命令"
           }
         }
       }

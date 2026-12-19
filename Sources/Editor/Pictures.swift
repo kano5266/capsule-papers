@@ -6,14 +6,14 @@ import UniformTypeIdentifiers
 package enum PictureIn { case data(Data), file(URL) }
 
 package enum Pictures {
-  package static func isImage(_ u: URL) -> Bool { u.isFileURL && (UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) ?? false) }
+  static func isImage(_ u: URL) -> Bool { u.isFileURL && (UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) ?? false) }
 
   package static func stamp(_ d: Date = Date()) -> String {
     let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmmss"
     return f.string(from: d)
   }
 
-  package static func free(_ name: String, in dir: URL) -> URL {
+  static func free(_ name: String, in dir: URL) -> URL {
     let fm = FileManager.default, ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
     var url = dir.appendingPathComponent(name), n = 1
     while fm.fileExists(atPath: url.path) {
@@ -48,7 +48,7 @@ package enum Pictures {
   }
 
   /// A picture copied from a page often comes with its address, which is not words to paste.
-  package static func read(_ pb: NSPasteboard) -> [PictureIn] {
+  static func read(_ pb: NSPasteboard) -> [PictureIn] {
     let urls = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
     let files = urls.filter(isImage)
     if !files.isEmpty { return files.map { .file($0) } }
@@ -63,7 +63,7 @@ package enum Pictures {
 
 extension LiveTextView {
   /* false: no picture here, and the paste or drop is the text view's own */
-  package func insertPictures(from pb: NSPasteboard, at index: Int?) -> Bool {
+  func insertPictures(from pb: NSPasteboard, at index: Int?) -> Bool {
     guard let keep = keepPicture else { return false }
     let items = Pictures.read(pb)
     guard !items.isEmpty else { return false }

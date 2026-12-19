@@ -3,6 +3,7 @@
    kept before a reader first gets it: a reader writes its marks into the file and does not say when */
 import Foundation
 import PDFKit
+import CommonPDF
 
 public enum Documents {
   public enum Role: String, CaseIterable {
@@ -51,7 +52,7 @@ public enum Documents {
      right */
   public static func guess(_ data: Data) -> Role? { mark(data).map { preprints.contains($0) ? .preprint : Role(rawValue: $0)! } }
   public static func mark(_ data: Data) -> String? {
-    guard let doc = PDFDocument(data: data), let first = doc.page(at: 0) else { return nil }
+    guard let doc = SpaceWidths.document(data: data), let first = doc.page(at: 0) else { return nil }
     let size = first.bounds(for: .mediaBox).size
     if doc.pageCount == 1 || max(size.width, size.height) > 1700 { return "poster" }
     if size.width > size.height * 1.2 { return "slides" }

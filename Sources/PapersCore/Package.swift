@@ -9,10 +9,10 @@ let package = Package(
     name: "PapersCore",
     platforms: [.macOS("15.0"), .iOS("27.0")],
     products: [.library(name: "PapersCore", targets: ["PapersCore"])],
-    dependencies: [.package(path: "../CommonRules")],
+    dependencies: [.package(path: "../CommonRules"), .package(path: "../CommonPDF")],
     targets: [
         // sites.json is read from the app's resources, where its build copies it
-        .target(name: "PapersCore", dependencies: [.product(name: "CommonRules", package: "CommonRules")],
+        .target(name: "PapersCore", dependencies: [.product(name: "CommonRules", package: "CommonRules"), .product(name: "CommonPDF", package: "CommonPDF")],
                 exclude: ["Retrieval/sites.json"]),
         .testTarget(name: "PapersCoreTests", dependencies: ["PapersCore"]),
     ],

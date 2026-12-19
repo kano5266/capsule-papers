@@ -3,6 +3,7 @@ import AppKit
 import PDFKit
 import CoreImage
 import ProofCore
+import CommonPDF
 
 extension NSLayoutConstraint { func named(_ id: String) -> NSLayoutConstraint { identifier = id; return self } }
 
@@ -347,7 +348,11 @@ final class ProofView: PDFView {
         let clip = s.contentView
         clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: o, size: clip.bounds.size)).origin); s.reflectScrolledClipView(clip)
     }
+    /// True for the rest of the turn a jump is made in: the moves it makes are the place to keep, a resize pending or not.
+    private(set) var jumping = false
+    func willJump() { if !jumping { jumping = true; DispatchQueue.main.async { [weak self] in self?.jumping = false } } }
     func markJump(from place: ReadingPlace? = nil) {
+        willJump()
         guard let o = place ?? readingPlace else { return }
         if let last = back.last, abs(last.line - o.line) < 1, abs(last.x - o.x) < 1 { return }
         back.append(o); if back.count > 100 { back.removeFirst() }
@@ -739,8 +744,35 @@ final class Pages: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
     private var turn = 0
     private let painter = PagePainter()
     private var quiet = false
-    var width: CGFloat = 160 { didSet { if abs(width - oldValue) > 1 { forget(); reloadData() } } }
+    var width: CGFloat = 160 {
+        didSet {
+            if perRow > 1 { for c in tableColumns where abs(c.width - (width + 4)) > 0.5 { c.width = width + 4 } }   /* the picture's 2 each side */
+            if abs(width - oldValue) > 1 { forget(); reloadData() }
+        }
+    }
     private func forget() { pictures = [:]; asked = []; turn += 1; painter.forget() }
+    /// Papers' panes: pages side by side when the list is wide (Contents.fitPages)
+    var columns = false
+    /// pages a row, each a column; the current page's column on its row's pill (GlassRowView.chosenColumn)
+    var perRow = 1 {
+        didSet {
+            guard perRow != oldValue else { return }
+            while tableColumns.count > perRow, let c = tableColumns.last { removeTableColumn(c) }
+            while tableColumns.count < perRow {
+                let c = NSTableColumn(identifier: .init("page\(tableColumns.count)")); c.resizingMask = .autoresizingMask; addTableColumn(c)
+            }
+            intercellSpacing = NSSize(width: perRow > 1 ? 12 : 0, height: 6)
+            columnAutoresizingStyle = perRow > 1 ? .noColumnAutoresizing : .uniformColumnAutoresizingStyle
+            reloadData()
+            if current >= 0 { let p = current; current = -1; mark(p + 1) }
+        }
+    }
+    private var current = -1
+    private var count: Int { document?.pageCount ?? 0 }
+    private func page(_ row: Int, _ column: NSTableColumn?) -> Int? {
+        let c = column.flatMap { tableColumns.firstIndex(of: $0) } ?? 0, p = row * perRow + c
+        return p < count ? p : nil
+    }
 
     func setUp() {
         let column = NSTableColumn(identifier: .init("page")); column.resizingMask = .autoresizingMask
@@ -753,11 +785,16 @@ final class Pages: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
         target = self; action = #selector(clicked)
     }
     private var pageAspect: CGFloat { let b = document?.page(at: 0)?.bounds(for: .mediaBox).size ?? NSSize(width: 612, height: 792); return b.height / max(b.width, 1) }
-    func numberOfRows(in t: NSTableView) -> Int { document?.pageCount ?? 0 }
-    func tableView(_ t: NSTableView, rowViewForRow r: Int) -> NSTableRowView? { GlassRowView() }
+    func numberOfRows(in t: NSTableView) -> Int { (count + perRow - 1) / perRow }
+    func tableView(_ t: NSTableView, rowViewForRow r: Int) -> NSTableRowView? {
+        let v = GlassRowView()
+        if perRow > 1, current >= 0, current / perRow == r { v.chosenColumn = current % perRow }
+        return v
+    }
     /* 6 above the picture, 4 to its number, the number 14, 4 below (a row's height here is its cell's, as measured) */
     func tableView(_ t: NSTableView, heightOfRow r: Int) -> CGFloat { width * pageAspect + 28 }
-    func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row r: Int) -> NSView? {
+    func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        guard let r = page(row, column) else { return nil }
         let id = NSUserInterfaceItemIdentifier("page")
         let cell = t.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? {
             let c = NSTableCellView(); c.identifier = id
@@ -794,7 +831,7 @@ final class Pages: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
         painter.draw(url, page: r, rotation: page.rotation, size: size, scale: scale, corner: corner) { [weak self] img in
             guard let self, self.turn == mine, let img else { return }
             self.pictures[r] = img
-            if r < self.numberOfRows { self.reloadData(forRowIndexes: [r], columnIndexes: [0]) }
+            if r < self.count { self.reloadData(forRowIndexes: [r / self.perRow], columnIndexes: [r % self.perRow]) }
         }
         return nil
     }
@@ -805,15 +842,44 @@ final class Pages: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
         return img
     }
     func mark(_ page: Int) {
-        let r = page - 1
-        guard r >= 0, r < numberOfRows, r != selectedRow else { return }
+        guard perRow > 1 else {
+            let r = page - 1
+            guard r >= 0, r < numberOfRows, r != selectedRow else { return }
+            current = r
+            quiet = true; selectRowIndexes([r], byExtendingSelection: false); scrollRowToVisible(r); quiet = false
+            return
+        }
+        let p = page - 1
+        guard p >= 0, p < count, p != current || selectedRow != p / perRow else { return }   /* a reload with the row count changed left none chosen */
+        let was = current
+        current = p
+        let r = p / perRow
+        if was >= 0, was / perRow != r, let v = rowView(atRow: was / perRow, makeIfNecessary: false) as? GlassRowView { v.chosenColumn = nil }
+        if let v = rowView(atRow: r, makeIfNecessary: false) as? GlassRowView { v.chosenColumn = p % perRow }
         quiet = true; selectRowIndexes([r], byExtendingSelection: false); scrollRowToVisible(r); quiet = false
     }
-    @objc func clicked() { guard !quiet, clickedRow >= 0 else { return }; onPick?(clickedRow + 1) }
-    func tableViewSelectionDidChange(_ n: Notification) { guard !quiet, selectedRow >= 0 else { return }; onPick?(selectedRow + 1) }
+    @objc func clicked() {
+        guard !quiet, clickedRow >= 0 else { return }
+        if perRow > 1 { if let p = page(clickedRow, clickedColumn >= 0 ? tableColumns[clickedColumn] : nil) { mark(p + 1); onPick?(p + 1) }; return }
+        onPick?(clickedRow + 1)
+    }
+    func tableViewSelectionDidChange(_ n: Notification) { guard !quiet, perRow == 1, selectedRow >= 0 else { return }; onPick?(selectedRow + 1) }
+    /* several to a row: the page is marked (mark), never a row chosen by a click */
+    func tableView(_ t: NSTableView, shouldSelectRow r: Int) -> Bool { quiet || perRow == 1 }
     override func keyDown(with e: NSEvent) {
         let mods = e.modifierFlags.intersection([.command, .control, .option])
         guard mods.isEmpty, let k = e.charactersIgnoringModifiers, VimKeys.on || k == "\r" || k == "\u{1b}" else { super.keyDown(with: e); return }
+        if perRow > 1, ["h", "j", "k", "l", "\r"].contains(k) {
+            let p = switch k {
+            case "j": current + perRow < count ? current + perRow : current
+            case "k": current - perRow >= 0 ? current - perRow : current
+            case "l": min(count - 1, current + 1)
+            case "h": max(0, current - 1)
+            default: current
+            }
+            if k == "\r" { if p >= 0 { onEnter?(p + 1) } } else { mark(p + 1); onPick?(p + 1) }
+            return
+        }
         switch k {
         case "j": let r = min(numberOfRows - 1, selectedRow + 1); selectRowIndexes([r], byExtendingSelection: false); scrollRowToVisible(r)
         case "k": let r = max(0, selectedRow - 1); selectRowIndexes([r], byExtendingSelection: false); scrollRowToVisible(r)
@@ -846,6 +912,32 @@ final class PagePainter: @unchecked Sendable {
     }
 }
 
+/// One of the reader's lists alone, filling it, with its own word when it is empty.
+final class ListApart: NSView {
+    let scroll: NSScrollView
+    private let empty: NSTextField?
+    var laidOut: (() -> Void)?
+    var shown: (() -> Void)?
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { shown?() } }
+    var emptyShown = false { didSet { empty?.isHidden = !emptyShown } }
+    init(scroll: NSScrollView, empty word: String?) {
+        self.scroll = scroll
+        empty = word.map { NSTextField(labelWithString: $0) }
+        super.init(frame: .zero)
+        scroll.removeFromSuperview()
+        scroll.translatesAutoresizingMaskIntoConstraints = true; scroll.autoresizingMask = [.width, .height]
+        scroll.frame = bounds; scroll.isHidden = false
+        addSubview(scroll)
+        if let e = empty {
+            e.textColor = .secondaryLabelColor; e.isHidden = true; e.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(e)
+            NSLayoutConstraint.activate([e.centerXAnchor.constraint(equalTo: centerXAnchor), e.centerYAnchor.constraint(equalTo: centerYAnchor)])
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layout() { super.layout(); laidOut?() }
+}
+
 final class Contents: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     let list = ContentsList()
     let pages = Pages()
@@ -867,17 +959,46 @@ final class Contents: NSViewController, NSOutlineViewDataSource, NSOutlineViewDe
         pagesScroll.isHidden = pane != .pages
         marksScroll.isHidden = pane != .marks
         resultsScroll.isHidden = pane != .results
+        for a in apart.values { a.scroll.isHidden = false }
         showEmpty()
         fitPages()
     }
+
+    /* Papers' panes: a list in a card of its own, taken out of the lists' one view, which is then never shown */
+    private var apart: [Pane: ListApart] = [:]
+    /// a list apart come into a window: the reader marks where it is
+    var apartShown: (() -> Void)?
+    func shown(_ pane: Pane) -> Bool { apart[pane]?.window != nil }
+    func apart(_ pane: Pane) -> NSView {
+        _ = view
+        if let a = apart[pane] { return a }
+        let s: NSScrollView = pane == .contents ? listScroll : pane == .marks ? marksScroll : pane == .results ? resultsScroll : pagesScroll
+        let a = ListApart(scroll: s, empty: pane == .contents ? String(localized: "No Contents") : pane == .marks ? String(localized: "No Highlights or Notes")
+                          : pane == .results ? String(localized: "No Results") : nil)
+        a.shown = { [weak self] in self?.apartShown?() }
+        if pane == .pages { pages.columns = true; a.laidOut = { [weak self] in self?.fitPages() } }
+        apart[pane] = a
+        showEmpty()
+        return a
+    }
     func showEmpty() {
         guard isViewLoaded else { return }
+        for (p, a) in apart {
+            a.emptyShown = p == .contents ? (top?.numberOfChildren ?? 0) == 0 : p == .marks ? marks.marks == 0 : p == .results && results.count == 0 && !seeking
+        }
         empty.stringValue = mode == .marks ? String(localized: "No Highlights or Notes") : mode == .results ? String(localized: "No Results") : String(localized: "No Contents")
         empty.isHidden = mode == .pages || mode == .chat || (mode == .contents ? (top?.numberOfChildren ?? 0) > 0 : mode == .results ? results.count > 0 || seeking : marks.marks > 0)
     }
     /// The row's width less the list's 16 and the picture's 2 each side: drawn 24 narrower, it is shrunk into a frame
     /// too tall.
-    func fitPages() { pages.width = max(60, pagesScroll.contentView.bounds.width - 36) }
+    func fitPages() {
+        let w = pagesScroll.contentView.bounds.width
+        guard pages.columns else { pages.width = max(60, w - 36); return }
+        /* as many as fit, each picture at least 140 wide: the row's 16 each side, 12 between, the picture's 2 each side */
+        let n = max(1, Int((w - 20) / 156))
+        pages.perRow = n
+        pages.width = max(60, (w - 32 - 12 * CGFloat(n - 1)) / CGFloat(n) - 4)
+    }
     /// The lists run up under the toolbar, as Preview's sidebar, unless the system has set an inset itself.
     override func viewDidLayout() {
         super.viewDidLayout(); fitPages()
@@ -1095,10 +1216,11 @@ final class Reader: NSViewController {
     /// out in it, and lets one zoomed in run past its left.
     private lazy var slide = LiveSlide { [weak self] in self.map { [$0.pdf] } ?? [] }
     private(set) var leftInset: CGFloat = 0
+    /// the scroller this far into the right inset, against what lies there (a host's card); nil, at the window's edge
+    var scrollerBeside: CGFloat?
     private(set) var rightInset: CGFloat = 0
     private var lastWidth: CGFloat = 0
     private var kept: ProofView.ReadingPlace?, resizing: DispatchWorkItem?
-    private var afterResize: (() -> Void)?
     private var picked: (PDFOutline, CGFloat)?   // a section just chosen, and the line that left at the window's top
     private var sections: [(PDFOutline, CGFloat)]?
     var sectionsSeen: [(PDFOutline, CGFloat)]? { sections }
@@ -1213,6 +1335,7 @@ final class Reader: NSViewController {
         contents.list.onLeave = { [weak self] in self?.backToPage() }
         contents.list.onToggle = { [weak self] in self?.onPane?(.contents) }
         contents.pages.onPick = { [weak self] n in self?.browseList { self?.pdf.goToPage(n, markingJump: false) } }
+        contents.apartShown = { [weak self] in self?.markContents() }
         contents.pages.onEnter = { [weak self] n in self?.browseList { self?.pdf.goToPage(n, markingJump: false) }; self?.backToPage() }
         contents.pages.onLeave = { [weak self] in self?.backToPage() }
         contents.pages.onToggle = { [weak self] in self?.onPane?(.pages) }
@@ -1286,8 +1409,8 @@ final class Reader: NSViewController {
     }
     func stop() { closeNote(); saveNow(); remember(); stopped = true; watcher?.cancel(); watcher = nil }
 
-    /// While Capsule Papers holds the reader, its tabs sharing it: a mark's undo is only ever the shown file's, since
-    /// its steps name that document's marks.
+    /// While Capsule Papers holds the reader: a mark's undo is only ever the shown file's, since its steps name that
+    /// document's marks.
     var ownsUndo = false
     private var ownUndo = UndoManager()
     var keepsRecent = false
@@ -1315,7 +1438,7 @@ final class Reader: NSViewController {
         if diffShown { hideDiff() }
         endFind()
         builds = []; pinned = nil; prepared = nil; preparing = nil; diffWanted = false; lastRun = nil; lastWritten = nil; waitingSync = nil
-        stamp = nil; placed = false; kept = nil; afterResize = nil; picked = nil; resizing?.cancel(); resizing = nil
+        stamp = nil; placed = false; kept = nil; picked = nil; resizing?.cancel(); resizing = nil
         inkGroup = nil; notesMade = []; noteMoving = nil; hoverLater?.cancel(); hoverLater = nil; noteHover.show(nil)
         pdf.clearSelection(); pdf.back = []; pdf.forward = []; backPill.hide()
         signs.forget(); cite.hide(); cite.forget()
@@ -1383,11 +1506,6 @@ final class Reader: NSViewController {
         let off = abs(z - fit) / fit > 0.01
         if off, pdf.autoScales { pdf.autoScales = false } else if ended, !off, !pdf.autoScales { pdf.autoScales = true }
     }
-    /// Again once the page's width has settled: the settling puts back the place it kept, which would undo the jump.
-    func jump(_ go: @escaping () -> Void) {
-        go()
-        if resizing != nil { afterResize = go }
-    }
     func setInsets(left l: CGFloat, right r: CGFloat) {
         guard abs(l - leftInset) > 0.25 || abs(r - rightInset) > 0.25 else { return }
         let keep = pdf.readingPlace
@@ -1399,7 +1517,6 @@ final class Reader: NSViewController {
         if let k = keep { pdf.setReadingPlace(ProofView.ReadingPlace(x: pdf.readingPlace?.x ?? k.x, line: k.line)) }
         kept = pdf.readingPlace
         titleMoved()
-        if let jump = afterResize { afterResize = nil; jump() }
     }
     func widthChanged() {
         guard abs(pdf.frame.width - lastWidth) > 0.5 else { return }
@@ -1412,7 +1529,6 @@ final class Reader: NSViewController {
             guard let self else { return }
             // the place as it is when this runs, not as it was when the width began to change: a restore may have come between
             self.pdf.layoutDocumentView(); self.pdf.setReadingPlace(self.kept ?? keep); self.resizing = nil; self.kept = self.pdf.readingPlace
-            if let jump = self.afterResize { self.afterResize = nil; jump() }
         }
         resizing = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: work)
@@ -1465,8 +1581,12 @@ final class Reader: NSViewController {
         zoomMoved()
         guard pdf.document != nil, let (n, of) = pdf.shownPage else { return }
         turnMoved()
-        if resizing == nil, !pdf.resizingFrame { kept = pdf.readingPlace }
+        if pdf.jumping || (resizing == nil && !pdf.resizingFrame) { kept = pdf.readingPlace }
         if sidebarOpen() { if contents.mode == .contents { contents.mark(section()) } else if contents.mode == .pages { contents.pages.mark(n) } }
+        else {
+            if contents.shown(.contents) { contents.mark(section()) }
+            if contents.shown(.pages) { contents.pages.mark(n) }
+        }
         positionBar()
         positionPickBar()
         positionArea()
@@ -1479,7 +1599,7 @@ final class Reader: NSViewController {
     func backToPage() { browsingList = false; view.window?.makeFirstResponder(pdf) }
     func browseList(_ go: @escaping () -> Void) {
         if !browsingList { pdf.markJump(); browsingList = true }
-        jump(go)
+        pdf.willJump(); go()
     }
     func focusContents() {
         if contents.mode == .chat { return }
@@ -1612,7 +1732,7 @@ final class Reader: NSViewController {
             s.contentInsets = NSEdgeInsets(top: barInset, left: leftInset, bottom: 0, right: right)
             /* the right inset is the page's margin and the scroller's strip, not something over the pages, as the
                scroll view takes an inset to be: the scroller stays at the window's edge */
-            s.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: -right)
+            s.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: -(scrollerBeside ?? right))
         }
     }
 

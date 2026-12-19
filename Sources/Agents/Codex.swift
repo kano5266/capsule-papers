@@ -12,6 +12,8 @@ final class CodexLink: RPCLink {
   private var steps: [String: [String: Any]] = [:]         /* each step begun, by its item: its line, for a permission */
   private var permission: (id: Any, asked: String)?
   private var interruptDue = false                         /* stopped before turn/start answered with the turn's id */
+  private var changing: [String: [String]] = [:]           /* each file change begun, by its item: its files */
+  private var restartDue = false                           /* the mode changed while a turn ran: a new profile at its end */
 
   init(agent: Agent) { super.init(agent: agent, id: "codex", name: "Codex", header: false) }
 
@@ -21,7 +23,7 @@ final class CodexLink: RPCLink {
     var args = ["app-server"]
     for name in agent.servers.keys.sorted() { args += ["-c", "mcp_servers.\(name).url=\"\(agent.servers[name] ?? "")\""] }
     guard run(path, args, in: agent.folder) else { return "Codex could not start." }
-    say("\(agent.doc): started Codex, tools \(agent.servers.keys.sorted())")
+    say("\(agent.doc): started Codex at \(path), tools \(agent.servers.keys.sorted())")
     request("initialize", ["clientInfo": ["name": "capsule", "title": "Capsule", "version": "1"],
                            "capabilities": ["experimentalApi": false, "requestAttestation": false]]) { [weak self] result, error in
       guard let self else { return }
@@ -42,7 +44,7 @@ final class CodexLink: RPCLink {
     var params: [String: Any] = ["threadId": thread, "input": input]
     if let model = agent?.choices(id)["model"] { params["model"] = model }   /* the conversation's model and effort, from this turn on */
     if let effort = agent?.choices(id)["effort"] { params["effort"] = effort }
-    if mode != threadMode {
+    if mode != threadMode, !confined {
       threadMode = mode
       params["sandboxPolicy"] = ["type": sandbox == "read-only" ? "readOnly" : "workspaceWrite"]
       params["approvalsReviewer"] = reviewer
@@ -101,11 +103,15 @@ final class CodexLink: RPCLink {
                     "values": all.map { ["value": $0["reasoningEffort"] ?? "", "name": $0["reasoningEffort"] ?? "", "description": $0["description"] ?? ""] }],
                    at: min(1, options.count))
   }
-  /* given with the next turn */
+  /* given with the next turn; a mode under a profile by starting Codex again, its thread resumed with the profile the
+     mode asks for: a turn's sandboxPolicy would replace the profile */
   override func apply(_ option: String, _ value: String) {
     options = options.map { o in var o = o; if o["id"] as? String == option { o["current"] = value }; return o }
     if option == "model" { efforts(of: value) }
     reported(options)
+    if option == "mode", confined, thread != nil, mode != threadMode {
+      if agent?.working == true { restartDue = true } else { letGo() }
+    }
   }
 
    // ---------- the thread ----------
@@ -122,10 +128,45 @@ final class CodexLink: RPCLink {
   private var sandbox: String { writes && mode != "default" ? "workspace-write" : "read-only" }
   private var reviewer: String { writes && mode == "auto" ? "auto_review" : "user" }
   private var threadMode: String?   /* the mode the thread was opened or last turned in */
+
+  /* where the app gives Claude Code no shell, Codex's commands reach what Claude Code's tools reach, by Codex's own
+     permission profile (developers.openai.com/codex/permissions, beta in 0.177; given, it replaces the sandbox setting,
+     which is then left out), with neither its web search nor the person's skills */
+  private var confined: Bool { !mayShell(agent?.setup ?? [:]) }
+  private var denied: [Rule] { (agent?.setup["denied"] as? [String] ?? []).compactMap(Rule.init) }
+  private var folder: String { real(agent?.folder ?? "") }
+  private var config: [String: Any] {
+    guard confined, let agent else { return [:] }
+    var files = [":minimal": "read", ":tmpdir": "write"]
+    /* Codex runs itself in the sandbox, to read AGENTS.md: its program's folder, and its target's above its bin */
+    if let program = agentProgram(id) {
+      let u = URL(fileURLWithPath: real(program))
+      files[(program as NSString).deletingLastPathComponent] = "read"
+      files[u.deletingLastPathComponent().deletingLastPathComponent().path] = "read"
+    }
+    for r in agent.setup["readable"] as? [String] ?? [] { files[r] = "read" }
+    let writes = sandbox == "workspace-write"
+    files[folder] = writes ? "write" : "read"
+    /* a glob only denies, reading too, so a file not to be changed is named as it is now and only read */
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+    for rule in denied {
+      if rule.tool == "Read" { files[rule.path(in: folder)] = "deny" }
+      else if writes, ["Edit", "Write"].contains(rule.tool) {
+        for n in names where rule.matches(folder + "/" + n, in: folder) && files[folder + "/" + n] == nil { files[folder + "/" + n] = "read" }
+      }
+    }
+    return ["default_permissions": "capsule", "permissions": ["capsule": ["filesystem": files]],
+            "web_search": "disabled", "skills": ["include_instructions": false]]
+  }
+  private func refused(_ path: String, _ tools: [String]) -> Bool {
+    denied.contains { tools.contains($0.tool) && $0.matches(path, in: folder) }
+  }
+
   private func openThread() {
     guard let agent, let conversation = records[agent.doc]?.conversation else { return }
     threadMode = mode
-    var params: [String: Any] = ["cwd": agent.folder, "approvalPolicy": "on-request", "sandbox": sandbox, "approvalsReviewer": reviewer]
+    var params: [String: Any] = ["cwd": agent.folder, "approvalPolicy": "on-request", "approvalsReviewer": reviewer]
+    if confined { params["config"] = config } else { params["sandbox"] = sandbox }
     if let s = standing { params["developerInstructions"] = s }
     let fresh = { [weak self] in
       self?.request("thread/start", params) { result, error in
@@ -169,7 +210,9 @@ final class CodexLink: RPCLink {
       agent.onPiece?(agent, d)
     case "item/started":
       if let item = params["item"] as? [String: Any], let line = step(item) {
-        steps[line["id"] as? String ?? ""] = line
+        let id = line["id"] as? String ?? ""
+        steps[id] = line
+        if let changes = item["changes"] as? [[String: Any]] { changing[id] = changes.compactMap { $0["path"] as? String } }
         agent.onLine?(agent, line)
       }
     case "item/completed":
@@ -179,7 +222,7 @@ final class CodexLink: RPCLink {
         texts[id] = nil
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { agent.onLine?(agent, ["type": "said", "text": text]) }
       } else if steps[id] != nil {
-        steps[id] = nil
+        steps[id] = nil; changing[id] = nil
         agent.onLine?(agent, ["type": "done", "id": id, "failed": ["failed", "declined"].contains(item["status"] as? String ?? "")])
       }
     case "turn/completed":
@@ -221,16 +264,21 @@ final class CodexLink: RPCLink {
   private func ended(status: String, error: [String: Any]?) {
     guard let agent, agent.working else { return }
     turn = nil
+    if restartDue { restartDue = false; letGo() }
     var end: [String: Any] = ["type": "end"]
     if let at = agent.asked { end["seconds"] = Date().timeIntervalSince(at) }
     if agent.interrupted { end["reason"] = "stopped" }
     else if agent.denied { end["reason"] = "denied" }
     else if status == "interrupted" { end["reason"] = "stopped" }
     else if status == "failed" {
-      let info = error?["codexErrorInfo"] as? String, words = why(error)
+      let kind = error?["codexErrorInfo"], info = kind as? String, words = why(error)
+      /* an upstream HTTP status comes inside an object kind ({"httpConnectionFailed": {"httpStatusCode": 401}} with no
+         account), as Codex's CodexErrorInfo type says */
+      let http = (kind as? [String: Any])?.values.compactMap { ($0 as? [String: Any])?["httpStatusCode"] as? Int }.first
+      let signin = info == "unauthorized" || http == 401
       end["reason"] = info == "usageLimitExceeded" || (info == nil && limit(words)) ? "limit" : "failed"
-      end["why"] = info == "unauthorized" ? "Sign in to Codex, then ask again." : words
-      if info == "unauthorized" { end["signin"] = true }
+      end["why"] = signin ? "Sign in to Codex, then ask again." : words
+      if signin { end["signin"] = true }
     } else { end["reason"] = "done" }
     agent.onTurnEnd?(agent, end)
   }
@@ -240,6 +288,15 @@ final class CodexLink: RPCLink {
   override func requested(_ method: String, _ id: Any, _ params: [String: Any]) {
     guard let agent, method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval" else { fail(id); return }
     let item = params["itemId"] as? String ?? "", step = steps[item]
+    /* the app's denied files never offered, as Claude Code refuses them: a change to one, or a command reading one
+       asking to leave the sandbox */
+    let reads = (params["commandActions"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "read" }.compactMap { $0["path"] as? String }
+      .map { $0.hasPrefix("/") ? $0 : (params["cwd"] as? String ?? folder) + "/" + $0 }
+    if (changing[item] ?? []).contains(where: { refused($0, ["Edit", "Write"]) }) || reads.contains(where: { refused($0, ["Read"]) }) {
+      say("\(agent.doc): Codex refused \((changing[item] ?? []) + reads), denied by the app")
+      respond(id, ["decision": "decline"])
+      return
+    }
     let asked = "codex-\(id)"
     permission = (id, asked)
     var request: [String: Any] = ["id": asked, "description": params["reason"] as? String ?? "", "tool_use_id": item]

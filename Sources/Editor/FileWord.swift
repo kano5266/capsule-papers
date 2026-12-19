@@ -18,15 +18,13 @@ package final class FileWord {
   /// What the app has to say of its own (a text that does not parse).
   package var other: (word: String, color: NSColor)? { didSet { if other?.word != oldValue?.word || other?.color != oldValue?.color { show() } } }
   package var retry: (() -> Void)?
-  /// For an app that hides its footer without vim, to bring it up for a word.
-  package var onShow: (() -> Void)?
 
   /// In the person's words, until a save works.
-  package private(set) var failure: String?
-  package private(set) var answer: Answer?
+  private(set) var failure: String?
+  private(set) var answer: Answer?
   private var saving = false, pending = 0
   private var keys: Any?
-  package private(set) var word = ""
+  private(set) var word = ""
 
   package init(footer: Footer) {
     self.footer = footer
@@ -89,7 +87,6 @@ package final class FileWord {
     guard w != word || c != bar.noteColor else { return }
     word = w
     bar.setNote(w, color: c)
-    onShow?()
   }
 
   /* a key with ⌘ is a command, not typing: ⌘S itself */

@@ -4,7 +4,7 @@ import AppKit
 import PDFKit
 import SwiftUI
 import PapersCore
-import ProofCore
+import CommonPDF
 
 enum LibraryButton { case open(String), add, adding }
 
@@ -30,6 +30,11 @@ struct AuthorCard {
   init(shelf: Shelf, reader: Reader) {
     self.shelf = shelf; self.reader = reader
     reader.cite.model.pressed = { [weak self] b in self?.pressed(b) }
+    reader.cite.model.pressedRow = { [weak self, weak reader] i, b in
+      guard let reader, i < reader.cite.model.rows.count else { return }
+      reader.cite.referenceText = reader.cite.model.rows[i].text
+      self?.pressed(b)
+    }
     reader.cite.model.openPaper = { [weak self] key in self?.open(key) }
     shelf.onPeople = { [weak self] in self?.findAuthors() }
   }
@@ -129,9 +134,15 @@ struct AuthorCard {
                              self?.refresh(text)
                            }))
   }
-  /// The button of the reference shown again, if it is still that reference's card.
+  /// The button of the reference shown again, if it is still that reference's card, or a card of the range shown.
   private func refresh(_ text: String) {
-    guard let reader, reader.cite.referenceText == text else { return }
+    guard let reader else { return }
+    let model = reader.cite.model
+    if model.references, let i = model.rows.firstIndex(where: { $0.text == text }) {
+      button(for: text) { [weak model] b in if let model, i < model.rows.count, model.rows[i].text == text { model.rowLibrary[i] = b } }
+      return
+    }
+    guard reader.cite.referenceText == text else { return }
     button(for: text) { [weak reader] b in if reader?.cite.referenceText == text { reader?.cite.model.library = b } }
   }
 
@@ -139,7 +150,7 @@ struct AuthorCard {
   struct Author { let rects: [CGRect]; let card: AuthorCard }
   /// On page 1, in its points: those with other papers in the library.
   private(set) var authors: [Author] = []
-  private var byInitial: (version: Int, people: PeopleByInitial)?
+  private var byName: (version: Int, people: PeopleByName)?
   private var finding = 0
 
   func author(at p: CGPoint, onPage i: Int, of d: PDFDocument) -> Int? {
@@ -156,13 +167,20 @@ struct AuthorCard {
     finding += 1
     let n = finding
     guard let shelf, let key, let p = shelf.paper(key), let url, !shelf.people.isEmpty else { setAuthors([]); return }
-    if byInitial?.version != shelf.peopleVersion { byInitial = (shelf.peopleVersion, PeopleByInitial(shelf.people)) }
-    let gathered = byInitial!.people
+    if byName?.version != shelf.peopleVersion { byName = (shelf.peopleVersion, PeopleByName(shelf.people)) }
+    let gathered = byName!.people
     var named: [(People.Name, AuthorCard)] = []
-    for raw in p.entry.names {
-      guard let name = People.parse(raw) else { continue }
-      let people = gathered.people(for: name)
-      let keys = Set(people.flatMap(\.papers)).subtracting([key])
+    let written = p.entry.names.compactMap(People.parse), ids = Set(written.map(\.id))
+    var authorsOf: [String: Set<String>] = [:]
+    func authors(_ k: String) -> Set<String> {
+      if let a = authorsOf[k] { return a }
+      let a = Set(shelf.paper(k)?.entry.names.compactMap(People.parse).map(\.id) ?? [])
+      authorsOf[k] = a
+      return a
+    }
+    for name in written {
+      let (people, found) = gathered.papers(for: name, coauthors: ids.subtracting([name.id]), authors: authors)
+      let keys = found.subtracting([key])
       guard !keys.isEmpty else { continue }
       let papers = keys.compactMap { shelf.paper($0) }.sorted { ($0.year, $0.added, $0.key) > ($1.year, $1.added, $1.key) }
       let fullest = people.map(\.name).sorted(by: People.fuller).first ?? name.shown
@@ -247,6 +265,18 @@ extension Reader {
     library.button(for: text) { [weak self] b in
       guard let self, self.cite.referenceText == text, self.cite.model.on else { return }
       self.cite.model.library = b
+    }
+  }
+
+  /// The library's button for each of a range's references shown, once known.
+  func askLibrary(rows texts: [String]) {
+    guard let library else { return }
+    let serial = cite.model.serial
+    for (i, text) in texts.enumerated() {
+      library.button(for: text) { [weak self] b in
+        guard let self, self.cite.model.on, self.cite.model.serial == serial, let b else { return }
+        self.cite.model.rowLibrary[i] = b
+      }
     }
   }
 
@@ -340,16 +370,19 @@ struct LibraryCiteCard<Content: View>: View {
 }
 
 /// Open in Library, or Add to Library lit with the app colour, the caption's size; on a citation's card only while the
-/// pointer is on the card, materializing with the card's motion, and always over a reference's citations (`always`).
+/// pointer is on the card, materializing with the card's motion, and always over a reference's citations and beside
+/// each of a range's references (`always`).
 struct LibraryCaptionButton: View {
   @ObservedObject var model: CiteModel
   var always = false
+  /// A range's reference's button, by its row; nil for the card's own.
+  var row: Int? = nil
   var body: some View {
     GlassGroup(spacing: 0) {
-      if always || model.onCard, let b = model.library {
+      if always || model.onCard, let b = row.map({ model.rowLibrary[$0] }) ?? model.library {
         let title: LocalizedStringResource = switch b { case .open: "Open in Library"; case .add: "Add to Library"; case .adding: "Adding…" }
         let open = { if case .open = b { return true } else { return false } }()
-        CardButton(title: title, help: title, size: .caption, lit: !open) { model.pressed(b) }
+        CardButton(title: title, help: title, size: .caption, lit: !open) { if let row { model.pressedRow(row, b) } else { model.pressed(b) } }
           .disabled({ if case .adding = b { return true } else { return false } }())
           .glassTransition(.materialize)
       }
