@@ -8,7 +8,7 @@
 
 <p align="center"><img src="docs/images/store-1-cited.jpg" width="820" alt="A paper read in a tab: a citation's reference shown where it is cited, with Add to Library, and the paper's note beside it."></p>
 
-Capsule Papers keeps the papers you read and cite. Every record is BibTeX, so nothing is converted on the way to your paper. Each paper is a folder of ordinary files, so the Finder, any PDF reader and your backups can use them too.
+Every paper you read and cite, in one place, and still yours. Each record is the BibTeX you'll cite, so nothing is converted on the way to your paper, and each paper is a folder of ordinary files that the Finder, any PDF reader and your backups can use too.
 
 - **A reader that keeps you in the paper.** Rest on a citation, a figure or an equation to see it where you are, and add a cited paper to your library in one click. Papers open in tabs.
 - **Mark it up, keep it forever.** Highlight and underline from a floating bar. Every mark is written into the PDF itself, so any PDF reader shows it and it travels with the file.

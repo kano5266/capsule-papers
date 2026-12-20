@@ -8,7 +8,7 @@
 
 <p align="center"><img src="docs/images/store-1-cited.jpg" width="820" alt="A paper read in a tab: a citation's reference shown where it is cited, with Add to Library, and the paper's note beside it."></p>
 
-Capsule Papers 帮你管理读过的、要引用的论文。每条记录都是 BibTeX，写论文时无需任何转换。每篇论文都是一个装着普通文件的文件夹，访达、任何 PDF 阅读器和你的备份都能直接使用。
+读过的、要引用的论文，都在一个地方，而且始终属于你。每条记录就是你将要引用的 BibTeX，写进论文时无需任何转换；每篇论文都是一个装着普通文件的文件夹，访达、任何 PDF 阅读器和你的备份都能直接使用。
 
 - **让你沉浸在论文里的阅读器。** 指针停在引用、图表或公式上，内容就地显示；被引用的论文一键就能加入文献库。论文在标签页中打开。
 - **批注写进 PDF，永久保留。** 浮动工具栏随手高亮、划线。所有批注都写进 PDF 本身，任何 PDF 阅读器都能看到，跟着文件走。
