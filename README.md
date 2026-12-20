@@ -1,27 +1,32 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
+<h1 align="center"><img src="docs/images/icon.png" width="48" alt="" align="absmiddle"> Capsule Papers</h1>
 
-<h1 align="center">Capsule Papers</h1>
-
-<p align="center"><b>A paper library for people who write in LaTeX.</b><br>Native on the Mac. Your papers kept as plain files.</p>
+<p align="center"><b>File over app, for your papers.</b><br>Your library is just files, your references just BibTeX: no database, like Obsidian.<br>Made for LaTeX: cite the published paper, and your <code>.bib</code> keeps itself up to date.<br>Native on the Mac, Vim keys included, and the keyboard reaches everything.</p>
 
 <p align="center"><a href="../../releases/latest"><b>Download</b></a></p>
 
 <p align="center">English · <a href="README.ja.md">日本語</a> · <a href="README.zh-Hans.md">简体中文</a></p>
 
-<p align="center"><img src="docs/images/library-light.png" width="800" alt="The library: papers listed with their authors, years, venues and tags, the tags in the sidebar, and the chosen paper's record, tags and details on the right."></p>
-
-<p align="center"><img src="docs/images/reading-light.png" width="800" alt="A paper read in a tab: a sentence highlighted, a citation shown under the pointer, and the paper's note with its math beside it."></p>
+<p align="center"><img src="docs/images/store-1-cited.jpg" width="820" alt="A paper read in a tab: a citation's reference shown where it is cited, with Add to Library, and the paper's note beside it."></p>
 
 Capsule Papers keeps the papers you read and cite. Every record is BibTeX, so nothing is converted on the way to your paper. Each paper is a folder of ordinary files, so the Finder, any PDF reader and your backups can use them too.
 
-- **Tags, not folders.** A paper can have as many tags as it needs. Pin a tag to the sidebar and it works like a folder.
-- **The published version.** BibTeX copied from the web often cites the preprint, or gets the venue wrong. Capsule Papers looks each paper up at its source and finds where it was published.
-- **A reader built in.** Papers open in tabs. A citation, a figure or an equation shows under the pointer, and your highlights and notes are written into the PDF itself.
-- **A note for each paper**, in Markdown with math, kept as a file beside the PDF.
+- **A reader that keeps you in the paper.** Rest on a citation, a figure or an equation to see it where you are, and add a cited paper to your library in one click. Papers open in tabs.
+- **Mark it up, keep it forever.** Highlight and underline from a floating bar. Every mark is written into the PDF itself, so any PDF reader shows it and it travels with the file.
+- **Your hands never leave the keyboard.** ⌘P finds any paper or command. Vim keys move through the reader, and a Vim mode edits your notes. Press F and every button gets a letter to type.
+- **Notes in live Markdown.** Each paper has a note beside it, its math drawn as you type, kept as a Markdown file next to the PDF.
+- **Your bibliography writes itself.** Keep a tag's papers as a `.bib` file beside your LaTeX source, and it stays up to date as you add and correct papers.
+- **Cite the published paper, not the preprint.** BibTeX copied from the web often cites the preprint, or gets the venue wrong. Capsule Papers looks each paper up at its source and finds where it was published.
+- **Tags, not folders.** A paper can have as many tags as it needs, each in its own colour. Pin a tag to the sidebar and it works like a folder.
+- **A new paper in seconds.** Paste a DOI, an arXiv ID, a title or a link, save with one click from Safari or Chrome, or import your Zotero library, its collections becoming tags.
 - **Chat about a paper** with the coding agent you already use, such as Claude Code or Codex.
 - **A `papers` command** for the terminal and your coding agent: find a paper, print its BibTeX, or add one by its link, DOI or title.
-- **Save from Safari** with one click, and **import from Zotero**, its collections becoming tags.
-- Written in Swift for the Mac, with no Electron.
+- **Beautiful, and at home on your Mac.** A Liquid Glass design in seven colours or clear, written in Swift for the Mac, with no Electron.
+
+<p align="center"><img src="docs/images/store-2-marking.jpg" width="400" alt="Highlight and underline from a floating bar."> <img src="docs/images/store-3-keyboard.jpg" width="400" alt="Click with Keyboard: every button gets a letter."></p>
+
+<p align="center"><img src="docs/images/store-4-noting.jpg" width="400" alt="A note in live Markdown with Vim, beside the paper."> <img src="docs/images/store-5-bibtex.jpg" width="400" alt="A paper's record and its BibTeX."></p>
+
+<p align="center"><img src="docs/images/store-6-tagged.jpg" width="400" alt="Coloured tags, one pinned in the sidebar."> <img src="docs/images/store-7-adding.jpg" width="400" alt="Adding papers by DOI, arXiv ID or title."></p>
 
 ## Less, on purpose
 
